@@ -521,3 +521,20 @@ function parseM3U(content: string) {
   };
   return { channels, categories, stats, timestamp: Date.now() };
 }
+
+/** Catálogo de uma fonte cadastrada (mesmo cache em disco e timeouts do GET /channels). Usado pelo Media Station X. */
+export async function catalogFor(playlistUrl: string): Promise<Catalog> {
+  return (await loadCatalog(playlistUrl, false)).data;
+}
+
+/** Temporadas/episódios de uma série Xtream (mesma busca do GET /channels/series-episodes). Usado pelo Media Station X. */
+export async function seriesInfoFor(playlistUrl: string, seriesId: number) {
+  const xt = parseXtreamUrl(playlistUrl);
+  if (!xt) throw new Error("not_xtream");
+  const fetchJson = async (url: string) => {
+    const r = await fetchMetadata(url, { timeoutMs: PLAYER_API_TIMEOUT_MS, headers: { "User-Agent": "VLC/3.0.20 LibVLC/3.0.20" } });
+    if (!r.ok) throw new Error("upstream_" + r.status);
+    return r.json();
+  };
+  return fetchSeriesInfo(xt, seriesId, fetchJson);
+}

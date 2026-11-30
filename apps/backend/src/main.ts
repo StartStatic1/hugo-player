@@ -9,7 +9,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { tmdbRouter } from "./routes-tmdb.js";
 import { createTransferRouter, type TransferRecord } from "./routes-transfer.js";
-import { downloadLatest, channelsRouter, setChannelsAccess, setVersionConfig } from "./routes-channels.js";
+import { downloadLatest, channelsRouter, setChannelsAccess, setVersionConfig, catalogFor, seriesInfoFor } from "./routes-channels.js";
 import { isRegisteredUrl } from "./playlist-access.js";
 import { createPlaylistRouter, type StoredPlaylist } from "./routes-playlists.js";
 import { createEpgRouter } from "./routes-epg.js";
@@ -24,6 +24,7 @@ import { backfillExisting, decideTrial, isPlayStoreBuild, newDeviceTrial, webPen
 import { PAID_PLANS, PLAN_LABELS, PLAN_PRICES, planExpiry, renewalBase, type PaidPlan } from "./plans.js";
 import { revokeRefundedOrder } from "./refunds.js";
 import { createVpnAdminRouter, createVpnRouter, createVpnStore } from "./vpn.js";
+import { createMsxRouter } from "./routes-msx.js";
 import { createResellerAdminRouter, createResellerRouter, ensureResellerStore, type ActivatedBy, type ResellerStore } from "./resellers.js";
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -698,6 +699,27 @@ const resolvePlaylist: PlaylistResolver = (req) => {
   return null;
 };
 app.use("/epg", createEpgRouter(resolvePlaylist));
+
+// Media Station X (TVs Samsung/LG): só menus em JSON; o vídeo toca direto do provedor na TV (nunca pelo servidor)
+app.use("/msx", createMsxRouter({
+  publicApiUrl: PUBLIC_API_URL,
+  publicWebUrl: PUBLIC_WEB_URL,
+  sessionFile: path.join(path.dirname(DATA_FILE), "msx-sessions.json"),
+  verifyDevice: (id, key) => {
+    const d = authDevice(id, key);
+    return d ? { deviceId: d.deviceId } : null;
+  },
+  deviceInfo: (id) => {
+    const d = findDevice(id);
+    if (!d) return null;
+    return { deviceId: d.deviceId, keyHash: d.keyHash, active: hasActiveLicense(d), blocked: Boolean(d.blockedAt), expiresAt: d.license.expiresAt, plan: d.license.plan ?? d.license.type };
+  },
+  playlists: () => db.playlists,
+  catalog: (url) => catalogFor(url),
+  seriesInfo: (url, sid) => seriesInfoFor(url, sid),
+  vpnCountryFor: (url) => vpnStore.countryForUrl(url),
+  clientIp,
+}));
 
 app.use((_req, res) => res.status(404).json({ error: "not_found" }));
 
