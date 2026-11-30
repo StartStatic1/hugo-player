@@ -19,7 +19,7 @@ import { canonicalDeviceId, isAppDeviceId } from "./device-id.js";
 import { clientVersionCode, normalizeConfig, updateRequired, type AppConfig } from "./app-config.js";
 import { createSubtitlesRouter } from "./subtitles.js";
 import { searchTmdb } from "./tmdb.js";
-import { createSecurity, ensureSecurityStore, type SecurityStore } from "./security.js";
+import { createSecurity, ensureSecurityStore, clientIpFromReq, type SecurityStore } from "./security.js";
 import { backfillExisting, decideTrial, isPlayStoreBuild, newDeviceTrial, webPendingTrial, resolvePendingTrial, trialDaysForBuild, type TrialFlag, type TrialLedger, type TrialPendingReason, type TrialPolicy } from "./trial-ledger.js";
 import { PAID_PLANS, PLAN_LABELS, PLAN_PRICES, planExpiry, renewalBase, type PaidPlan } from "./plans.js";
 import { revokeRefundedOrder } from "./refunds.js";
@@ -284,7 +284,10 @@ app.use("/vpn", createVpnRouter({
     return d ? { deviceId: d.deviceId, status: hasActiveLicense(d) ? "ok" : "inactive" } : null;
   },
 }));
-app.get("/admin/security", (req, res) => (security.validAdmin(req) ? res.json(security.summary()) : res.status(401).json({ error: "admin_unauthorized" })));
+app.get("/admin/security", (req, res) => {
+  if (!security.validAdmin(req)) return res.status(401).json({ error: "admin_unauthorized" });
+  res.json({ ...security.summary(), yourIp: clientIp(req) });
+});
 app.post("/admin/security/unban", (req, res) => {
   if (!security.validAdmin(req)) return res.status(401).json({ error: "admin_unauthorized" });
   const ip = String(req.body?.ip ?? "").trim();
@@ -294,6 +297,7 @@ app.post("/admin/security/ban", (req, res) => {
   if (!security.validAdmin(req)) return res.status(401).json({ error: "admin_unauthorized" });
   const ip = String(req.body?.ip ?? "").trim();
   if (!/^[0-9a-fA-F:.]{3,45}$/.test(ip)) return res.status(400).json({ error: "invalid_ip" });
+  if (security.wouldSelfBan(ip, clientIp(req))) return res.status(400).json({ error: "self_ban" });
   const b = security.ban(ip, String(req.body?.reason ?? "manual").slice(0, 120), false);
   res.json({ ok: Boolean(b), ban: b, ...(b ? {} : { reason: "ip_na_lista_segura" }) });
 });
@@ -419,7 +423,7 @@ function trialInfo(device: Device): { trial: "granted" | "denied" | "pending" | 
 }
 
 function clientIp(req: Request): string {
-  return (req.ip ?? "").replace(/^::ffff:/, "");
+  return clientIpFromReq(req);
 }
 
 /** Plataformas sem ANDROID_ID: o teste é liberado sem ele (com o limite por IP). */
