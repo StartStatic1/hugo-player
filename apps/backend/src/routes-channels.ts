@@ -3,7 +3,7 @@ import { supportWhatsappUrl } from "./support.js";
 import fs from "fs";
 import { classifyEntry, parseEpisode } from "./content/classify.js";
 import { parseXtreamUrl, buildCatalogFromXtream, fetchSeriesInfo, apiUrl, parseXtreamAccount } from "./content/xtream.js";
-import { PLAYER_API_TIMEOUT_MS, GET_PHP_TIMEOUT_MS, fetchDirect, isNetworkFailure } from "./content/upstream-fetch.js";
+import { PLAYER_API_TIMEOUT_MS, GET_PHP_TIMEOUT_MS, fetchMetadata, isNetworkFailure, egressProxyConfigured } from "./content/upstream-fetch.js";
 import { blockKey, isBlocked, markBlocked } from "./content/blocked-hosts.js";
 import { rememberChannels } from "./content/known-channels.js";
 import { cacheKey, statCatalogCache, readCatalogCache, writeCatalogCache, CATALOG_FRESH_MS, CATALOG_STALE_MS, CATALOG_FALLBACK_MS } from "./content/catalog-cache.js";
@@ -80,7 +80,7 @@ channelsRouter.get("/series-episodes", sourceGate, async (req, res) => {
   if (!xt) return res.status(400).json({ error: "not_xtream" });
   try {
     const fetchJson = async (url: string) => {
-      const r = await fetch(url, { headers: { "User-Agent": "VLC/3.0.20 LibVLC/3.0.20" } });
+      const r = await fetchMetadata(url, { timeoutMs: PLAYER_API_TIMEOUT_MS, headers: { "User-Agent": "VLC/3.0.20 LibVLC/3.0.20" } });
       if (!r.ok) throw new Error("upstream_" + r.status);
       return r.json();
     };
@@ -113,7 +113,7 @@ channelsRouter.get("/account", sourceGate, async (req, res) => {
   const xt = parseXtreamUrl(playlistUrl);
   if (!xt) return res.json({ xtream: false, account: null });
   try {
-    const r = await fetchDirect(apiUrl(xt), {
+    const r = await fetchMetadata(apiUrl(xt), {
       timeoutMs: 12_000,
       headers: { "User-Agent": "VLC/3.0.20 LibVLC/3.0.20", Accept: "*/*" },
     });
@@ -259,7 +259,7 @@ async function buildCatalog(playlistUrl: string): Promise<Catalog> {
     let forbidden = false;
     try {
       const fetchJson = async (url: string) => {
-        const r = await fetchDirect(url, { timeoutMs: PLAYER_API_TIMEOUT_MS, headers: { "User-Agent": ua, Accept: "*/*" } });
+        const r = await fetchMetadata(url, { timeoutMs: PLAYER_API_TIMEOUT_MS, headers: { "User-Agent": ua, Accept: "*/*" } });
         if (r.status === 403) forbidden = true;
         if (!r.ok) throw new Error("upstream_" + r.status);
         return r.json();
@@ -302,8 +302,16 @@ async function buildCatalog(playlistUrl: string): Promise<Catalog> {
       }
       // DNS/TLS/conexão no mesmo host: get.php direto falharia igual e só somava dezena de segundos
       if (isNetworkFailure(e)) {
-        console.warn("xtream api failed, skipping get.php (network):", e?.message || e?.name);
-        throw e;
+        if (!egressProxyConfigured()) {
+          console.warn("xtream api failed, skipping get.php (network):", e?.message || e?.name);
+          throw e;
+        }
+        console.warn("xtream api failed, trying get.php via metadata proxy:", e?.message || e?.name);
+        const m3uUrl =
+          `${xt.baseUrl}/get.php?username=${encodeURIComponent(xt.username)}` +
+          `&password=${encodeURIComponent(xt.password)}&type=m3u_plus&output=ts`;
+        const parsed = await fetchM3U(m3uUrl, ua, () => markBlocked(hostKey), { skipDirect: true });
+        return { ...parsed, account: null, source: "m3u_fallback", timestamp: Date.now() };
       }
       console.warn("xtream api failed, trying get.php M3U:", e?.message);
     }
@@ -318,8 +326,8 @@ async function buildCatalog(playlistUrl: string): Promise<Catalog> {
   return { ...parsed, source: "m3u", timestamp: Date.now() };
 }
 
-async function fetchM3U(url: string, ua: string, on403: () => void) {
-  const response = await fetchDirect(url, { timeoutMs: GET_PHP_TIMEOUT_MS, userAgent: ua, headers: { Accept: "*/*" } });
+async function fetchM3U(url: string, ua: string, on403: () => void, opts: { skipDirect?: boolean } = {}) {
+  const response = await fetchMetadata(url, { timeoutMs: GET_PHP_TIMEOUT_MS, userAgent: ua, headers: { Accept: "*/*" }, skipDirect: opts.skipDirect });
   if (!response.ok) {
     if (response.status === 403) on403();
     throw new UpstreamHttpError(502, { error: `upstream_${response.status}`, hint: response.status === 403 ? BLOCKED_HINT : undefined });

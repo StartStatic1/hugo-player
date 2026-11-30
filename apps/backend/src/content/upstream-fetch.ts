@@ -1,4 +1,9 @@
-/** Fetch de metadados Xtream com timeout curto. player_api.php / get.php apenas (nunca vídeo). */
+/** Fetch de metadados Xtream com timeout curto e, se configurado, proxy de egress. Só player_api.php / get.php — nunca vídeo. */
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+
 export const PLAYER_API_TIMEOUT_MS = 15_000;
 export const GET_PHP_TIMEOUT_MS = 45_000;
 
@@ -62,4 +67,116 @@ export async function fetchDirect(
   } finally {
     clearTimeout(timer);
   }
+}
+
+function egressProxyUrl(): string {
+  return String(process.env.XTREAM_EGRESS_PROXY ?? "").trim();
+}
+
+export function egressProxyConfigured(): boolean {
+  return !!egressProxyUrl();
+}
+
+/** Tira URL/credencial de proxy de mensagens — nunca logar o valor de XTREAM_EGRESS_PROXY. */
+export function sanitizeProxyError(msg: string): string {
+  let s = String(msg || "");
+  const proxy = egressProxyUrl();
+  if (proxy) s = s.split(proxy).join("[proxy]");
+  s = s.replace(/[a-z][a-z0-9+.-]*:\/\/[^\s'"]+/gi, "[url]");
+  return s.slice(0, 200);
+}
+
+export type CurlRunner = (args: string[], timeoutMs: number) => Promise<{ stdout: string; stderr?: string }>;
+
+async function defaultCurl(args: string[], timeoutMs: number) {
+  return execFileAsync("curl", args, { timeout: timeoutMs + 2000, maxBuffer: 32 * 1024 * 1024 });
+}
+
+/** 403 = bloqueio de IP; 503/520-530 costumam ser WAF/Cloudflare barrando datacenter. */
+export function shouldRetryViaProxy(status: number): boolean {
+  return status === 403 || status === 503 || (status >= 520 && status <= 530);
+}
+
+/**
+ * Baixa só player_api.php ou get.php pelo proxy de egress (metadados).
+ * Recusa qualquer outra URL (live/movie/series). Não inclui a URL do proxy em erros.
+ */
+export async function fetchViaEgressProxy(
+  url: string,
+  opts: { timeoutMs: number; proxyUrl?: string; curl?: CurlRunner; userAgent?: string },
+): Promise<Response> {
+  if (!isMetadataUrl(url)) throw new Error("egress_proxy_metadata_only");
+  const proxy = (opts.proxyUrl ?? egressProxyUrl()).trim();
+  if (!proxy) throw new Error("egress_proxy_not_configured");
+
+  const timeoutSec = Math.max(5, Math.ceil(opts.timeoutMs / 1000));
+  const ua = opts.userAgent ?? IPTV_UA;
+  const args = [
+    "-sS",
+    "-L",
+    "--max-time",
+    String(timeoutSec),
+    "-A",
+    ua,
+    "-H",
+    "Accept: */*",
+    "-w",
+    "\n__HUGO_HTTP__:%{http_code}",
+  ];
+  if (/^socks5h?:\/\//i.test(proxy)) args.push("--socks5-hostname", proxy.replace(/^socks5h?:\/\//i, ""));
+  else args.push("-x", proxy);
+  args.push(url);
+
+  const curl = opts.curl ?? defaultCurl;
+  try {
+    const { stdout } = await curl(args, opts.timeoutMs);
+    const marker = "\n__HUGO_HTTP__:";
+    const idx = stdout.lastIndexOf(marker);
+    let body = stdout;
+    let status = 0;
+    if (idx >= 0) {
+      body = stdout.slice(0, idx);
+      status = Number(stdout.slice(idx + marker.length).trim()) || 0;
+    }
+    return new Response(body, { status: status || 502 });
+  } catch (e: any) {
+    const err = new Error("egress_proxy_failed: " + sanitizeProxyError(e?.message || "error"));
+    (err as any).cause = { code: networkErrorCode(e) || "EGRESS_PROXY" };
+    throw err;
+  }
+}
+
+export async function fetchMetadata(
+  url: string,
+  opts: {
+    timeoutMs: number;
+    headers?: Record<string, string>;
+    fetcher?: FetchLike;
+    curl?: CurlRunner;
+    proxyUrl?: string;
+    skipDirect?: boolean;
+    userAgent?: string;
+  },
+): Promise<Response> {
+  let last: any;
+  if (!opts.skipDirect) {
+    try {
+      const res = await fetchDirect(url, opts);
+      if (shouldRetryViaProxy(res.status)) last = { status: res.status, response: res };
+      else return res;
+    } catch (e) {
+      last = e;
+      if (!isNetworkFailure(e)) throw e;
+    }
+  }
+  const proxy = (opts.proxyUrl ?? egressProxyUrl()).trim();
+  if (proxy && isMetadataUrl(url)) {
+    try {
+      return await fetchViaEgressProxy(url, { ...opts, proxyUrl: proxy });
+    } catch (e) {
+      last = e;
+    }
+  }
+  if (last?.response) return last.response;
+  throw last || new Error("fetch_failed");
 }
