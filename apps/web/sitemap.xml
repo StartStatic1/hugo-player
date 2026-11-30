@@ -20,6 +20,42 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://hugo.streamflixvip.online/baixar"/>
   </url>
   <url>
+    <loc>https://hugo.streamflixvip.online/instalar</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://hugo.streamflixvip.online/instalar?lang=pt"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hugo.streamflixvip.online/instalar?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://hugo.streamflixvip.online/instalar?lang=es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hugo.streamflixvip.online/instalar"/>
+  </url>
+  <url>
+    <loc>https://hugo.streamflixvip.online/instalar/celular</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://hugo.streamflixvip.online/instalar/celular?lang=pt"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hugo.streamflixvip.online/instalar/celular?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://hugo.streamflixvip.online/instalar/celular?lang=es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hugo.streamflixvip.online/instalar/celular"/>
+  </url>
+  <url>
+    <loc>https://hugo.streamflixvip.online/instalar/tv</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://hugo.streamflixvip.online/instalar/tv?lang=pt"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hugo.streamflixvip.online/instalar/tv?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://hugo.streamflixvip.online/instalar/tv?lang=es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hugo.streamflixvip.online/instalar/tv"/>
+  </url>
+  <url>
+    <loc>https://hugo.streamflixvip.online/instalar/fire-tv</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://hugo.streamflixvip.online/instalar/fire-tv?lang=pt"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hugo.streamflixvip.online/instalar/fire-tv?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://hugo.streamflixvip.online/instalar/fire-tv?lang=es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hugo.streamflixvip.online/instalar/fire-tv"/>
+  </url>
+  <url>
     <loc>https://hugo.streamflixvip.online/termos</loc>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>

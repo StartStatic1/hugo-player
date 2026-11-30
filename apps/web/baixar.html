@@ -63,12 +63,13 @@ ol.steps b{color:#fff}ol.steps .path{display:inline-block;margin-top:4px;font-si
 .support-card{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:18px;padding:16px 18px;border-radius:14px;background:#0f2a1c;border:1px solid #25D36655}.support-card b{display:block;font-size:16px}.support-card span{color:var(--muted);font-size:13px}
 .hero-title{display:flex;align-items:center;gap:14px;margin-bottom:10px}.hero-title h1{margin:0}.app-ico{width:64px;height:64px;border-radius:16px;flex:none;box-shadow:0 8px 24px #7c3aed55}
 .brand img.mark{background:none;display:block;object-fit:cover;flex:none;border-radius:24%;box-shadow:0 6px 20px #7c3aed55}
+.guides{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}.guides a{display:inline-flex;align-items:center;gap:8px;padding:12px 16px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--text);text-decoration:none;font-weight:700;font-size:14px}.guides a:hover{border-color:#8b5cf6}.guides .sub{display:block;font-weight:500;color:var(--muted);font-size:12px}
 </style>
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="/"><img class="mark" src="/favicon.svg" alt="" width="34" height="34">Hugo&nbsp;<span>Player</span></a>
-  <nav class="nav"><a class="btn ghost sm" href="/" data-i18n="nav.client">Área do cliente</a><a class="btn ghost sm" href="/revendedor" data-i18n="nav.reseller">🤝 Área do revendedor</a><a class="btn ghost sm wa-link" data-lang-only="pt" data-support-wa data-wa-icon hidden href="#">Suporte</a><a class="btn ghost sm" data-lang-only="en es" data-support-email href="mailto:hugoplayervip@gmail.com" data-i18n="nav.email">✉ Suporte</a><div data-lang-switch></div></nav>
+  <nav class="nav"><a class="btn ghost sm" href="/instalar" data-i18n="nav.install">Como instalar</a><a class="btn ghost sm" href="/" data-i18n="nav.client">Área do cliente</a><a class="btn ghost sm" href="/revendedor" data-i18n="nav.reseller">🤝 Área do revendedor</a><a class="btn ghost sm wa-link" data-lang-only="pt" data-support-wa data-wa-icon hidden href="#">Suporte</a><a class="btn ghost sm" data-lang-only="en es" data-support-email href="mailto:hugoplayervip@gmail.com" data-i18n="nav.email">✉ Suporte</a><div data-lang-switch></div></nav>
 </header>
 <main class="wrap">
   <section class="hero">
@@ -119,6 +120,17 @@ ol.steps b{color:#fff}ol.steps .path{display:inline-block;margin-top:4px;font-si
           <span class="tv-url" data-tv-url></span></div></li>
         <li><div data-i18n="tv.4">Toque em <b>Go</b>, espere baixar e toque em <b>Instalar</b>. No fim, pode tocar em <b>Excluir</b> o arquivo para liberar espaço e depois <b>Abrir</b> o Hugo Player.</div></li>
       </ol>
+    </div>
+  </section>
+
+
+  <section class="card" style="margin-top:22px">
+    <h2 data-i18n="g.h">Guia por aparelho</h2>
+    <p class="desc" data-i18n="g.p">Passo a passo detalhado, inclusive de como entrar neste site com o Device ID e a Key do app.</p>
+    <div class="guides">
+      <a href="/instalar/celular"><span>📱</span><span>Celular Android<span class="sub" data-i18n="g.phone">APK, QR code ou Downloader</span></span></a>
+      <a href="/instalar/tv"><span>📺</span><span>Android TV / TV Box<span class="sub" data-i18n="g.tv">Código Downloader 3553860</span></span></a>
+      <a href="/instalar/fire-tv"><span>🔥</span><span>Fire TV<span class="sub" data-i18n="g.fire">Opções do desenvolvedor + código</span></span></a>
     </div>
   </section>
 
