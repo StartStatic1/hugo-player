@@ -6,7 +6,7 @@ import { parseXtreamUrl, buildCatalogFromXtream, fetchSeriesInfo, apiUrl, parseX
 import { PLAYER_API_TIMEOUT_MS, GET_PHP_TIMEOUT_MS, fetchMetadata, isNetworkFailure, egressProxyConfigured } from "./content/upstream-fetch.js";
 import { blockKey, isBlocked, markBlocked } from "./content/blocked-hosts.js";
 import { rememberChannels } from "./content/known-channels.js";
-import { cacheKey, statCatalogCache, readCatalogCache, writeCatalogCache, CATALOG_FRESH_MS, CATALOG_STALE_MS, CATALOG_FALLBACK_MS } from "./content/catalog-cache.js";
+import { cacheKey, statCatalogCache, readCatalogCache, writeCatalogCache, CATALOG_FRESH_MS, CATALOG_FALLBACK_MS } from "./content/catalog-cache.js";
 import { isRegisteredUrl, noteDeprecated, playlistUrlFor, type StoredPlaylist } from "./playlist-access.js";
 
 export const channelsRouter = Router();
@@ -372,15 +372,14 @@ function refreshCatalog(playlistUrl: string): Promise<Catalog> {
 /**
  * Cache em disco (JSON gzip) por playlist:
  *  - < CATALOG_FRESH_MS: responde do cache (≈ instantâneo), sem ir ao provedor;
- *  - até CATALOG_STALE_MS: responde do cache e atualiza em segundo plano;
- *  - provedor falhou (403/530/fora do ar) e existe cópia de até CATALOG_FALLBACK_MS: responde a cópia
- *    (o app não precisa baixar 100 MB no aparelho).
+ *  - até CATALOG_FALLBACK_MS (72 h, inclusive depois de 24 h): responde do cache na hora e atualiza em segundo plano;
+ *  - fresh=1 ou sem cópia: busca no provedor; se falhar e existir cópia de até 72 h, responde a cópia.
  */
 async function loadCatalog(playlistUrl: string, forceFresh: boolean): Promise<{ data: Catalog; cache: string; file?: string }> {
   const meta = forceFresh ? null : await statCatalogCache(playlistUrl);
   const age = meta ? Date.now() - meta.mtimeMs : Infinity;
   if (meta && age < CATALOG_FRESH_MS) return { data: await readCatalogCache(meta.file), cache: "hit", file: meta.file };
-  if (meta && age < CATALOG_STALE_MS) {
+  if (meta && age < CATALOG_FALLBACK_MS) {
     refreshCatalog(playlistUrl).catch((e) => console.warn("background refresh failed:", e?.message));
     return { data: await readCatalogCache(meta.file), cache: "stale", file: meta.file };
   }

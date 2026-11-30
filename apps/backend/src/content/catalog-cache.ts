@@ -13,6 +13,7 @@ const dir = () => process.env.HUGO_CATALOG_CACHE_DIR || path.join(process.cwd(),
 const enabled = () =>
   process.env.HUGO_CATALOG_CACHE !== "off" && !(process.env.NODE_TEST_CONTEXT && !process.env.HUGO_CATALOG_CACHE_DIR);
 export const CATALOG_FRESH_MS = 30 * 60 * 1000;
+/** @deprecated a janela stale-while-revalidate passou a ser CATALOG_FALLBACK_MS (72 h). Mantido para compat. */
 export const CATALOG_STALE_MS = 24 * 60 * 60 * 1000;
 export const CATALOG_FALLBACK_MS = 72 * 60 * 60 * 1000;
 

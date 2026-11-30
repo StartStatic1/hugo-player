@@ -65,3 +65,19 @@ test("provedor fora do ar (530) com cópia recente: responde a cópia em vez de 
   const body: any = await r.json();
   assert.equal(body.total, 85000);
 });
+
+test("cache com mais de 24 h e menos de 72 h: responde na hora e atualiza em segundo plano", async () => {
+  const files = fs.readdirSync(tmp).filter((f) => f.endsWith(".json.gz"));
+  assert.equal(files.length, 1);
+  const file = path.join(tmp, files[0]);
+  const when = (Date.now() - 25 * 60 * 60 * 1000) / 1000;
+  fs.utimesSync(file, when, when);
+  mode = "down";
+  const t0 = Date.now();
+  const r = await get(100);
+  const ms = Date.now() - t0;
+  assert.equal(r.status, 200);
+  assert.equal(r.cache, "stale");
+  assert.equal(r.body.total, 85000);
+  assert.ok(ms < 2000, `demorou ${ms}ms — deveria vir do cache na hora`);
+});
