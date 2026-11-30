@@ -70,7 +70,8 @@ h1 em{font-style:normal;background:linear-gradient(90deg,#a78bfa,#f472b6);-webki
 .others a:hover,.others a.on{border-color:#8b5cf6;color:var(--text)}
 .others a.on{background:#8b5cf61f}
 .chooser{display:grid;gap:14px;margin:8px 0 28px}
-@media(min-width:700px){.chooser{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:700px){.chooser{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:980px){.chooser{grid-template-columns:repeat(4,1fr)}}
 .chooser a{display:flex;flex-direction:column;gap:6px;background:linear-gradient(180deg,var(--card),#0f111b);border:1px solid var(--border);border-radius:18px;padding:22px 20px;text-decoration:none;color:var(--text);min-height:100%}
 .chooser a:hover{border-color:#8b5cf6;box-shadow:0 10px 30px #8b5cf622}
 .chooser .ico{font-size:28px;line-height:1}

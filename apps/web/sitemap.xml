@@ -56,6 +56,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://hugo.streamflixvip.online/instalar/fire-tv"/>
   </url>
   <url>
+    <loc>https://hugo.streamflixvip.online/instalar/media-station-x</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://hugo.streamflixvip.online/instalar/media-station-x?lang=pt"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hugo.streamflixvip.online/instalar/media-station-x?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://hugo.streamflixvip.online/instalar/media-station-x?lang=es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://hugo.streamflixvip.online/instalar/media-station-x"/>
+  </url>
+  <url>
     <loc>https://hugo.streamflixvip.online/termos</loc>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
