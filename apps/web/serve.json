@@ -10,5 +10,20 @@
       "destination": "https://api-hugo.streamflixvip.online/download",
       "type": 302
     }
+  ],
+  "headers": [
+    {
+      "source": "msx/**",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
   ]
 }

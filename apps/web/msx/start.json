@@ -1,0 +1,6 @@
+{
+  "name": "Hugo Player",
+  "version": "1.0.0",
+  "parameter": "menu:https://api-hugo.streamflixvip.online/msx/menu.json?id={ID}&platform={PLATFORM}",
+  "welcome": "none"
+}
