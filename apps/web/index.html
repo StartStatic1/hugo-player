@@ -4,10 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title data-i18n="meta.title">Hugo Player · Minhas Playlists</title>
+<title data-i18n="meta.title">Hugo Player · Gerencie suas playlists</title>
 <meta name="description" content="Hugo Player: reprodutor de mídia para as suas próprias playlists M3U e Xtream Codes. Nenhum conteúdo incluído." data-i18n-attr="content:meta.desc">
 <meta property="og:title" content="Hugo Player" data-i18n-attr="content:meta.ogtitle">
 <meta property="og:description" content="Reprodutor de mídia para as suas próprias playlists M3U e Xtream Codes. Nenhum conteúdo incluído." data-i18n-attr="content:meta.desc">
@@ -44,6 +47,7 @@
 html, body { margin: 0; max-width: 100%; overflow-x: hidden; }
 body {
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: -0.011em;
   background: radial-gradient(1200px 600px at 10% -10%, #1e1b4b55, transparent), radial-gradient(900px 500px at 110% 10%, #83184355, transparent), var(--bg);
   color: var(--text);
   min-height: 100vh;
@@ -90,8 +94,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .status { margin-top: 14px; padding: 12px 14px; border-radius: 10px; font-size: 14px; display: none; }
 .status.ok { background: #10b98118; color: var(--ok); display: block; }
 .status.err { background: #ef444418; color: var(--err); display: block; }
-.login { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; align-items: center; min-height: calc(100vh - 160px); }
-.hero h1 { font-size: 40px; line-height: 1.1; }
+.login { display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: center; padding: 8px 0 20px; }
+.hero h1 { font-size: clamp(32px, 4.4vw, 46px); line-height: 1.08; letter-spacing: -.03em; }
 .hero h1 em { font-style: normal; background: linear-gradient(90deg, var(--primary), var(--pink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 26px; }
 .step { background: #ffffff06; border: 1px solid var(--border); border-radius: 14px; padding: 14px; font-size: 13px; color: var(--muted); }
@@ -172,6 +176,56 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 }
 [data-support-wa][hidden]{display:none !important}.wa-link{display:inline-flex;align-items:center;gap:6px;border-color:#25D36655 !important}.wa-link .wa-ico{flex:none}
 .brand img.mark{background:none;display:block;object-fit:cover;flex:none;border-radius:24%;box-shadow:0 6px 20px #7c3aed55}
+
+/* Home pública — seções de apresentação (não altera o fluxo de login) */
+html { scroll-behavior: smooth; }
+.kicker { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #c4b5fd; margin: 0 0 10px; }
+.hero .desc { font-size: 16px; max-width: 36em; }
+.hero-ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.hero-ctas a { text-decoration: none; }
+#loginForm { box-shadow: 0 18px 50px #8b5cf61f; border-color: #8b5cf640; }
+.home-sec { margin: 56px 0 0; }
+.home-sec > h2 { font-size: clamp(22px, 3vw, 28px); letter-spacing: -.02em; margin: 0 0 8px; }
+.home-sec .sec-lead { color: var(--muted); margin: 0 0 22px; font-size: 15px; line-height: 1.55; max-width: 42em; }
+.feat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.feat { padding: 20px 18px; border-radius: 16px; background: linear-gradient(180deg, var(--card), #0f111b); border: 1px solid var(--border); }
+.feat .ico { font-size: 22px; line-height: 1; margin-bottom: 10px; }
+.feat h3 { margin: 0 0 6px; font-size: 15px; }
+.feat p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.dev-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.dev-grid a { display: flex; flex-direction: column; gap: 6px; padding: 22px 20px; border-radius: 18px; background: linear-gradient(180deg, var(--card), #0f111b); border: 1px solid var(--border); text-decoration: none; color: var(--text); min-height: 100%; }
+.dev-grid a:hover { border-color: #8b5cf6; box-shadow: 0 10px 30px #8b5cf622; }
+.dev-grid .ico { font-size: 28px; line-height: 1; }
+.dev-grid h3 { margin: 4px 0 0; font-size: 17px; }
+.dev-grid p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.pub-plans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.pub-plans .plan { display: flex; flex-direction: column; gap: 6px; padding: 20px 18px; }
+.pub-plans .plan h3 { font-size: 16px; }
+.pub-plans .plan p { font-size: 13px; }
+.plan-cta { margin-top: 18px; }
+.plan-cta a { text-decoration: none; }
+.how { display: grid; gap: 10px; }
+.how .step { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; background: linear-gradient(180deg, var(--card), #0f111b); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; font-size: 14.5px; color: var(--muted); }
+.how .n { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--primary), var(--pink)); }
+.how .step b { display: block; color: var(--text); font-size: 15px; margin-bottom: 2px; }
+.faq { display: grid; gap: 8px; }
+.faq details { background: linear-gradient(180deg, var(--card), #0f111b); border: 1px solid var(--border); border-radius: 14px; padding: 0 16px; }
+.faq summary { cursor: pointer; list-style: none; padding: 14px 0; font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--primary); font-weight: 800; font-size: 18px; }
+.faq details[open] summary::after { content: "–"; }
+.faq summary:focus-visible { outline: none; box-shadow: 0 0 0 3px #8b5cf655; border-radius: 8px; }
+.faq .ans { color: var(--muted); font-size: 14px; line-height: 1.6; padding: 0 0 16px; }
+.faq .ans p { margin: 0; }
+#recursos, #aparelhos, #planos, #como, #faq { scroll-margin-top: 84px; }
+@media (max-width: 880px) {
+  .feat-grid, .dev-grid, .pub-plans { grid-template-columns: 1fr 1fr; }
+  .login { gap: 24px; padding-top: 0; }
+}
+@media (max-width: 560px) {
+  .feat-grid, .dev-grid, .pub-plans { grid-template-columns: 1fr; }
+  .home-sec { margin-top: 40px; }
+}
 </style>
 </head>
 <body>
@@ -192,8 +246,10 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   </div>
 </header>
 <main class="wrap">
-  <section id="loginView" class="login">
+  <section id="loginView">
+    <div class="login">
     <div class="hero">
+      <p class="kicker" data-i18n="hero.kicker">Reprodutor para as suas playlists</p>
       <h1 data-i18n="hero.title">Gerencie suas listas no <em>Hugo Player</em></h1>
       <p class="desc" data-i18n="hero.desc">Entre com o Device ID e a Device Key que aparecem na tela do aplicativo.</p>
       <div class="steps">
@@ -201,18 +257,11 @@ button:disabled { opacity: .55; cursor: not-allowed; }
         <div class="step" data-i18n="step2"><b><i>2</i>Copie ID e Key</b>Mostrados na tela inicial</div>
         <div class="step" data-i18n="step3"><b><i>3</i>Entre aqui</b>E adicione suas listas</div>
       </div>
-      <div class="trust-grid">
-        <div class="trust-item" data-i18n="trust1"><strong>🔐 Acesso por dispositivo</strong><span>Seu ID e sua Key identificam o aparelho autorizado.</span></div>
-        <div class="trust-item" data-i18n="trust2"><strong>☁️ Suas listas no servidor</strong><span>As playlists ficam associadas ao seu dispositivo para aparecer no app.</span></div>
-        <div class="trust-item" data-i18n="trust3"><strong>⚡ Controle simples</strong><span>Adicione, edite, proteja com PIN ou remova suas próprias listas.</span></div>
+      <div class="hero-ctas">
+        <a class="btn sm" href="#loginForm" data-i18n="hero.enter">Entrar com o dispositivo</a>
+        <a class="btn ghost sm" href="/instalar" data-i18n="hero.install">Como instalar</a>
+        <a class="btn ghost sm" href="#planos" data-i18n="hero.plans">Ver planos</a>
       </div>
-      <details class="rs-acc">
-        <summary data-i18n="rs.sum">🤝 Seja revendedor Hugo Player</summary>
-        <div class="rs-body">
-          <p data-i18n="rs.p">Compre créditos e ative licenças de <b>1 ano</b> para os seus clientes (1 crédito = 1 ano). Você tem um painel próprio com saldo, clientes e renovações; pagamento por Pix ou cartão.</p>
-          <a class="btn sm" href="/revendedor" data-i18n="rs.btn">Entrar ou cadastrar como revendedor</a>
-        </div>
-      </details>
     </div>
     <form class="card" id="loginForm" autocomplete="off">
       <h2 data-i18n="login.h">Entrar com o dispositivo</h2>
@@ -224,6 +273,81 @@ button:disabled { opacity: .55; cursor: not-allowed; }
       <button class="btn block" id="loginBtn" type="submit" data-i18n="login.btn">Entrar</button>
       <div class="status" id="loginStatus"></div>
     </form>
+    </div>
+
+    <section class="home-sec" id="recursos">
+      <p class="kicker" data-i18n="feat.kicker">Recursos</p>
+      <h2 data-i18n="feat.h">O que você pode fazer</h2>
+      <p class="sec-lead" data-i18n="feat.lead">Ferramentas para gerenciar e reproduzir as playlists que você mesmo adiciona. Nenhum conteúdo vem incluído.</p>
+      <div class="feat-grid">
+        <div class="feat"><div class="ico">🔐</div><h3 data-i18n="feat.1.h">Acesso por dispositivo</h3><p data-i18n="feat.1.p">O Device ID e a Key identificam o aparelho autorizado. Cada licença fica vinculada a esse dispositivo.</p></div>
+        <div class="feat"><div class="ico">☁️</div><h3 data-i18n="feat.2.h">Listas no servidor</h3><p data-i18n="feat.2.p">As playlists ficam associadas ao seu dispositivo e aparecem no app quando você atualiza a lista.</p></div>
+        <div class="feat"><div class="ico">⚡</div><h3 data-i18n="feat.3.h">Controle simples</h3><p data-i18n="feat.3.p">Adicione, edite, proteja com PIN ou remova as suas próprias listas, daqui do site.</p></div>
+        <div class="feat"><div class="ico">📄</div><h3 data-i18n="feat.4.h">M3U e Xtream Codes</h3><p data-i18n="feat.4.p">Entre com a URL M3U ou com servidor, usuário e senha do Xtream Codes.</p></div>
+        <div class="feat"><div class="ico">🗓️</div><h3 data-i18n="feat.5.h">Guia EPG opcional</h3><p data-i18n="feat.5.p">Você pode informar um link de EPG (XMLTV). Se deixar em branco no Xtream, o app usa o guia do próprio servidor quando houver.</p></div>
+        <div class="feat"><div class="ico">⇄</div><h3 data-i18n="feat.6.h">Transferir de aparelho</h3><p data-i18n="feat.6.p">Reinstalou ou trocou de aparelho? Traga as playlists e a licença do dispositivo antigo para o novo.</p></div>
+      </div>
+    </section>
+
+    <section class="home-sec" id="aparelhos">
+      <p class="kicker" data-i18n="dev.kicker">Aparelhos</p>
+      <h2 data-i18n="dev.h">Instale no celular, na TV e no Fire TV</h2>
+      <p class="sec-lead" data-i18n="dev.lead">O APK é o mesmo em todos os aparelhos. Na TV, use o código Downloader 3553860. Depois, entre neste site com o Device ID e a Key do app.</p>
+      <div class="dev-grid">
+        <a href="/instalar/celular"><span class="ico">📱</span><h3 data-i18n="dev.phone.h">Celular Android</h3><p data-i18n="dev.phone.p">Android 7 ou superior. Baixe o APK, o QR code ou use o Downloader.</p></a>
+        <a href="/instalar/tv"><span class="ico">📺</span><h3 data-i18n="dev.tv.h">Android TV / TV Box</h3><p data-i18n="dev.tv.p">Instale o Downloader e digite o código 3553860.</p></a>
+        <a href="/instalar/fire-tv"><span class="ico">🔥</span><h3 data-i18n="dev.fire.h">Fire TV</h3><p data-i18n="dev.fire.p">Libere apps desconhecidos nas opções do desenvolvedor e use o mesmo código.</p></a>
+      </div>
+    </section>
+
+    <section class="home-sec" id="planos">
+      <p class="kicker" data-i18n="pplan.kicker">Planos</p>
+      <h2 data-i18n="pplan.h">Teste grátis e licenças</h2>
+      <p class="sec-lead" data-i18n="pplan.lead">O teste começa no primeiro uso do app. Os planos pagos ficam vinculados ao aparelho. Entre com o Device ID e a Key para assinar.</p>
+      <div class="pub-plans">
+        <div class="legal-card plan"><h3 data-i18n="plan.trial.h">Teste · Grátis</h3><p data-i18n="plan.trial.p">7 dias para experimentar, liberado automaticamente no primeiro uso do app.</p></div>
+        <div class="legal-card plan"><h3 data-i18n="plan.6m.h">Premium 6 meses · R$ 29,90</h3><p class="permonth" data-i18n="plan.6m.pm">equivale a R$ 4,98/mês</p><p data-i18n="plan.6m.p">Licença válida por 6 meses e vinculada a este dispositivo.</p></div>
+        <div class="legal-card plan"><h3 data-i18n="plan.1y.h">Premium 1 ano · R$ 44,90</h3><p class="permonth" data-i18n="plan.1y.pm">equivale a R$ 3,74/mês</p><p data-i18n="plan.1y.p">Licença válida por 12 meses e vinculada a este dispositivo.</p></div>
+        <div class="legal-card plan"><h3 data-i18n="plan.lt.h">Premium Vitalício · R$ 119,90</h3><p data-i18n="plan.lt.p">Licença sem data de vencimento, vinculada a este dispositivo.</p></div>
+      </div>
+      <div class="legal-note" data-lang-only="en es" data-i18n="plans.intl">Prices are in Brazilian reais (BRL).</div>
+      <div class="plan-cta"><a class="btn" href="#loginForm" data-i18n="pplan.cta">Entrar para assinar</a></div>
+    </section>
+
+    <section class="home-sec" id="como">
+      <p class="kicker" data-i18n="how.kicker">Como funciona</p>
+      <h2 data-i18n="how.h">Do app ao site, em poucos passos</h2>
+      <div class="how">
+        <div class="step"><div class="n">1</div><div><b data-i18n="how.1.h">Instale o app</b><span data-i18n="how.1.p">No celular, na Android TV / TV Box ou no Fire TV. O APK está em hugo.streamflixvip.online/apk.</span></div></div>
+        <div class="step"><div class="n">2</div><div><b data-i18n="how.2.h">Abra o Hugo Player</b><span data-i18n="how.2.p">O Device ID e a Key aparecem na tela do aplicativo.</span></div></div>
+        <div class="step"><div class="n">3</div><div><b data-i18n="how.3.h">Entre neste site</b><span data-i18n="how.3.p">Use o Device ID e a Key em “Entrar com o dispositivo”, no topo desta página.</span></div></div>
+        <div class="step"><div class="n">4</div><div><b data-i18n="how.4.h">Adicione suas playlists</b><span data-i18n="how.4.p">M3U ou Xtream Codes, com EPG e PIN opcionais. Tudo o que você mudar aqui aparece no app ao atualizar a lista.</span></div></div>
+        <div class="step"><div class="n">5</div><div><b data-i18n="how.5.h">Teste e, se quiser, ative um plano</b><span data-i18n="how.5.p">O teste de 7 dias começa no primeiro uso do app. Depois, você pode escolher 6 meses, 1 ano ou vitalício.</span></div></div>
+      </div>
+    </section>
+
+    <section class="home-sec" id="faq">
+      <p class="kicker" data-i18n="faq.kicker">Perguntas frequentes</p>
+      <h2 data-i18n="faq.h">Dúvidas comuns</h2>
+      <div class="faq">
+        <details><summary data-i18n="faq.1.q">Como eu entro no site?</summary><div class="ans" data-i18n="faq.1.a">Abra o app, copie o Device ID e a Key que aparecem na tela e use nesta página, em <b>Entrar com o dispositivo</b>.</div></details>
+        <details><summary data-i18n="faq.2.q">O Hugo Player já vem com filmes, séries ou canais?</summary><div class="ans" data-i18n="faq.2.a">Não. É um reprodutor para playlists que você mesmo adiciona (M3U ou Xtream Codes). O Hugo Player não vende, hospeda, indexa ou distribui filmes, séries, canais ou arquivos de terceiros.</div></details>
+        <details><summary data-i18n="faq.3.q">Como instalo no celular, na TV ou no Fire TV?</summary><div class="ans" data-i18n="faq.3.a">Siga o passo a passo em <a href="/instalar">Como instalar</a>. O APK está em <a href="/apk">hugo.streamflixvip.online/apk</a>. Na TV, use o código Downloader <b>3553860</b>.</div></details>
+        <details><summary data-i18n="faq.4.q">Quanto custa?</summary><div class="ans" data-i18n="faq.4.a">Há um teste grátis de 7 dias, liberado no primeiro uso do app. Os planos pagos são 6 meses por R$ 29,90, 1 ano por R$ 44,90 e vitalício por R$ 119,90, vinculados ao aparelho.</div></details>
+        <details><summary data-i18n="faq.5.q">Posso gerenciar as listas de qualquer aparelho?</summary><div class="ans" data-i18n="faq.5.a">Só de um aparelho com licença ativa (teste ou paga). As playlists ficam associadas àquele dispositivo.</div></details>
+        <details><summary data-i18n="faq.6.q">Troquei ou reinstalei o aparelho?</summary><div class="ans" data-i18n="faq.6.a">Entre com o Device ID e a Key do aparelho novo e use <b>Transferir de outro aparelho</b> para trazer as playlists e a licença. O aparelho antigo fica sem as listas e sem a licença.</div></details>
+        <details><summary data-i18n="faq.7.q">Como falo com o suporte?</summary><div class="ans"><span data-lang-only="pt">Pelo botão <b>Suporte no WhatsApp</b> no topo e no rodapé desta página.</span><span data-lang-only="en es" data-i18n="faq.7.a">Email us at <a href="mailto:hugoplayervip@gmail.com">hugoplayervip@gmail.com</a>. WhatsApp support is also available, in Portuguese.</span></div></details>
+      </div>
+    </section>
+
+    <details class="rs-acc" style="margin-top:40px">
+      <summary data-i18n="rs.sum">🤝 Seja revendedor Hugo Player</summary>
+      <div class="rs-body">
+        <p data-i18n="rs.p">Compre créditos e ative licenças de <b>1 ano</b> para os seus clientes (1 crédito = 1 ano). Você tem um painel próprio com saldo, clientes e renovações; pagamento por Pix ou cartão.</p>
+        <a class="btn sm" href="/revendedor" data-i18n="rs.btn">Entrar ou cadastrar como revendedor</a>
+      </div>
+    </details>
+  </section>
   </section>
   <section id="dashView" class="hidden">
     <div class="dash-head">
@@ -283,7 +407,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
       <div><div class="pl-list" id="plList"></div></div>
     </div>
   </section>
-  <section class="card dl-card" id="downloadCard">
+  <section class="card dl-card home-sec" id="downloadCard" style="margin-top:56px">
     <div>
       <h2 data-i18n="dl.h">📲 Baixe o app Hugo Player</h2>
       <p class="desc" style="margin:0 0 12px"><span data-i18n="dl.desc">Versão mais nova para celular Android, Fire TV e TV Box.</span> <span id="dlVer"></span></p>
