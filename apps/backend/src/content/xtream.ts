@@ -161,7 +161,8 @@ export async function buildCatalogFromXtream(c: XtreamCredentials, fetchJson: Js
     asArray(r.status === "fulfilled" ? r.value : [])
   );
   if (settled.every((r) => r.status === "rejected")) {
-    throw new Error((settled[0] as PromiseRejectedResult).reason?.message ?? "xtream_unreachable");
+    const reason = (settled[0] as PromiseRejectedResult).reason;
+    throw reason instanceof Error ? reason : new Error(reason?.message ?? "xtream_unreachable");
   }
 
   const catName = (raw: Obj[]) => new Map(raw.map((x) => [str(x.category_id), str(x.category_name)]));

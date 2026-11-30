@@ -154,6 +154,15 @@ test("provedor inalcançável (fetch failed) responde 502 upstream_unreachable, 
   assert.equal(res.body.error, "upstream_unreachable");
 });
 
+test("DNS/conexão falhou na player_api: não tenta get.php no mesmo host", async () => {
+  handler = () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }); };
+  const res = await get(playlist());
+  assert.equal(res.status, 502);
+  assert.equal(res.body.error, "upstream_unreachable");
+  assert.ok(providerCalls.every((c) => c.startsWith("/player_api.php")), providerCalls.join(","));
+  assert.ok(!providerCalls.some((c) => c.startsWith("/get.php")));
+});
+
 test("M3U comum inalcançável também responde 502", async () => {
   handler = () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }); };
   n++;

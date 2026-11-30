@@ -3,6 +3,7 @@ import { supportWhatsappUrl } from "./support.js";
 import fs from "fs";
 import { classifyEntry, parseEpisode } from "./content/classify.js";
 import { parseXtreamUrl, buildCatalogFromXtream, fetchSeriesInfo, apiUrl, parseXtreamAccount } from "./content/xtream.js";
+import { PLAYER_API_TIMEOUT_MS, GET_PHP_TIMEOUT_MS, fetchDirect, isNetworkFailure } from "./content/upstream-fetch.js";
 import { blockKey, isBlocked, markBlocked } from "./content/blocked-hosts.js";
 import { rememberChannels } from "./content/known-channels.js";
 import { cacheKey, statCatalogCache, readCatalogCache, writeCatalogCache, CATALOG_FRESH_MS, CATALOG_STALE_MS, CATALOG_FALLBACK_MS } from "./content/catalog-cache.js";
@@ -112,9 +113,9 @@ channelsRouter.get("/account", sourceGate, async (req, res) => {
   const xt = parseXtreamUrl(playlistUrl);
   if (!xt) return res.json({ xtream: false, account: null });
   try {
-    const r = await fetch(apiUrl(xt), {
+    const r = await fetchDirect(apiUrl(xt), {
+      timeoutMs: 12_000,
       headers: { "User-Agent": "VLC/3.0.20 LibVLC/3.0.20", Accept: "*/*" },
-      signal: AbortSignal.timeout(12_000),
     });
     if (!r.ok) return res.status(502).json({ error: "upstream_" + r.status });
     const account = parseXtreamAccount(await r.json().catch(() => null));
@@ -258,7 +259,7 @@ async function buildCatalog(playlistUrl: string): Promise<Catalog> {
     let forbidden = false;
     try {
       const fetchJson = async (url: string) => {
-        const r = await fetch(url, { headers: { "User-Agent": ua, Accept: "*/*" } });
+        const r = await fetchDirect(url, { timeoutMs: PLAYER_API_TIMEOUT_MS, headers: { "User-Agent": ua, Accept: "*/*" } });
         if (r.status === 403) forbidden = true;
         if (!r.ok) throw new Error("upstream_" + r.status);
         return r.json();
@@ -299,6 +300,11 @@ async function buildCatalog(playlistUrl: string): Promise<Catalog> {
         console.warn("xtream api 403 (VPS IP blocked), skipping get.php:", blockKey(xt.baseUrl));
         throw new UpstreamHttpError(502, { error: "upstream_403", hint: BLOCKED_HINT });
       }
+      // DNS/TLS/conexão no mesmo host: get.php direto falharia igual e só somava dezena de segundos
+      if (isNetworkFailure(e)) {
+        console.warn("xtream api failed, skipping get.php (network):", e?.message || e?.name);
+        throw e;
+      }
       console.warn("xtream api failed, trying get.php M3U:", e?.message);
     }
     if (data) return data;
@@ -313,20 +319,14 @@ async function buildCatalog(playlistUrl: string): Promise<Catalog> {
 }
 
 async function fetchM3U(url: string, ua: string, on403: () => void) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 180000);
-  try {
-    const response = await fetch(url, { signal: controller.signal, redirect: "follow", headers: { "User-Agent": ua, Accept: "*/*" } });
-    if (!response.ok) {
-      if (response.status === 403) on403();
-      throw new UpstreamHttpError(502, { error: `upstream_${response.status}`, hint: response.status === 403 ? BLOCKED_HINT : undefined });
-    }
-    const text = await response.text();
-    if (!text || !text.includes("#EXTINF")) throw new UpstreamHttpError(422, { error: "empty_playlist" });
-    return parseM3U(text);
-  } finally {
-    clearTimeout(timeout);
+  const response = await fetchDirect(url, { timeoutMs: GET_PHP_TIMEOUT_MS, userAgent: ua, headers: { Accept: "*/*" } });
+  if (!response.ok) {
+    if (response.status === 403) on403();
+    throw new UpstreamHttpError(502, { error: `upstream_${response.status}`, hint: response.status === 403 ? BLOCKED_HINT : undefined });
   }
+  const text = await response.text();
+  if (!text || !text.includes("#EXTINF")) throw new UpstreamHttpError(422, { error: "empty_playlist" });
+  return parseM3U(text);
 }
 
 /** Uma busca por playlist de cada vez (vários aparelhos abrindo juntos esperam a mesma). */
