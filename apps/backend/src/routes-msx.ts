@@ -490,6 +490,8 @@ export function createMsxRouter(deps: MsxDeps): Router {
       return send(res, { action: "error:" + c.L.badLogin });
     }
     const t = new Date(now()).toISOString();
+    // uma licença = uma TV no MSX: entrar em outra TV desconecta a anterior
+    for (const [k, v] of Object.entries(sessions)) if (v.deviceId.toUpperCase() === info.deviceId.toUpperCase() && k !== c.hid) delete sessions[k];
     sessions[c.hid] = { deviceId: info.deviceId, tag: keyTag(info.keyHash), createdAt: t, lastSeenAt: t };
     await saveNow();
     console.log(`msx: login ok ${info.deviceId}`);

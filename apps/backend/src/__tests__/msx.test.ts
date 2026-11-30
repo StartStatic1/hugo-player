@@ -240,6 +240,17 @@ test("provedor fora do ar: página de erro, sem quebrar", async () => {
   } finally { api.close(); }
 });
 
+test("uma licença = uma TV: entrar em outra TV desconecta a primeira", async () => {
+  const s = setup(); const api = s.make();
+  try {
+    await login(api.get, "AA:00:00:00:00:01", "GOODKEY1", "tvSalaAAAAAA");
+    assert.equal((await api.get("/menu.json?id=tvSalaAAAAAA")).json.menu[1].label, "Fonte A");
+    await login(api.get, "AA:00:00:00:00:01", "GOODKEY1", "tvQuartoBBBB");
+    assert.equal((await api.get("/menu.json?id=tvQuartoBBBB")).json.menu[1].label, "Fonte A");
+    assert.equal((await api.get("/menu.json?id=tvSalaAAAAAA")).json.menu[0].label, "Entrar");
+  } finally { api.close(); }
+});
+
 test("helpers", () => {
   assert.equal(playUrl("http://h.test/live/a/b/1.ts", "live", "webos"), "http://h.test/live/a/b/1.m3u8");
   assert.equal(playUrl("http://h.test/live/a/b/1.ts", "live", "tizen"), "http://h.test/live/a/b/1.ts");
