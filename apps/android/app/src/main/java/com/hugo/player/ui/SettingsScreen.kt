@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,8 @@ import com.hugo.player.ui.components.HugoColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import org.json.JSONObject
 
 private const val SITE_URL = "https://hugo.streamflixvip.online"
@@ -133,9 +136,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
         message = "$label copiado"
     }
 
-    LaunchedEffect(Unit) {
-        runCatching { railReq.getValue(selected).requestFocus() }
-        cacheSize = withContext(Dispatchers.IO) { CatalogRepository.storageBytes(context) }
+    suspend fun loadLicense() {
         licenseType = null
         try {
             val text = withContext(Dispatchers.IO) { HugoApi.get("/devices/status", deviceId, deviceKey) }
@@ -148,6 +149,21 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
             licenseType = "indisponível"
             licensePlan = null
         }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { railReq.getValue(selected).requestFocus() }
+        cacheSize = withContext(Dispatchers.IO) { CatalogRepository.storageBytes(context) }
+        loadLicense()
+    }
+    // voltou do checkout/renovação (ou do segundo plano): relê a licença, sem reabrir o app
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) scope.launch { loadLicense() }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
     LaunchedEffect(message) { if (message != null) { kotlinx.coroutines.delay(3500); message = null } }
 
