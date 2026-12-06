@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.hugo.player.data.AppSettings
@@ -127,7 +128,7 @@ fun PlaylistScreen(
     var pinTarget by remember { mutableStateOf<PendingAction?>(null) }
     /** lista vencida: confirmação antes de abrir (avisa, não bloqueia); 1x por lista nesta sessão */
     var expiredConfirm by remember { mutableStateOf<Pair<PendingAction, String>?>(null) }
-    val confirmedExpired = remember { mutableStateSetOf<String>() }
+    val confirmedExpired = remember { mutableStateListOf<String>() }
     /** renovação: lista cujo botão Renovar foi tocado + plano com checkout em criação */
     var renewTarget by remember { mutableStateOf<RemotePlaylist?>(null) }
     var renewBusy by remember { mutableStateOf<String?>(null) }
