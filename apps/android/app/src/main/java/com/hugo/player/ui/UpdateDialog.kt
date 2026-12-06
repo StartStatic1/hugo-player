@@ -7,9 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Dialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,29 +126,67 @@ private fun OptionalUpdateDialog(current: UpdateInfo, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val confirmFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { confirmFocus.requestFocus() } }
-    AlertDialog(
-        onDismissRequest = { if (!step.busy) onDismiss() },
-        title = { Text(if (current.versionName.isNotBlank()) "Atualização ${current.versionName}" else "Atualização disponível") },
-        text = {
-            Column {
-                Text(current.notes.ifBlank { "Nova versão disponível." })
-                if (step != UpdateStep.Idle) {
-                    Spacer(Modifier.height(16.dp))
-                    UpdateProgress(step, textColor = Color.Unspecified)
+    // mesmo cartão da tela de atualização obrigatória (fundo, borda, logo, ícone, título grande);
+    // só muda que esta pode fechar com "Depois"
+    Dialog(onDismissRequest = { if (!step.busy) onDismiss() }) {
+        Column(
+            Modifier.widthIn(max = 560.dp)
+                .background(HugoColors.Card, RoundedCornerShape(20.dp))
+                .border(1.dp, Color(0xFF1F2638), RoundedCornerShape(20.dp))
+                .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            HugoLogo(markSize = 40.dp, textSize = 26.sp)
+            Spacer(Modifier.height(20.dp))
+            Icon(Icons.Default.SystemUpdate, null, tint = HugoColors.Accent, modifier = Modifier.size(44.dp))
+            Spacer(Modifier.height(12.dp))
+            Text(
+                if (current.versionName.isNotBlank()) "Atualização ${current.versionName}" else "Atualização disponível",
+                color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                current.notes.ifBlank { "Nova versão disponível." },
+                color = HugoColors.TextMuted, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center,
+            )
+            if (step != UpdateStep.Idle) {
+                Spacer(Modifier.height(16.dp))
+                UpdateProgress(step)
+            }
+            Spacer(Modifier.height(24.dp))
+            // botões continuam focáveis durante o download (o D-pad não perde o foco); só ignoram o clique
+            FocusSurface(
+                onClick = {
+                    if (step.busy) return@FocusSurface
+                    scope.launch { runAppUpdate(context, current.apkUrl, resolveUrl = false) { step = it } }
+                },
+                modifier = Modifier.fillMaxWidth().height(56.dp).focusRequester(confirmFocus),
+                color = HugoColors.Accent,
+                focusedColor = HugoColors.Accent,
+                focusBorderWidth = 3.dp,
+                focusBorderColor = Color.White,
+                focusScale = 1.03f,
+                shape = RoundedCornerShape(14.dp),
+            ) { _ ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(updateButtonText(step, "Baixar e instalar"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-        },
-        // botões continuam focáveis durante o download (o D-pad não perde o foco); só ignoram o clique
-        confirmButton = {
-            TextButton(modifier = Modifier.focusRequester(confirmFocus), onClick = {
-                if (step.busy) return@TextButton
-                scope.launch { runAppUpdate(context, current.apkUrl, resolveUrl = false) { step = it } }
-            }) { Text(updateButtonText(step, "Baixar e instalar")) }
-        },
-        dismissButton = {
-            TextButton(onClick = { if (!step.busy) onDismiss() }) {
-                Text("Depois", color = if (step.busy) Color.Gray else Color.Unspecified)
+            Spacer(Modifier.height(12.dp))
+            FocusSurface(
+                onClick = { if (!step.busy) onDismiss() },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                color = Color.Transparent,
+                focusedColor = HugoColors.CardAlt,
+                focusBorderWidth = 2.dp,
+                focusBorderColor = Color.White,
+                focusScale = 1.02f,
+                shape = RoundedCornerShape(14.dp),
+            ) { _ ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Depois", color = if (step.busy) Color.Gray else HugoColors.TextMuted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
-        },
-    )
+        }
+    }
 }
