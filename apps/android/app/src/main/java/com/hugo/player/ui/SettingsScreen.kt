@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.hugo.player.vpn.VpnManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.hugo.player.BuildConfig
 import com.hugo.player.data.CrashLog
 import androidx.compose.ui.text.font.FontFamily
@@ -111,6 +113,10 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
     var licenseType by remember { mutableStateOf<String?>(null) }
     var licensePlan by remember { mutableStateOf<String?>(null) }
     var licenseExpires by remember { mutableStateOf<String?>(null) }
+    /** renovação da licença do Player: diálogo de planos + plano com checkout em criação */
+    var showRenew by remember { mutableStateOf(false) }
+    var renewBusy by remember { mutableStateOf<String?>(null) }
+    var renewError by remember { mutableStateOf<String?>(null) }
     var crash by remember { mutableStateOf(CrashLog.read(context)) }
     var lockOn by remember { mutableStateOf(AdultLock.isEnabled(context)) }
     // fluxo do PIN: "off" (confirmar p/ desligar), "verify" (antes de trocar), "new", "confirm"
@@ -242,6 +248,24 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                                 row.forEach { c -> c(Modifier.weight(1f)) }
                                 if (row.size == 1 && twoCols) Spacer(Modifier.weight(1f))
                             }
+                        }
+                        // renovar a licença do Player (só na build do site — a da Play não pode ter link de pagamento externo)
+                        if (context.packageName != "com.hugoplayer.app") {
+                            FocusSurface(
+                                onClick = { showRenew = true },
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = HugoColors.Accent,
+                                focusedColor = HugoColors.Accent,
+                                focusBorderWidth = 2.dp,
+                                focusBorderColor = Color.White,
+                                focusScale = 1.02f,
+                            ) { _ ->
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Renovar licença", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
                         }
                         // largura total: deixa claro que o app não é só para celular
                         InfoCard("Este aparelho", platformLabel(context), "Funciona em: celular, tablet, Android TV, Fire TV/Firestick e TV Box", Modifier.fillMaxWidth())
@@ -447,6 +471,73 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                 pinStep = null; newPin = ""; message = if (lockOn) "PIN salvo · bloqueio ligado" else "PIN salvo"; null
             } else { pinStep = "new"; "Não confere, digite de novo" }
         }, onDismiss = { pinStep = null; newPin = "" })
+    }
+
+    // renovação da licença do Player: planos + checkout (o mesmo do site; a renovação soma aos dias que ainda restam)
+    if (showRenew) {
+        val plans = listOf(
+            Triple("semiannual", "Premium 6 meses", "R$ 29,90"),
+            Triple("annual", "Premium 1 ano", "R$ 44,90"),
+            Triple("lifetime", "Premium Vitalício", "R$ 119,90"),
+        )
+        Dialog(onDismissRequest = { if (renewBusy == null) { showRenew = false; renewError = null } }) {
+            Column(
+                Modifier.widthIn(max = 480.dp)
+                    .background(HugoColors.Card, RoundedCornerShape(20.dp))
+                    .border(1.dp, Color(0xFF1F2638), RoundedCornerShape(20.dp))
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Renovar licença", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("A renovação soma aos dias que ainda restam.", color = HugoColors.TextMuted, fontSize = 13.sp)
+                plans.forEach { (plan, name, price) ->
+                    val busy = renewBusy == plan
+                    FocusSurface(
+                        onClick = {
+                            if (renewBusy != null) return@FocusSurface
+                            renewBusy = plan
+                            renewError = null
+                            scope.launch {
+                                try {
+                                    val resp = HugoApi.post("/payments/checkout", "{\"plan\":\"$plan\"}", deviceId, deviceKey)
+                                    val checkoutUrl = JSONObject(resp).optString("checkoutUrl").takeIf { it.isNotBlank() }
+                                        ?: throw IllegalStateException("sem checkoutUrl")
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(checkoutUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    message = "Abrindo pagamento…"
+                                    showRenew = false
+                                } catch (e: Exception) {
+                                    renewError = "Não foi possível criar o checkout. Tente de novo."
+                                } finally {
+                                    renewBusy = null
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = HugoColors.CardAlt,
+                        focusedColor = HugoColors.Accent.copy(alpha = 0.35f),
+                        focusBorderWidth = 2.dp,
+                        focusBorderColor = Color.White,
+                        focusScale = 1.02f,
+                    ) { _ ->
+                        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(price, color = HugoColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            if (busy) {
+                                Spacer(Modifier.width(10.dp))
+                                CircularProgressIndicator(Modifier.size(16.dp), color = HugoColors.Accent, strokeWidth = 2.dp)
+                            }
+                        }
+                    }
+                }
+                renewError?.let { Text(it, color = Color(0xFFF87171), fontSize = 13.sp) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { if (renewBusy == null) { showRenew = false; renewError = null } }) {
+                        Text("Cancelar", color = HugoColors.TextMuted)
+                    }
+                }
+            }
+        }
     }
 }
 
