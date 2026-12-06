@@ -10,26 +10,32 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.hugo.player.ui.components.FocusSurface
+import com.hugo.player.ui.components.HugoColors
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
@@ -297,16 +303,26 @@ fun TrackPickerDialog(
     sync: SubtitleSync? = null,
 ) {
     val maxH = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0F172A),
-        titleContentColor = Color.White,
-        title = {
-            Text("Áudio e legendas", fontWeight = FontWeight.Bold, fontSize = 19.sp)
-        },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = maxH).verticalScroll(rememberScrollState())) {
-                Text("ÁUDIO", color = Color(0xFF94A3B8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    val closeFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { closeFocus.requestFocus() } }
+    // mesmo cartão dos diálogos Hugo (fundo, borda, cantos 20dp); o conteúdo rola dentro
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.widthIn(max = 560.dp)
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.92f).dp)
+                .background(HugoColors.Card, RoundedCornerShape(20.dp))
+                .border(1.dp, Color(0xFF1F2638), RoundedCornerShape(20.dp))
+                .padding(24.dp),
+        ) {
+            Text("Áudio e legendas", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier.fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = maxH)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text("ÁUDIO", color = HugoColors.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 if (audio.size > 1) {
                     audio.forEach { opt ->
@@ -317,7 +333,7 @@ fun TrackPickerDialog(
                     Text("Só uma faixa de áudio" + (audio.firstOrNull()?.let { " (${it.label})" } ?: ""), color = Color(0xFFCBD5E1), fontSize = 13.sp)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("LEGENDA", color = Color(0xFF94A3B8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("LEGENDA", color = HugoColors.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp))
                 // busca logo no topo da seção (no celular ficava escondida embaixo de "Desligada")
                 if (onSearch != null) {
@@ -344,7 +360,7 @@ fun TrackPickerDialog(
                 }
                 if (sync != null) {
                     Spacer(Modifier.height(10.dp))
-                    Text("SINCRONIA DA LEGENDA", color = Color(0xFF94A3B8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("SINCRONIA DA LEGENDA", color = HugoColors.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(2.dp))
                     Text("Atrasada? use +. Adiantada? use −.  Agora: ${sync.label}", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
@@ -358,11 +374,21 @@ fun TrackPickerDialog(
                     SyncButton("Zerar (${sync.label})", Modifier.fillMaxWidth()) { sync.onReset() }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Fechar", color = Color(0xFFA78BFA))
+            Spacer(Modifier.height(16.dp))
+            FocusSurface(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth().height(48.dp).focusRequester(closeFocus),
+                color = Color.Transparent,
+                focusedColor = HugoColors.CardAlt,
+                focusBorderWidth = 2.dp,
+                focusBorderColor = Color.White,
+                focusScale = 1.02f,
+                shape = RoundedCornerShape(14.dp),
+            ) { _ ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Fechar", color = HugoColors.TextMuted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
-        },
-    )
+        }
+    }
 }
