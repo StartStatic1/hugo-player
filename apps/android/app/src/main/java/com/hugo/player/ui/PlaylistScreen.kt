@@ -2,6 +2,9 @@ package com.hugo.player.ui
 
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -46,11 +50,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.hugo.player.data.AppSettings
 import com.hugo.player.data.CatalogRepository
 import com.hugo.player.data.ApiException
 import com.hugo.player.data.AppUpdate
 import com.hugo.player.data.ApkInstall
+import com.hugo.player.data.HugoApi
+import com.hugo.player.data.ListExpiry
 import com.hugo.player.data.UpdateStep
 import com.hugo.player.data.isUpdateRequired
 import com.hugo.player.ui.components.FocusSurface
@@ -64,6 +73,7 @@ import com.hugo.player.ui.components.HugoLogo
 import com.hugo.player.ui.components.InitialAvatar
 import com.hugo.player.ui.components.ShimmerBox
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -84,6 +94,9 @@ private val cardBrushes = listOf(
     Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFEF4444))),
     Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF06B6D4))),
 )
+
+/** Build do site: a da Play (package com.hugoplayer.app) não pode ter link de pagamento externo. */
+private fun isSiteBuild(context: Context) = context.packageName != "com.hugoplayer.app"
 
 /**
  * Lista de playlists do dispositivo (estilo IBO): cards grandes com nome, resumo
@@ -113,6 +126,13 @@ fun PlaylistScreen(
     var renameTarget by remember { mutableStateOf<RemotePlaylist?>(null) }
     var deleteTarget by remember { mutableStateOf<RemotePlaylist?>(null) }
     var pinTarget by remember { mutableStateOf<PendingAction?>(null) }
+    /** lista vencida: confirmação antes de abrir (avisa, não bloqueia); 1x por lista nesta sessão */
+    var expiredConfirm by remember { mutableStateOf<Pair<PendingAction, String>?>(null) }
+    val confirmedExpired = remember { mutableStateListOf<String>() }
+    /** renovação: lista cujo botão Renovar foi tocado + plano com checkout em criação */
+    var renewTarget by remember { mutableStateOf<RemotePlaylist?>(null) }
+    var renewBusy by remember { mutableStateOf<String?>(null) }
+    var renewError by remember { mutableStateOf<String?>(null) }
     var showAdd by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf<String?>(null) }
     var reloading by remember { mutableStateOf(false) }
@@ -173,6 +193,27 @@ fun PlaylistScreen(
         if (toast != null) { kotlinx.coroutines.delay(3000); toast = null }
     }
 
+    // voltou do checkout/renovação (ou do segundo plano): a lista pode ter sido renovada —
+    // reconfere o vencimento das vencidas/quase vencendo sem esperar as 12 h
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val playlistsState = rememberUpdatedState(playlists)
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) {
+                scope.launch {
+                    playlistsState.value?.forEach { pl ->
+                        val level = runCatching { ListExpiry.get(context, pl.id)?.level }.getOrNull()
+                        if (level == ListExpiry.Level.SOON || level == ListExpiry.Level.EXPIRED) {
+                            runCatching { ListExpiry.refreshIfStale(context, pl.id, pl.url, force = true) }
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
     fun sync(pl: RemotePlaylist, url: String, navigateAfter: Boolean) {
         if (loads[pl.id]?.let { !it.error } == true) return
         // já está salvando em segundo plano (aberta no 1º lote): não apaga e baixa de novo; só entra
@@ -224,6 +265,13 @@ fun PlaylistScreen(
 
     fun proceed(action: PendingAction, url: String) {
         val pl = action.playlist
+        // lista vencida: avisa antes de abrir (não bloqueia — decisão do dono); 1x por lista nesta sessão
+        if ((action is PendingAction.Open || action is PendingAction.RefreshAndOpen)
+            && pl.id !in confirmedExpired
+            && ListExpiry.get(context, pl.id)?.level == ListExpiry.Level.EXPIRED) {
+            expiredConfirm = action to url
+            return
+        }
         when (action) {
             is PendingAction.Refresh -> sync(pl, url, navigateAfter = false)
             is PendingAction.RefreshAndOpen -> sync(pl, url, navigateAfter = true)
@@ -324,6 +372,7 @@ fun PlaylistScreen(
                         onRefresh = { request(PendingAction.Refresh(pl)) },
                         onRename = { renameTarget = pl },
                         onDelete = { deleteTarget = pl },
+                        onRenew = if (isSiteBuild(context)) ({ renewTarget = pl }) else null,
                     )
                 }
             }
@@ -337,6 +386,90 @@ fun PlaylistScreen(
     }
 
     // ---------- Diálogos ----------
+    expiredConfirm?.let { (action, url) ->
+        val pl = action.playlist
+        val expiredLabel = ListExpiry.get(context, pl.id)?.label ?: "Esta lista venceu"
+        AlertDialog(
+            onDismissRequest = { expiredConfirm = null },
+            containerColor = HugoColors.Card,
+            title = { Text("Lista vencida", color = Color.White) },
+            text = { Text("$expiredLabel. O provedor pode já ter cortado o acesso. Abrir mesmo assim?", color = HugoColors.TextMuted) },
+            confirmButton = {
+                Button(
+                    onClick = { confirmedExpired.add(pl.id); expiredConfirm = null; proceed(action, url) },
+                    colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent)
+                ) { Text("Abrir mesmo assim") }
+            },
+            dismissButton = { TextButton(onClick = { expiredConfirm = null }) { Text("Voltar", color = HugoColors.TextMuted) } }
+        )
+    }
+
+    renewTarget?.let { pl ->
+        val plans = listOf(
+            Triple("semiannual", "Premium 6 meses", "R$ 29,90"),
+            Triple("annual", "Premium 1 ano", "R$ 44,90"),
+            Triple("lifetime", "Premium Vitalício", "R$ 119,90"),
+        )
+        Dialog(onDismissRequest = { if (renewBusy == null) { renewTarget = null; renewError = null } }) {
+            Column(
+                Modifier.widthIn(max = 480.dp)
+                    .background(HugoColors.Card, RoundedCornerShape(20.dp))
+                    .border(1.dp, Color(0xFF1F2638), RoundedCornerShape(20.dp))
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Renovar licença", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("A renovação soma aos dias que ainda restam.", color = HugoColors.TextMuted, fontSize = 13.sp)
+                plans.forEach { (plan, name, price) ->
+                    val busy = renewBusy == plan
+                    FocusSurface(
+                        onClick = {
+                            if (renewBusy != null) return@FocusSurface
+                            renewBusy = plan
+                            renewError = null
+                            scope.launch {
+                                try {
+                                    val resp = HugoApi.post("/payments/checkout", "{\"plan\":\"$plan\"}", identity.deviceId, identity.deviceKey)
+                                    val checkoutUrl = JSONObject(resp).optString("checkoutUrl").takeIf { it.isNotBlank() }
+                                        ?: throw IllegalStateException("sem checkoutUrl")
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(checkoutUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    toast = "Abrindo pagamento…"
+                                    renewTarget = null
+                                } catch (e: Exception) {
+                                    renewError = "Não foi possível criar o checkout. Tente de novo."
+                                } finally {
+                                    renewBusy = null
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = HugoColors.CardAlt,
+                        focusedColor = HugoColors.Accent.copy(alpha = 0.35f),
+                        focusBorderWidth = 2.dp,
+                        focusBorderColor = Color.White,
+                        focusScale = 1.02f,
+                    ) { _ ->
+                        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(price, color = HugoColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            if (busy) {
+                                Spacer(Modifier.width(10.dp))
+                                CircularProgressIndicator(Modifier.size(16.dp), color = HugoColors.Accent, strokeWidth = 2.dp)
+                            }
+                        }
+                    }
+                }
+                renewError?.let { Text(it, color = Color(0xFFF87171), fontSize = 13.sp) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { if (renewBusy == null) { renewTarget = null; renewError = null } }) {
+                        Text("Cancelar", color = HugoColors.TextMuted)
+                    }
+                }
+            }
+        }
+    }
+
     pinTarget?.let { action ->
         PinDialog(
             title = "Playlist protegida",
@@ -558,6 +691,7 @@ private fun PlaylistCard(
     onRefresh: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onRenew: (() -> Unit)? = null,
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp)
@@ -580,13 +714,33 @@ private fun PlaylistCard(
                 Spacer(Modifier.height(4.dp))
                 Text(summaryLine(summary, playlist), color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // vencimento da conta do provedor (só Xtream; relido quando a lista é atualizada)
-                val ctx = androidx.compose.ui.platform.LocalContext.current
-                val expiryVersion by com.hugo.player.data.ListExpiry.version.collectAsState()
-                val expiry = remember(summary, playlist.id, expiryVersion) { com.hugo.player.data.ListExpiry.get(ctx, playlist.id) }
-                LaunchedEffect(playlist.id) { com.hugo.player.data.ListExpiry.refreshIfStale(ctx, playlist.id, playlist.url) }
+                val ctx = LocalContext.current
+                val expiryVersion by ListExpiry.version.collectAsState()
+                val expiry = remember(summary, playlist.id, expiryVersion) { ListExpiry.get(ctx, playlist.id) }
+                LaunchedEffect(playlist.id) { ListExpiry.refreshIfStale(ctx, playlist.id, playlist.url) }
                 if (expiry != null) {
                     Spacer(Modifier.height(3.dp))
-                    Text(expiry.label, color = expiryColor(expiry.level), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(expiry.label, color = expiryColor(expiry.level), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        // vencida ou quase: oferece renovar (só na build do site — a da Play não pode ter link de pagamento externo)
+                        if (onRenew != null && (expiry.level == ListExpiry.Level.SOON || expiry.level == ListExpiry.Level.EXPIRED)) {
+                            Spacer(Modifier.width(8.dp))
+                            FocusSurface(
+                                onClick = onRenew,
+                                modifier = Modifier.height(26.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                color = HugoColors.Accent,
+                                focusedColor = HugoColors.Accent,
+                                focusBorderWidth = 2.dp,
+                                focusBorderColor = Color.White,
+                                focusScale = 1.05f,
+                            ) { _ ->
+                                Box(Modifier.padding(horizontal = 12.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    Text("Renovar", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -80,8 +80,11 @@ object ListExpiry {
     fun describe(stored: Long, now: Long): Info? {
         if (stored == UNLIMITED) return Info(null, Level.UNLIMITED, "Provedor não informa vencimento", "sem data")
         if (stored <= 0) return null
-        val date = SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(stored))
-        val short = SimpleDateFormat("dd/MM", Locale("pt", "BR")).format(Date(stored))
+        // A data vem do provedor em UTC (parseIso/parseExpDate): formatar em UTC também,
+        // senão um vencimento à 00:00 UTC aparece como o dia anterior nas Américas.
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val date = SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).apply { timeZone = utc }.format(Date(stored))
+        val short = SimpleDateFormat("dd/MM", Locale("pt", "BR")).apply { timeZone = utc }.format(Date(stored))
         return when {
             stored <= now -> Info(stored, Level.EXPIRED, "Lista vencida em $date", "vencida $short")
             stored - now <= 7 * DAY -> {
@@ -111,8 +114,8 @@ object ListExpiry {
     }
 
     /** Confere em segundo plano se nunca viu ou tem mais de 12 h. Nunca lança. */
-    suspend fun refreshIfStale(c: Context, playlistId: String, playlistUrl: String?) {
-        if (playlistId.isBlank() || !isStale(c, playlistId) || !inFlight.add(playlistId)) return
+    suspend fun refreshIfStale(c: Context, playlistId: String, playlistUrl: String?, force: Boolean = false) {
+        if (playlistId.isBlank() || (!force && !isStale(c, playlistId)) || !inFlight.add(playlistId)) return
         _version.value = _version.value + 1 // “Verificando…”
         try {
             if (!fromServer(c, playlistId)) fromProvider(c, playlistId, playlistUrl)
