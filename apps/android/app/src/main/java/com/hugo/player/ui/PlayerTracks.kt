@@ -14,12 +14,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -246,7 +251,11 @@ private fun TrackRow(label: String, selected: Boolean = false, onClick: () -> Un
                 if (focused) Modifier
                     .border(2.dp, Color(0xFF8B5CF6), RoundedCornerShape(10.dp))
                     .background(Color(0xFF8B5CF6).copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                else Modifier.background(if (selected) Color(0xFF312E81) else Color(0xFF1E293B), RoundedCornerShape(10.dp))
+                // selecionada sem foco: fundo roxo forte + borda roxa, para ler de longe que é a faixa ativa
+                else if (selected) Modifier
+                    .background(HugoColors.Accent.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+                    .border(1.dp, HugoColors.Accent, RoundedCornerShape(10.dp))
+                else Modifier.background(Color(0xFF1E293B), RoundedCornerShape(10.dp))
             )
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -258,7 +267,7 @@ private fun TrackRow(label: String, selected: Boolean = false, onClick: () -> Un
             fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
-        if (selected) Text("✓", color = Color(0xFFA78BFA), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        if (selected) Text("✓", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -314,7 +323,19 @@ fun TrackPickerDialog(
                 .border(1.dp, Color(0xFF1F2638), RoundedCornerShape(20.dp))
                 .padding(24.dp),
         ) {
-            Text("Áudio e legendas", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            // cabeçalho com ícone roxo: o diálogo não se confunde mais com o AlertDialog antigo
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(40.dp)
+                        .background(HugoColors.Accent.copy(alpha = 0.20f), RoundedCornerShape(12.dp))
+                        .border(1.dp, HugoColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Subtitles, null, tint = HugoColors.Accent, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Text("Áudio e legendas", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            }
             Spacer(Modifier.height(16.dp))
             Column(
                 Modifier.fillMaxWidth()
@@ -375,18 +396,23 @@ fun TrackPickerDialog(
                 }
             }
             Spacer(Modifier.height(16.dp))
+            // botão de verdade: fundo sólido + texto branco + borda visível mesmo sem foco
             FocusSurface(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth().height(48.dp).focusRequester(closeFocus),
-                color = Color.Transparent,
-                focusedColor = HugoColors.CardAlt,
+                color = HugoColors.CardAlt,
+                focusedColor = HugoColors.Accent,
                 focusBorderWidth = 2.dp,
                 focusBorderColor = Color.White,
                 focusScale = 1.02f,
                 shape = RoundedCornerShape(14.dp),
-            ) { _ ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Fechar", color = HugoColors.TextMuted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            ) { focused ->
+                Box(
+                    Modifier.fillMaxSize()
+                        .border(1.dp, if (focused) Color.Transparent else Color(0xFF2E3450), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Fechar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
