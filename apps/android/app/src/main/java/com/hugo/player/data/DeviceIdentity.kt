@@ -32,9 +32,16 @@ object DeviceIdentity {
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Última identidade lida (para chamadas sem Context, ex.: TMDB). null até o 1º get(). */
+    @Volatile
+    var current: Identity? = null
+        private set
+
     /** Retorna a identidade salva, gerando (ou migrando a antiga fixa) se preciso. */
     @Synchronized
-    fun get(context: Context): Identity {
+    fun get(context: Context): Identity = getImpl(context).also { current = it }
+
+    private fun getImpl(context: Context): Identity {
         val p = prefs(context)
         val id = p.getString("deviceId", null)
         val key = p.getString("deviceKey", null)

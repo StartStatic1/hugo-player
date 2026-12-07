@@ -3,8 +3,8 @@
 In `src/main.ts`, add these lines near the other routes:
 
 ```ts
-import { tmdbRouter } from "./routes-tmdb.js";
-app.use("/tmdb", tmdbRouter);
+import { createTmdbRouter } from "./routes-tmdb.js";
+app.use("/tmdb", createTmdbRouter({ authenticate }));  // ver main.ts (aparelho + licença ativa)
 ```
 
 Then set the keys in `.env`:

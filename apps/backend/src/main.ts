@@ -7,7 +7,7 @@ import { z } from "zod";
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { tmdbRouter } from "./routes-tmdb.js";
+import { createTmdbRouter } from "./routes-tmdb.js";
 import { createTransferRouter, type TransferRecord } from "./routes-transfer.js";
 import { downloadLatest, channelsRouter, setChannelsAccess, setVersionConfig, catalogFor, seriesInfoFor } from "./routes-channels.js";
 import { isRegisteredUrl } from "./playlist-access.js";
@@ -236,7 +236,8 @@ app.use(express.json({ limit: "32kb" }));
 app.use("/channels/from-m3u", express.text({ type: ["text/*", "application/octet-stream", "text/plain"], limit: "100mb" }));
 app.use(rateLimit({ windowMs: 60_000, limit: 200 }));
 
-app.use("/tmdb", tmdbRouter);
+// TMDB: aparelho + licença ativa quando o app manda os cabeçalhos; apps antigos sem cabeçalho só no modo compat (TMDB_AUTH)
+app.use("/tmdb", createTmdbRouter({ authenticate: (id, key) => { const d = authDevice(id, key); return Boolean(d && hasActiveLicense(d)); } }));
 // /channels e /channels/series-episodes: playlistId + aparelho (novo) ou ?url= cadastrada (apps antigos)
 setChannelsAccess({
   authenticate: (id, key) => authDevice(id, key)?.deviceId ?? null,

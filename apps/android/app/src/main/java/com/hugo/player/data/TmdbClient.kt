@@ -24,6 +24,12 @@ object TmdbClient {
 
     private fun clean(title: String): String = TmdbMatch.cleanTitle(title)
 
+    /** O servidor exige o aparelho (Device ID + Key) com licença ativa no /tmdb. */
+    private suspend fun tmdbGet(path: String): String {
+        val idt = DeviceIdentity.current
+        return HugoApi.get(path, idt?.deviceId, idt?.deviceKey)
+    }
+
     /** Melhor resultado que bate nome + ano; null = incerto (a tela mostra os dados do provedor). */
     private fun pick(title: String, arr: org.json.JSONArray?, tv: Boolean): JSONObject? {
         if (arr == null || arr.length() == 0) return null
@@ -39,10 +45,10 @@ object TmdbClient {
 
     suspend fun searchMovie(title: String): Info? = withContext(Dispatchers.IO) {
         val q = URLEncoder.encode(clean(title), "UTF-8")
-        val body = runCatching { HugoApi.get("/tmdb/search?type=movie&q=$q") }.getOrNull() ?: return@withContext null
+        val body = runCatching { tmdbGet("/tmdb/search?type=movie&q=$q") }.getOrNull() ?: return@withContext null
         val r = pick(title, JSONObject(body).optJSONArray("results"), tv = false) ?: return@withContext null
         val id = r.optInt("id")
-        val detail = runCatching { HugoApi.get("/tmdb/details/movie/$id") }.getOrNull()
+        val detail = runCatching { tmdbGet("/tmdb/details/movie/$id") }.getOrNull()
         val d = detail?.let { JSONObject(it) }
         val genres = d?.optJSONArray("genres")?.let { g ->
             (0 until g.length()).joinToString(", ") { g.getJSONObject(it).optString("name") }
@@ -58,10 +64,10 @@ object TmdbClient {
 
     suspend fun searchTv(title: String): Info? = withContext(Dispatchers.IO) {
         val q = URLEncoder.encode(clean(title), "UTF-8")
-        val body = runCatching { HugoApi.get("/tmdb/search?type=tv&q=$q") }.getOrNull() ?: return@withContext null
+        val body = runCatching { tmdbGet("/tmdb/search?type=tv&q=$q") }.getOrNull() ?: return@withContext null
         val r = pick(title, JSONObject(body).optJSONArray("results"), tv = true) ?: return@withContext null
         val id = r.optInt("id")
-        val detail = runCatching { HugoApi.get("/tmdb/details/tv/$id") }.getOrNull()
+        val detail = runCatching { tmdbGet("/tmdb/details/tv/$id") }.getOrNull()
         val d = detail?.let { JSONObject(it) }
         val genres = d?.optJSONArray("genres")?.let { g ->
             (0 until g.length()).joinToString(", ") { g.getJSONObject(it).optString("name") }
@@ -77,9 +83,9 @@ object TmdbClient {
 
     suspend fun similarMovies(title: String): List<Similar> = withContext(Dispatchers.IO) {
         val q = URLEncoder.encode(clean(title), "UTF-8")
-        val search = runCatching { HugoApi.get("/tmdb/search?type=movie&q=$q") }.getOrNull() ?: return@withContext emptyList()
+        val search = runCatching { tmdbGet("/tmdb/search?type=movie&q=$q") }.getOrNull() ?: return@withContext emptyList()
         val id = pick(title, JSONObject(search).optJSONArray("results"), tv = false)?.optInt("id") ?: return@withContext emptyList()
-        val sim = runCatching { HugoApi.get("/tmdb/similar/movie/$id") }.getOrNull() ?: return@withContext emptyList()
+        val sim = runCatching { tmdbGet("/tmdb/similar/movie/$id") }.getOrNull() ?: return@withContext emptyList()
         val sArr = JSONObject(sim).optJSONArray("results") ?: return@withContext emptyList()
         (0 until minOf(sArr.length(), 12)).map { i ->
             val o = sArr.getJSONObject(i)
