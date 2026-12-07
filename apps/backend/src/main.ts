@@ -20,7 +20,7 @@ import { clientVersionCode, normalizeConfig, updateRequired, type AppConfig } fr
 import { createSubtitlesRouter } from "./subtitles.js";
 import { searchTmdb } from "./tmdb.js";
 import { createSecurity, ensureSecurityStore, clientIpFromReq, type SecurityStore } from "./security.js";
-import { backfillExisting, decideTrial, isPlayStoreBuild, newDeviceTrial, webPendingTrial, resolvePendingTrial, trialDaysForBuild, type TrialFlag, type TrialLedger, type TrialPendingReason, type TrialPolicy } from "./trial-ledger.js";
+import { backfillExisting, decideTrial, isPlayStoreBuild, ipCapsForClient, newDeviceTrial, webPendingTrial, resolvePendingTrial, trialDaysForBuild, type TrialFlag, type TrialLedger, type TrialPendingReason, type TrialPolicy } from "./trial-ledger.js";
 import { PAID_PLANS, PLAN_LABELS, PLAN_PRICES, planExpiry, renewalBase, type PaidPlan } from "./plans.js";
 import { revokeRefundedOrder } from "./refunds.js";
 import { createVpnAdminRouter, createVpnRouter, createVpnStore } from "./vpn.js";
@@ -429,17 +429,19 @@ function clientIp(req: Request): string {
 /** Plataformas sem ANDROID_ID: o teste é liberado sem ele (com o limite por IP). */
 const NO_ANDROID_ID_PLATFORMS = new Set(["samsung-tv", "lg-tv", "smarttv-web"]);
 const IP_WINDOW_MS = 24 * 3600 * 1000;
-const MAX_DEVICES_PER_IP = 3;
-const MAX_TRIALS_PER_IP = 1;
 
 /** Limite por IP em 24 h: até 3 aparelhos novos e 1 teste grátis. Acima disso o teste fica pendente.
  *  Só a build nova da Play (com.hugoplayer.app, versionName >= 0.5.69-play) fica isenta do limite de IP.
- *  A build antiga (com.hugo.player.play, 0.5.64-play) continua no limite. */
+ *  A build antiga (com.hugo.player.play, 0.5.64-play) continua no limite.
+ *  App Tizen Samsung (platform samsung-tv + versão 1.x.y ou pacote HugoPlyQNS.HugoPlayer): teto de 5/5, não ilimitado.
+ *  Só reivindicar platform=samsung-tv não basta (um script não ganha testes ilimitados). */
 function trialPolicy(platform: string, ip: string, now: Date, self?: Device, appVersion?: string, packageName?: string): TrialPolicy {
   const allowUnverified = NO_ANDROID_ID_PLATFORMS.has(platform);
-  if (isPlayStoreBuild(appVersion ?? self?.appVersion, packageName)) {
+  const ver = appVersion ?? self?.appVersion;
+  if (isPlayStoreBuild(ver, packageName)) {
     return { allowUnverified, ipLimited: false };
   }
+  const caps = ipCapsForClient(platform, ver, packageName);
   const since = now.getTime() - IP_WINDOW_MS;
   let devices = 0, trials = 0;
   if (ip) {
@@ -449,7 +451,7 @@ function trialPolicy(platform: string, ip: string, now: Date, self?: Device, app
       if (d.trialIp === ip && d.trialAt && new Date(d.trialAt).getTime() >= since) trials++;
     }
   }
-  return { allowUnverified, ipLimited: devices >= MAX_DEVICES_PER_IP || trials >= MAX_TRIALS_PER_IP };
+  return { allowUnverified, ipLimited: devices >= caps.maxDevices || trials >= caps.maxTrials };
 }
 
 function markTrialIp(device: Device, ip: string, now: Date) {

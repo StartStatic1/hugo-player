@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { backfillExisting, decideTrial, hashAndroidId, isPlayStoreBuild, newDeviceTrial, normalizeAndroidId, trialDaysForBuild, PLAY_STORE_TRIAL_DAYS, type TrialDevice, type TrialLedger } from "../trial-ledger.js";
+import { backfillExisting, decideTrial, hashAndroidId, ipCapsForClient, isPlayStoreBuild, looksLikeSamsungTvApp, newDeviceTrial, normalizeAndroidId, trialDaysForBuild, DEFAULT_MAX_DEVICES_PER_IP, DEFAULT_MAX_TRIALS_PER_IP, PLAY_STORE_TRIAL_DAYS, SAMSUNG_TV_MAX_DEVICES_PER_IP, SAMSUNG_TV_MAX_TRIALS_PER_IP, type TrialDevice, type TrialLedger } from "../trial-ledger.js";
 
 const now = new Date("2026-10-26T12:00:00.000Z");
 const SSAID = "3f2a9c41b7d0e8a5";
@@ -145,4 +145,35 @@ test("build da Play com IP no limite: isenção é na policy (ipLimited=false); 
   const blocked = newDeviceTrial(decideTrial("b1b2c3d4e5f60718", ledger), "02:P1:00:00:00:02", now, 7, ledger, { ipLimited: true });
   assert.equal(blocked.license.type, "expired");
   assert.equal(blocked.trialPending, "ip_limit");
+});
+
+test("app Tizen Samsung: teto de IP sobe para 5/5; demais plataformas e um spoof de platform ficam no padrão", () => {
+  assert.equal(looksLikeSamsungTvApp("samsung-tv", "1.0.1"), true);
+  assert.equal(looksLikeSamsungTvApp("samsung-tv", "1.0.0"), true);
+  assert.equal(looksLikeSamsungTvApp("samsung-tv", "1.0.2"), true);
+  assert.equal(looksLikeSamsungTvApp("samsung-tv", undefined, "HugoPlyQNS.HugoPlayer"), true);
+  assert.equal(looksLikeSamsungTvApp("samsung-tv"), false);
+  assert.equal(looksLikeSamsungTvApp("samsung-tv", "0.5.72"), false);
+  assert.equal(looksLikeSamsungTvApp("samsung-tv", "1.0.1-play"), false);
+  assert.equal(looksLikeSamsungTvApp("lg-tv", "1.0.1"), false);
+  assert.equal(looksLikeSamsungTvApp("smarttv-web", "1.0.1"), false);
+  assert.equal(looksLikeSamsungTvApp("android", "1.0.1"), false);
+  assert.equal(looksLikeSamsungTvApp("Samsung-TV", "1.0.1"), false);
+  const samsung = ipCapsForClient("samsung-tv", "1.0.1");
+  assert.equal(samsung.maxDevices, SAMSUNG_TV_MAX_DEVICES_PER_IP);
+  assert.equal(samsung.maxTrials, SAMSUNG_TV_MAX_TRIALS_PER_IP);
+  assert.equal(samsung.maxTrials, 5);
+  const spoof = ipCapsForClient("samsung-tv", "spoof");
+  assert.equal(spoof.maxDevices, DEFAULT_MAX_DEVICES_PER_IP);
+  assert.equal(spoof.maxTrials, DEFAULT_MAX_TRIALS_PER_IP);
+  const lg = ipCapsForClient("lg-tv", "1.0.1");
+  assert.equal(lg.maxTrials, DEFAULT_MAX_TRIALS_PER_IP);
+  const android = ipCapsForClient("android", "0.5.72");
+  assert.equal(android.maxTrials, 1);
+  assert.equal(android.maxDevices, 3);
+  // o teto maior ainda bloqueia no 6º teste (não é ilimitado)
+  const sixthLimited = 6 >= ipCapsForClient("samsung-tv", "1.0.1").maxTrials;
+  assert.equal(sixthLimited, true);
+  const fifthOk = 4 >= ipCapsForClient("samsung-tv", "1.0.1").maxTrials;
+  assert.equal(fifthOk, false);
 });

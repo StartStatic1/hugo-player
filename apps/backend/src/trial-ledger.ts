@@ -113,6 +113,32 @@ export function trialDaysForBuild(appVersion?: string | null, packageName?: stri
   return isPlayStoreBuild(appVersion, packageName) ? PLAY_STORE_TRIAL_DAYS : defaultDays;
 }
 
+/** Valor que o app Tizen manda em `platform` (js/api.js). */
+export const SAMSUNG_TV_PLATFORM = "samsung-tv";
+/** App ID Tizen (`config.xml`). O app 1.0.1 ainda não manda `packageName`; aceito se vier. */
+export const SAMSUNG_TV_PACKAGE = "HugoPlyQNS.HugoPlayer";
+export const DEFAULT_MAX_DEVICES_PER_IP = 3;
+export const DEFAULT_MAX_TRIALS_PER_IP = 1;
+/** Teto maior só para o app Tizen: a QA da Samsung testa várias TVs no mesmo IP. Não é ilimitado. */
+export const SAMSUNG_TV_MAX_DEVICES_PER_IP = 5;
+export const SAMSUNG_TV_MAX_TRIALS_PER_IP = 5;
+
+/** Parece o app Tizen: platform exata + versão 1.x.y (ex.: 1.0.1) ou o package Tizen. Não é autenticação. */
+export function looksLikeSamsungTvApp(platform: string, appVersion?: string | null, packageName?: string | null): boolean {
+  if (platform !== SAMSUNG_TV_PLATFORM) return false;
+  const pkg = typeof packageName === "string" ? packageName.trim() : "";
+  if (pkg === SAMSUNG_TV_PACKAGE) return true;
+  return typeof appVersion === "string" && /^1\.\d+\.\d+$/.test(appVersion.trim());
+}
+
+/** Limites de aparelhos/testes por IP em 24 h. Demais plataformas continuam no padrão (3 / 1). */
+export function ipCapsForClient(platform: string, appVersion?: string | null, packageName?: string | null): { maxDevices: number; maxTrials: number } {
+  if (looksLikeSamsungTvApp(platform, appVersion, packageName)) {
+    return { maxDevices: SAMSUNG_TV_MAX_DEVICES_PER_IP, maxTrials: SAMSUNG_TV_MAX_TRIALS_PER_IP };
+  }
+  return { maxDevices: DEFAULT_MAX_DEVICES_PER_IP, maxTrials: DEFAULT_MAX_TRIALS_PER_IP };
+}
+
 /** Licença inicial de um aparelho novo conforme a decisão. Não mexe em nada já existente. */
 export function newDeviceTrial(
   decision: TrialDecision,
