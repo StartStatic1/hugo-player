@@ -2,6 +2,7 @@ import { Router } from "express";
 import { supportWhatsappUrl } from "./support.js";
 import fs from "fs";
 import { classifyEntry, parseEpisode } from "./content/classify.js";
+import { parseM3UChannels } from "./content/m3u-channels.js";
 import { parseXtreamUrl, buildCatalogFromXtream, fetchSeriesInfo, apiUrl, parseXtreamAccount } from "./content/xtream.js";
 import { PLAYER_API_TIMEOUT_MS, GET_PHP_TIMEOUT_MS, fetchMetadata, isNetworkFailure, egressProxyConfigured } from "./content/upstream-fetch.js";
 import { blockKey, isBlocked, markBlocked } from "./content/blocked-hosts.js";
@@ -450,77 +451,8 @@ function networkErrorCode(e: any): string {
   return String(e?.cause?.code ?? e?.code ?? e?.cause?.name ?? "").slice(0, 40);
 }
 
-function parseM3U(content: string) {
-  const lines = content.split(/\r?\n/);
-  const channels: {
-    name: string;
-    url: string;
-    logo?: string;
-    group?: string;
-    type: string;
-    seriesName?: string;
-    season?: number;
-    episode?: number;
-    epgId?: string;
-  }[] = [];
-  const catMap = new Map<string, number>();
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i].trim();
-    if (line.startsWith("#EXTINF")) {
-      const nameMatch = line.match(/,(.*)$/);
-      const groupMatch = line.match(/group-title="([^"]*)"/i);
-      const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
-      const tvgIdMatch = line.match(/tvg-id="([^"]*)"/i);
-      const name = (nameMatch?.[1] || "").trim();
-      const group = (groupMatch?.[1] || "Geral").trim();
-      const logo = logoMatch?.[1] || "";
-      let next = "";
-      let j = i + 1;
-      while (j < lines.length) {
-        const t = lines[j].trim();
-        if (t && !t.startsWith("#")) {
-          next = t;
-          break;
-        }
-        if (t.startsWith("#EXTINF")) break;
-        j++;
-      }
-      if (next) {
-        const result = classifyEntry({ name, group, url: next });
-        const type = result.type;
-        const ep = result.episode || (type === "series" ? parseEpisode(name) : null);
-        channels.push({
-          name,
-          url: next,
-          logo,
-          group,
-          type,
-          seriesName: ep?.show,
-          season: ep?.season,
-          episode: ep?.episode,
-          ...(type === "live" && tvgIdMatch?.[1]?.trim() ? { epgId: tvgIdMatch[1].trim() } : {}),
-        });
-        catMap.set(group, (catMap.get(group) || 0) + 1);
-      }
-      i = j;
-      continue;
-    }
-    i++;
-  }
-  const categories = Array.from(catMap.entries()).map(([name, count], idx) => ({
-    name,
-    count,
-    position: idx,
-  }));
-  const stats = {
-    total: channels.length,
-    live: channels.filter((c) => c.type === "live").length,
-    movie: channels.filter((c) => c.type === "movie").length,
-    series: channels.filter((c) => c.type === "series").length,
-  };
-  return { channels, categories, stats, timestamp: Date.now() };
-}
+/** M3U → JSON do /channels (parser completo, com UA/Referer). */
+const parseM3U = parseM3UChannels;
 
 /** Catálogo de uma fonte cadastrada (mesmo cache em disco e timeouts do GET /channels). Usado pelo Media Station X. */
 export async function catalogFor(playlistUrl: string): Promise<Catalog> {
