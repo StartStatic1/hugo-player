@@ -13,6 +13,7 @@ import { downloadLatest, channelsRouter, setChannelsAccess, setVersionConfig, ca
 import { isRegisteredUrl } from "./playlist-access.js";
 import { createPlaylistRouter, type StoredPlaylist } from "./routes-playlists.js";
 import { parseKey, encryptPlaylists, decryptPlaylistsInPlace } from "./playlist-crypto.js";
+import { playPerksAllowed } from "./play-integrity.js";
 import { createEpgRouter } from "./routes-epg.js";
 import { createAdminRouter } from "./routes-admin.js";
 import type { PlaylistResolver } from "./routes-catalog.js";
@@ -223,6 +224,8 @@ const registerSchema = z.object({
   packageName: z.string().max(128).optional(),
   /** Settings.Secure.ANDROID_ID (null quando o aparelho não tem) */
   androidId: z.string().max(128).nullable().optional(),
+  /** Play Integrity (só a build da Play; ver play-integrity.ts). Ignorado com PLAY_INTEGRITY=off. */
+  integrityToken: z.string().max(8192).optional(),
 });
 
 const app = express();
@@ -351,8 +354,13 @@ app.post("/devices/register", async (req, res) => {
   const deviceKey = parsed.data.deviceKey.trim();
   const platform = parsed.data.platform;
   const appVersion = parsed.data.appVersion;
-  const packageName = parsed.data.packageName;
-  const days = trialDaysForBuild(appVersion, packageName, TRIAL_DAYS);
+  // vantagens da Play (teste maior, sem limite por IP): com PLAY_INTEGRITY=enforce só com veredito bom do Google;
+  // sem isso o cadastro segue as regras do sideload (nunca é recusado por isso). off = como antes.
+  const claimsPlay = isPlayStoreBuild(appVersion, parsed.data.packageName);
+  const playOk = await playPerksAllowed(claimsPlay, parsed.data.integrityToken, deviceId);
+  const packageName = playOk ? parsed.data.packageName : claimsPlay ? undefined : parsed.data.packageName;
+  const perksVersion = playOk || !claimsPlay ? appVersion : appVersion?.replace(/-play.*$/i, "");
+  const days = trialDaysForBuild(perksVersion, packageName, TRIAL_DAYS);
   const now = new Date();
   const ip = clientIp(req);
   const storeKey = canonicalDeviceId(deviceId);
@@ -366,7 +374,7 @@ app.post("/devices/register", async (req, res) => {
       // app atualizado: decide o teste pendente (se havia) ou só anota o ANDROID_ID (a licença não muda)
       existing.lastIp = ip;
       const wasPending = Boolean(existing.trialPending);
-      if (!resolvePendingTrial(existing, parsed.data.androidId, db.trialLedger ??= {}, now, trialDaysForBuild(appVersion ?? existing.appVersion, packageName, TRIAL_DAYS), trialPolicy(platform, ip, now, existing, appVersion, packageName))) {
+      if (!resolvePendingTrial(existing, parsed.data.androidId, db.trialLedger ??= {}, now, trialDaysForBuild(perksVersion ?? (claimsPlay && !playOk ? existing.appVersion?.replace(/-play.*$/i, "") : existing.appVersion), packageName, TRIAL_DAYS), trialPolicy(platform, ip, now, existing, perksVersion ?? (claimsPlay && !playOk ? "" : undefined), packageName))) {
         backfillExisting(existing, parsed.data.androidId, db.trialLedger, now);
       }
       if (wasPending && !existing.trialPending) markTrialIp(existing, ip, now);
@@ -387,10 +395,10 @@ app.post("/devices/register", async (req, res) => {
   // Fase de teste da Play: build nova ganha o teste UMA vez por aparelho, mesmo que o aparelho já tenha usado
   // teste antes (site / Play antiga). Registro separado em db.playTrialLedger. Reverter quando a Play estiver no ar.
   const playLedger: Record<string, { deviceId: string; at: string }> = ((db as any).playTrialLedger ??= {});
-  if (platform !== "web" && decision.kind === "denied" && isPlayStoreBuild(appVersion, packageName) && !playLedger[decision.hash]) {
+  if (platform !== "web" && decision.kind === "denied" && isPlayStoreBuild(perksVersion, packageName) && !playLedger[decision.hash]) {
     playLedger[decision.hash] = { deviceId: storeKey, at: now.toISOString() };
     decision = { kind: "granted", hash: decision.hash };
-  } else if (platform !== "web" && decision.kind === "granted" && isPlayStoreBuild(appVersion, packageName)) {
+  } else if (platform !== "web" && decision.kind === "granted" && isPlayStoreBuild(perksVersion, packageName)) {
     playLedger[decision.hash] ??= { deviceId: storeKey, at: now.toISOString() };
   }
   // criado pelo site: sem teste grátis. O teste nasce no primeiro uso do app (com a trava por ANDROID_ID).
@@ -398,7 +406,7 @@ app.post("/devices/register", async (req, res) => {
   const webPending = platform === "web";
   const trial = webPending
     ? { ...webPendingTrial(now), androidIdHash: undefined, trialFlag: undefined, trialDenied: undefined }
-    : newDeviceTrial(decision, storeKey, now, days, db.trialLedger, trialPolicy(platform, ip, now, undefined, appVersion, packageName));
+    : newDeviceTrial(decision, storeKey, now, days, db.trialLedger, trialPolicy(platform, ip, now, undefined, perksVersion, packageName));
   const device: Device = {
     deviceId: storeKey,
     keyHash: hash,
