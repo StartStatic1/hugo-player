@@ -1,6 +1,14 @@
 /* Navegação pelo controle remoto (D-pad): Samsung Tizen, LG webOS e teclado do PC. */
-var Keys = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, BACK: [10009, 461, 8, 27], PLAY: 415, PAUSE: 19, PLAYPAUSE: 10252, STOP: 413, FF: 417, RW: 412, CHUP: 427, CHDOWN: 428, INFO: 457 };
+var Keys = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, BACK: [10009, 461, 8, 27], EXIT: 10182, PLAY: 415, PAUSE: 19, PLAYPAUSE: 10252, STOP: 413, FF: 417, RW: 412, CHUP: 427, CHDOWN: 428, INFO: 457 };
+/* Samsung Tizen: Voltar (XF86Back, 10009) e Sair (XF86Exit, 10182) seguem a Return Key Policy (ver app.js, ExitDialog). */
+function isTizenTv() { try { return !!(window.tizen && tizen.application); } catch (e) { return false; } }
 function registerTvKeys() {
+  try {
+    if (window.tizen && tizen.tvinputdevice) {
+      var sup = []; try { sup = (tizen.tvinputdevice.getSupportedKeys() || []).map(function (k) { return k.name; }); } catch (e) {}
+      if (sup.indexOf("XF86Exit") >= 0) { try { tizen.tvinputdevice.registerKey("XF86Exit"); } catch (e) {} }
+    }
+  } catch (e) {}
   try {
     if (window.tizen && tizen.tvinputdevice) ["MediaPlay", "MediaPause", "MediaPlayPause", "MediaStop", "MediaFastForward", "MediaRewind", "ChannelUp", "ChannelDown", "Info"]
       .forEach(function (k) { try { tizen.tvinputdevice.registerKey(k); } catch (e) {} });

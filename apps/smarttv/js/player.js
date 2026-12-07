@@ -108,7 +108,7 @@ var Player = (function () {
       if (o && o.onClose) o.onClose();
     },
     key: function (k) {
-      if (Keys.BACK.indexOf(k) >= 0 || k === Keys.STOP) { if ($("player").classList.contains("ui") && !paused && k !== Keys.STOP) { $("player").classList.remove("ui"); return; } return this.close(); }
+      if (Keys.BACK.indexOf(k) >= 0 || k === Keys.STOP) { if (!isTizenTv() && $("player").classList.contains("ui") && !paused && k !== Keys.STOP) { $("player").classList.remove("ui"); return; } return this.close(); }
       var live = item && item.t === "live";
       if (k === Keys.ENTER || k === Keys.PLAY || k === Keys.PAUSE || k === Keys.PLAYPAUSE) { if (live && k === Keys.ENTER) return show(); return toggle(); }
       if (k === Keys.UP || k === Keys.CHUP) return live ? step(-1) : show();

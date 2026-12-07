@@ -425,8 +425,46 @@
     /* na tela inicial o Voltar sai para a Home da TV (exigência LG webOS 23+); nas outras abas volta ao menu */
     if (S.pl && S.tab !== "home" && c && c.name !== "nav" && $("top") && !$("top").classList.contains("hidden")) return UI.focus("nav");
     if (S.pl && S.tab !== "home") return go("home");
-    try { if (window.tizen) tizen.application.getCurrentApplication().exit(); else if (window.webOS && webOS.platformBack) webOS.platformBack(); else if (window.PalmSystem && PalmSystem.platformBack) PalmSystem.platformBack(); } catch (e) {}
+    /* Samsung (Return Key Policy): na tela inicial o Voltar abre o popup de confirmação; só sai se o usuário escolher "Sair" */
+    if (isTizenTv()) return ExitDialog.open();
+    try { if (window.webOS && webOS.platformBack) webOS.platformBack(); else if (window.PalmSystem && PalmSystem.platformBack) PalmSystem.platformBack(); } catch (e) {}
   }
+
+  /* ---------- popup "Sair do Hugo Player?" (HTML próprio, só Samsung Tizen) ---------- */
+  var ExitDialog = (function () {
+    var opened = false, sel = 1, swallowUp = false; /* sel: 0 = Sair, 1 = Cancelar (padrão) */
+    function btns() { return [$("exitYes"), $("exitNo")]; }
+    function paint() { btns().forEach(function (b, i) { if (b) b.classList.toggle("f", i === sel); }); }
+    function exitApp() {
+      try { if (Player.isOpen()) Player.close(); } catch (e) {}
+      try { if (window.tizen && tizen.application) tizen.application.getCurrentApplication().exit(); } catch (e) {}
+    }
+    function open() { if (opened || !$("exitDlg")) return; opened = true; sel = 1; paint(); $("exitDlg").classList.remove("hidden"); }
+    function close() { opened = false; if ($("exitDlg")) $("exitDlg").classList.add("hidden"); }
+    function choose() { swallowUp = true; if (sel === 0) exitApp(); else close(); }
+    /* capture: roda antes de qualquer outro tratador de tecla/mouse */
+    document.addEventListener("keydown", function (e) {
+      var k = e.keyCode;
+      if (isTizenTv() && k === Keys.EXIT) { e.preventDefault(); e.stopImmediatePropagation(); return exitApp(); } /* tecla Exit: sai direto (guia Samsung) */
+      if (!opened) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (k === Keys.LEFT || k === Keys.RIGHT || k === Keys.UP || k === Keys.DOWN) { sel = (k === Keys.LEFT || k === Keys.UP) ? 0 : 1; paint(); }
+      else if (k === Keys.ENTER) { if (!e.repeat) choose(); }
+      else if (Keys.BACK.indexOf(k) >= 0) { if (!e.repeat) close(); }
+    }, true);
+    document.addEventListener("keyup", function (e) {
+      if (opened) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (swallowUp && e.keyCode === Keys.ENTER) { swallowUp = false; e.stopImmediatePropagation(); }
+    }, true);
+    ["mouseover", "wheel"].forEach(function (t) { document.addEventListener(t, function (e) { if (opened) e.stopImmediatePropagation(); }, true); });
+    document.addEventListener("click", function (e) {
+      if (!opened) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      var t = e.target; while (t && t !== document.body && t.id !== "exitYes" && t.id !== "exitNo") t = t.parentNode;
+      if (t && t.id === "exitYes") { sel = 0; paint(); choose(); } else if (t && t.id === "exitNo") { sel = 1; paint(); choose(); }
+    }, true);
+    return { open: open, close: close, isOpen: function () { return opened; } };
+  })();
 
   /* ---------- início ---------- */
   function start() {

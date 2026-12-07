@@ -11,7 +11,7 @@ var I18N = (function () {
   }
   var lang = detect();
   var D = {
-    "Início": "Home", "Ao vivo": "Live", "Filmes": "Movies", "Séries": "Series", "Guia": "Guide", "Buscar": "Search", "Favoritos": "Favorites", "Ajustes": "Settings",
+    "Sair": "Exit", "Cancelar": "Cancel", "Sair do Hugo Player?": "Exit Hugo Player?", "Deseja fechar o aplicativo?": "Do you want to close the app?", "Início": "Home", "Ao vivo": "Live", "Filmes": "Movies", "Séries": "Series", "Guia": "Guide", "Buscar": "Search", "Favoritos": "Favorites", "Ajustes": "Settings",
     "★ Adicionado aos favoritos": "★ Added to favorites", "Removido dos favoritos": "Removed from favorites", "Em destaque": "Featured", "EM DESTAQUE": "FEATURED",
     "▶ Assistir": "▶ Watch", "★ Favoritos": "★ Favorite", "Continuar assistindo": "Continue watching", "Filmes em destaque": "Featured movies", "Séries para maratonar": "Series to binge",
     "Canais ao vivo": "Live channels", "Meus favoritos": "My favorites", "Carregando guia...": "Loading guide...", "Sem guia para este canal": "No guide for this channel",
