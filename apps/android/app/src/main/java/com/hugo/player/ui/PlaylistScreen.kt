@@ -129,8 +129,6 @@ fun PlaylistScreen(
         listError = null
         try {
             DeviceIdentity.ensureRegistered(context)
-            val migrated = DeviceIdentity.migrateLegacyIfNeeded(context)
-            if (migrated > 0) toast = "$migrated playlist(s) copiadas do ID antigo"
             val list = PlaylistRepository.list(identity.deviceId, identity.deviceKey)
             playlists = list
             updateBlocked = false

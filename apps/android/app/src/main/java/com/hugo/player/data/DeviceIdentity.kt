@@ -21,9 +21,9 @@ import java.util.UUID
 object DeviceIdentity {
     data class Identity(val deviceId: String, val deviceKey: String)
 
-    /** Par fixo usado nas versões antigas; migrado para um par próprio. */
+    /** ID fixo das versões antigas (out/2026): quem ainda tem ele salvo ganha um par próprio. A chave
+     *  fixa saiu do app e o aparelho compartilhado foi bloqueado no servidor (ninguém mais lê aquelas listas). */
     const val LEGACY_ID = "AA:BB:CC:DD:EE:FF"
-    const val LEGACY_KEY = "ABC12345"
 
     private const val PREFS = "hugo"
     private const val KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // sem 0/O/1/I
@@ -52,11 +52,7 @@ object DeviceIdentity {
             putString("deviceId", fresh.deviceId)
             putString("deviceKey", fresh.deviceKey)
             putBoolean("deviceRegistered", false)
-            if (id == LEGACY_ID) {
-                // Instalação antiga já "ativada" com o par fixo: copia as playlists depois
-                putBoolean("legacyMigrationPending", true)
-                putBoolean("activationDone", true)
-            }
+            if (id == LEGACY_ID) putBoolean("activationDone", true) // instalação antiga já tinha passado da ativação
         }.commit()
         return fresh
     }
@@ -131,34 +127,6 @@ object DeviceIdentity {
             alreadyRegistered
         } catch (e: Exception) {
             alreadyRegistered
-        }
-    }
-
-    /**
-     * Copia (uma vez) as playlists do par fixo antigo para a identidade nova,
-     * para quem atualizou o app não perder as listas. Não apaga nada do par antigo.
-     */
-    suspend fun migrateLegacyIfNeeded(context: Context): Int {
-        val p = prefs(context)
-        if (!p.getBoolean("legacyMigrationPending", false)) return 0
-        if (!ensureRegistered(context)) return 0
-        val idt = get(context)
-        return try {
-            val legacy = PlaylistRepository.list(LEGACY_ID, LEGACY_KEY)
-            val mine = PlaylistRepository.list(idt.deviceId, idt.deviceKey).map { it.url }.toSet()
-            var copied = 0
-            legacy.filter { !it.url.isNullOrBlank() && it.url !in mine }.forEach {
-                PlaylistRepository.add(idt.deviceId, idt.deviceKey, it.name, it.url!!)
-                copied++
-            }
-            p.edit().putBoolean("legacyMigrationPending", false).apply()
-            copied
-        } catch (e: ApiException) {
-            // 401 = par antigo não existe no servidor: nada a migrar
-            if (e.status == 401) p.edit().putBoolean("legacyMigrationPending", false).apply()
-            0
-        } catch (e: Exception) {
-            0
         }
     }
 
