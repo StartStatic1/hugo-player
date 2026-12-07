@@ -31,7 +31,38 @@ object AdultLock {
         unlockedThisSession = false
     }
 
-    fun check(ctx: Context, pin: String): Boolean = prefs(ctx).getString("pin", null) == hash(ctx, pin)
+    const val MAX_FAILS = 5
+    const val LOCK_MS = 60_000L
+
+    /** Segundos que faltam da trava por erros seguidos (0 = livre). Guardado nas prefs: fechar o app não zera. */
+    fun lockedSeconds(ctx: Context, now: Long = System.currentTimeMillis()): Int {
+        val until = prefs(ctx).getLong("lockUntil", 0L).coerceAtMost(now + LOCK_MS) // relógio voltou: não trava pra sempre
+        return if (until > now) ((until - now + 999) / 1000).toInt() else 0
+    }
+
+    /** Novo (erros, travadoAté) depois de uma tentativa. 5 erros seguidos → 60 s de trava; acerto zera. */
+    fun step(fails: Int, now: Long, ok: Boolean): Pair<Int, Long> = when {
+        ok -> 0 to 0L
+        fails + 1 >= MAX_FAILS -> 0 to now + LOCK_MS
+        else -> (fails + 1) to 0L
+    }
+
+    fun check(ctx: Context, pin: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (lockedSeconds(ctx, now) > 0) return false
+        val ok = prefs(ctx).getString("pin", null) == hash(ctx, pin)
+        val (fails, until) = step(prefs(ctx).getInt("fails", 0), now, ok)
+        prefs(ctx).edit().putInt("fails", fails).putLong("lockUntil", until).apply()
+        return ok
+    }
+
+    /** Mensagem depois de um PIN recusado. */
+    fun pinError(ctx: Context): String {
+        val s = lockedSeconds(ctx)
+        if (s > 0) return "Muitas tentativas. Aguarde ${s}s."
+        val left = MAX_FAILS - prefs(ctx).getInt("fails", 0)
+        return if (left in 1..2) "PIN errado ($left tentativa${if (left > 1) "s" else ""} antes de travar 1 min)" else "PIN errado"
+    }
 
     /** Confere e, se certo, libera até fechar o app. */
     fun unlock(ctx: Context, pin: String): Boolean = check(ctx, pin).also { if (it) unlockedThisSession = true }

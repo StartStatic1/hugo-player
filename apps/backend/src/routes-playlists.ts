@@ -36,6 +36,9 @@ export interface PlaylistDeps {
   vpnCountryFor?: (url: string) => string | undefined;
   /** Limite de tentativas de PIN por minuto (default 20). */
   pinAttemptsPerMinute?: number;
+  /** trava por playlist após erros seguidos de PIN (padrão 5 erros → 60 s) */
+  pinMaxFails?: number;
+  pinLockMs?: number;
 }
 
 export const pinSchema = z.string().trim().regex(/^\d{4,8}$/, "PIN deve ter de 4 a 8 dígitos");
@@ -50,6 +53,31 @@ export function checkPin(pin: string | undefined, p: Pick<StoredPlaylist, "pinHa
   const candidate = scryptSync(String(pin).trim(), p.pinSalt, 32);
   const stored = Buffer.from(p.pinHash, "hex");
   return candidate.length === stored.length && timingSafeEqual(candidate, stored);
+}
+
+/**
+ * Trava por playlist contra chute de PIN: 5 erros seguidos → 60 s bloqueada (vale para GET com
+ * x-playlist-pin, verify-pin, PATCH e DELETE). Acerto zera. Só conta playlists que têm PIN.
+ */
+export function createPinLockout(maxFails = 5, lockMs = 60_000, now: () => number = Date.now) {
+  const state = new Map<string, { fails: number; until: number }>();
+  return {
+    check(pin: string | undefined, p: Pick<StoredPlaylist, "id" | "pinHash" | "pinSalt">): "ok" | "bad" | "locked" {
+      if (!p.pinHash || !p.pinSalt) return "ok";
+      const t = now();
+      let s = state.get(p.id);
+      if (s && s.until > t) return "locked";
+      if (s && s.until) s = { fails: 0, until: 0 };
+      if (checkPin(pin, p)) { state.delete(p.id); return "ok"; }
+      const fails = (s?.fails ?? 0) + 1;
+      state.set(p.id, fails >= maxFails ? { fails: 0, until: t + lockMs } : { fails, until: 0 });
+      return "bad";
+    },
+    retryAfterSec(id: string): number {
+      const s = state.get(id);
+      return s && s.until > now() ? Math.ceil((s.until - now()) / 1000) : 0;
+    },
+  };
 }
 
 const baseFields = {
@@ -160,6 +188,20 @@ export function createPlaylistRouter(deps: PlaylistDeps): Router {
     message: { error: "too_many_pin_attempts" },
   });
 
+  const lockout = createPinLockout(deps.pinMaxFails ?? 5, deps.pinLockMs ?? 60_000);
+  /** confere o PIN com a trava; responde 403/429 e devolve false quando não pode seguir */
+  const pinOk = (req: Request, res: Response, p: StoredPlaylist, missing = "invalid_pin"): boolean => {
+    if (!p.pinHash) return checkPin(pinFrom(req), p) || (res.status(403).json({ error: missing }), false);
+    const r = lockout.check(pinFrom(req), p);
+    if (r === "ok") return true;
+    if (r === "locked") {
+      const retryAfter = lockout.retryAfterSec(p.id);
+      res.setHeader("Retry-After", String(retryAfter));
+      res.status(429).json({ error: "too_many_pin_attempts", retryAfter });
+    } else res.status(403).json({ error: "invalid_pin" });
+    return false;
+  };
+
   function requireDevice(req: Request, res: Response, next: NextFunction) {
     const deviceId = deps.authenticate(req.header("x-device-id"), req.header("x-device-key"));
     if (!deviceId) return res.status(401).json({ error: "invalid_credentials" });
@@ -189,7 +231,7 @@ export function createPlaylistRouter(deps: PlaylistDeps): Router {
     const items = deps
       .playlists()
       .filter(p => p.deviceId === res.locals.deviceId)
-      .map(p => publicView(p, Boolean(pin) && checkPin(pin, p)));
+      .map(p => publicView(p, Boolean(pin) && lockout.check(pin, p) === "ok"));
     res.json({ playlists: items });
   });
 
@@ -227,14 +269,14 @@ export function createPlaylistRouter(deps: PlaylistDeps): Router {
     const p = findOwned(req, res);
     if (!p) return;
     if (!p.pinHash) return res.json({ ok: true, playlist: publicView(p, true) });
-    if (!checkPin(pinFrom(req), p)) return res.status(403).json({ error: "invalid_pin" });
+    if (!pinOk(req, res, p)) return;
     res.json({ ok: true, playlist: publicView(p, true) });
   });
 
   r.patch("/:id", pinLimiter, async (req, res) => {
     const p = findOwned(req, res);
     if (!p) return;
-    if (!checkPin(pinFrom(req), p)) return res.status(403).json({ error: p.pinHash ? "invalid_pin" : "pin_required" });
+    if (!pinOk(req, res, p, "pin_required")) return;
     const parsed = patchSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "validation_error", details: parsed.error.flatten() });
     const v = parsed.data;
@@ -267,7 +309,7 @@ export function createPlaylistRouter(deps: PlaylistDeps): Router {
   r.delete("/:id", pinLimiter, async (req, res) => {
     const p = findOwned(req, res);
     if (!p) return;
-    if (!checkPin(pinFrom(req), p)) return res.status(403).json({ error: "invalid_pin" });
+    if (!pinOk(req, res, p)) return;
     deps.setPlaylists(deps.playlists().filter(x => x.id !== p.id));
     await deps.persist();
     res.json({ deleted: true, id: p.id });

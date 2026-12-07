@@ -376,7 +376,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
         PinDialog(
             title = "Categoria bloqueada",
             subtitle = "Digite o PIN para abrir \"$group\"",
-            onSubmit = { pin -> if (AdultLock.unlock(context, pin)) { pinFor = null; lockTick++; vm.selectFilter(group); null } else "PIN errado" },
+            onSubmit = { pin -> if (AdultLock.unlock(context, pin)) { pinFor = null; lockTick++; vm.selectFilter(group); null } else AdultLock.pinError(context) },
             onDismiss = { pinFor = null },
         )
     }

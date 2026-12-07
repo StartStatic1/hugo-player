@@ -456,10 +456,10 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
     supportDialog()
     when (pinStep) {
         "off" -> PinDialog("PIN atual", "Para desligar o bloqueio", onSubmit = { p ->
-            if (AdultLock.check(context, p)) { AdultLock.setEnabled(context, false); lockOn = false; pinStep = null; message = "Bloqueio desligado"; null } else "PIN errado"
+            if (AdultLock.check(context, p)) { AdultLock.setEnabled(context, false); lockOn = false; pinStep = null; message = "Bloqueio desligado"; null } else AdultLock.pinError(context)
         }, onDismiss = { pinStep = null })
         "verify" -> PinDialog("PIN atual", "Para trocar o PIN", onSubmit = { p ->
-            if (AdultLock.check(context, p)) { pinStep = "new"; null } else "PIN errado"
+            if (AdultLock.check(context, p)) { pinStep = "new"; null } else AdultLock.pinError(context)
         }, onDismiss = { pinStep = null })
         "new" -> PinDialog("Novo PIN", "4 a 6 números", onSubmit = { p ->
             if (AdultLock.validPinFormat(p)) { newPin = p; pinStep = "confirm"; null } else "Use 4 a 6 números"

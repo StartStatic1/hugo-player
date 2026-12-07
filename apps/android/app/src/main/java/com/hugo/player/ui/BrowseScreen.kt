@@ -226,7 +226,7 @@ fun BrowseScreen(
         PinDialog(
             title = "Categoria bloqueada",
             subtitle = "Digite o PIN para abrir \"$group\"",
-            onSubmit = { pin -> if (AdultLock.unlock(context, pin)) { pinFor = null; lockTick++; vm.selectGroup(group); null } else "PIN errado" },
+            onSubmit = { pin -> if (AdultLock.unlock(context, pin)) { pinFor = null; lockTick++; vm.selectGroup(group); null } else AdultLock.pinError(context) },
             onDismiss = { pinFor = null },
         )
     }
