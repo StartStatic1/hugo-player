@@ -17,3 +17,7 @@ ALL_FILES.md
 
 # configs WireGuard (chave privada) nunca no repositório
 apps/android/**/*.conf
+
+# chaves de assinatura nunca no repositório (CI restaura do secret HUGO_KEYSTORE_B64)
+*.keystore
+*.jks

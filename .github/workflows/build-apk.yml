@@ -57,6 +57,16 @@ jobs:
           echo "name=${NEW_NAME}" >> "$GITHUB_OUTPUT"
           echo "Bumped ${CODE}/${NAME} -> ${NEW_CODE}/${NEW_NAME}"
 
+      - name: Restaurar keystore de release (secret, fora do git)
+        working-directory: apps/android
+        env:
+          HUGO_KEYSTORE_B64: ${{ secrets.HUGO_KEYSTORE_B64 }}
+        run: |
+          set -e
+          if [ -z "$HUGO_KEYSTORE_B64" ]; then echo "::error::secret HUGO_KEYSTORE_B64 ausente"; exit 1; fi
+          echo "$HUGO_KEYSTORE_B64" | base64 -d > hugo-release.keystore
+          test -s hugo-release.keystore
+
       - name: Build Release APK
         working-directory: apps/android
         run: |
