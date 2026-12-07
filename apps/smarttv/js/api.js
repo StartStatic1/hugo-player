@@ -24,6 +24,7 @@ var Api = (function () {
     if (body) h["Content-Type"] = "application/json";
     for (var k in (extra || {})) h[k] = extra[k];
     return fetch(HUGO.API + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+      ["catch"](function (e) { if (window.HugoNet) HugoNet.probe(); throw e; })
       .then(function (r) {
         return r.text().then(function (t) {
           var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}

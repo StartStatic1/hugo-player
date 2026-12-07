@@ -247,3 +247,7 @@ h1{font-size:52px;font-weight:800;margin-bottom:14px}
 .exittitle{font-size:46px;font-weight:800;margin-bottom:16px}
 .exittext{font-size:28px;opacity:.7;margin-bottom:44px}
 .exitbtns .btn{min-width:240px;margin:0 14px}
+.netdlg{z-index:210}
+/* indicador de carregamento do player (Samsung: "loading indicator" obrigatório) */
+body.tz .pstatus:not(.hidden)::before{content:"";display:inline-block;width:26px;height:26px;margin-right:16px;vertical-align:-5px;border:4px solid rgba(255,255,255,.3);border-top-color:#22D3EE;border-radius:50%;animation:hugospin .9s linear infinite}
+@keyframes hugospin{to{transform:rotate(360deg)}}

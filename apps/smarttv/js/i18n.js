@@ -34,7 +34,7 @@ var I18N = (function () {
     "Conta conectada": "Account connected", "Você pode continuar usando o conteúdo guardado enquanto atualiza.": "You can keep using the saved content while it refreshes.",
     "Tentar de novo": "Try again", "Limpar": "Clear", "Erro ao reproduzir.": "Playback error.", "Não foi possível reproduzir este conteúdo.": "This content could not be played.",
     "Não foi possível abrir este conteúdo.": "This content could not be opened.", "Sem conexão com o servidor do canal.": "No connection to the channel server.",
-    "Sem espaço para guardar o catálogo": "Not enough space to save the catalog", "Language: English": "Language: English",
+    "Sem espaço para guardar o catálogo": "Not enough space to save the catalog", "Language: English": "Language: English", "Não foi possível falar com o servidor. Verifique a internet da TV e escolha Verificar de novo.": "Could not reach the server. Check the TV's internet connection and select Check again.", "Language: Português": "Language: Português", "Conexão restabelecida": "Connection restored", "Sem conexão com a internet": "No internet connection", "Verifique a conexão de rede da TV. O Hugo Player precisa da internet para funcionar.": "Check your TV's network connection. Hugo Player needs the internet to work.",
     "▲ ▼ ou CH+/CH− trocar canal · OK informações · Voltar sair": "▲ ▼ or CH+/CH− change channel · OK info · Back exit",
     "OK pausar · ◀ ▶ 10 s · ⏪ ⏩ 1 min · Voltar sair": "OK pause · ◀ ▶ 10 s · ⏪ ⏩ 1 min · Back exit"
   };

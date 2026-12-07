@@ -43,7 +43,7 @@ var Player = (function () {
   function play(startAt) {
     stopAll(); paintInfo(); status("Carregando..."); show();
     var url = item.u; paused = false;
-    useAv = !!(window.webapis && webapis.avplay);
+    useAv = !!(HUGO.AVPLAY && window.webapis && webapis.avplay);
     $("video").classList.toggle("hidden", useAv); $("avplay").classList.toggle("hidden", !useAv);
     if (useAv) {
       try {

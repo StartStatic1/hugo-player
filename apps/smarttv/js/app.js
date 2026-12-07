@@ -169,11 +169,11 @@
       $("pvl").innerHTML = img(it.l); $("pvn").textContent = it.n; $("pvn").dataset.k = it.n; $("pvg").textContent = it.g; $("pvnow").innerHTML = '<span class="muted">Carregando guia...</span>'; $("pvlist").innerHTML = "";
       clearTimeout(pvT); pvT = setTimeout(function () {
         Epg.nowNext(it).then(function (nn) {
-          if ($("pvn").dataset.k !== it.n) return;
+          if (!$("pvn") || $("pvn").dataset.k !== it.n) return;
           if (!nn || !nn.now) { $("pvnow").innerHTML = '<span class="muted">Sem guia para este canal</span>'; return; }
           var s = new Date(nn.now.start).getTime(), e = new Date(nn.now.stop).getTime(), pct = Math.max(0, Math.min(100, (Date.now() - s) / (e - s) * 100));
           $("pvnow").innerHTML = '<div class="now"><span class="badge">AGORA</span> ' + hm(nn.now.start) + " – " + hm(nn.now.stop) + "</div><div class=\"nowt\">" + esc(nn.now.title) + '</div><div class="prog"><i style="width:' + pct + '%"></i></div>' + (nn.next ? '<div class="next"><span class="badge b2">A SEGUIR</span> ' + hm(nn.next.start) + " " + esc(nn.next.title) + "</div>" : "");
-          Epg.day(it).then(function (ps) { if ($("pvn").dataset.k !== it.n) return; $("pvlist").innerHTML = ps.slice(2, 7).map(function (p) { return "<div><b>" + hm(p.start) + "</b> " + esc(p.title) + "</div>"; }).join(""); });
+          Epg.day(it).then(function (ps) { if (!$("pvn") || $("pvn").dataset.k !== it.n) return; $("pvlist").innerHTML = ps.slice(2, 7).map(function (p) { return "<div><b>" + hm(p.start) + "</b> " + esc(p.title) + "</div>"; }).join(""); });
         });
       }, 300);
     }
@@ -294,13 +294,14 @@
     view('<div class="page settings"><h1>Ajustes</h1><div class="sgrid"><div class="scard"><div class="lbl">Device ID</div><div class="mono">' + esc(idt.deviceId) + '</div><div class="lbl">Device Key</div><div class="mono">' + esc(idt.deviceKey) + '</div><div class="lic ' + (l && l.active ? "ok" : "bad") + '">' + esc(licenseText(l)) + '</div><div class="hint">Contas e planos são gerenciados em <b>' + esc(HUGO.SITE.replace("https://", "")) + '</b></div></div><div class="scard"><div class="lbl">Conta em uso</div><div class="big2">' + esc(S.pl.name) + '</div><div class="stats"><span><b>' + NF(m.counts.live) + "</b> canais</span><span><b>" + NF(m.counts.movie) + "</b> filmes</span><span><b>" + NF(m.counts.series) + '</b> séries</span></div><div class="hint">Atualizada em ' + new Date(m.syncedAt).toLocaleString(I18N.locale) + '</div></div></div><div class="sbtns" id="sb"></div><div class="about">Hugo Player Smart TV ' + esc(HUGO.VERSION) + " · " + esc(Api.platform()) + "</div></div>");
     var acts = [["Atualizar conteúdo", function () { syncScreen(S.pl, true); }], ["Trocar conta", function () { accountsScreen(); }], ["Atualizar licença", function () { Api.status().then(function (s) { S.license = s.license; go("settings"); toast("Licença atualizada"); }); }],
       ["Limpar continuar assistindo", function () { localStorage.removeItem("hugo.progress"); toast("Continuar assistindo limpo"); }], ["Limpar favoritos", function () { Favs.clear(); toast("Favoritos apagados"); }],
-      [I18N.lang === "pt" ? "Language: English" : "Idioma: Português", function () { I18N.set(I18N.lang === "pt" ? "en" : "pt"); }]];
+      [I18N.lang === "pt" ? "Language: English" : (isTizenTv() ? "Language: Português" : "Idioma: Português"), function () { I18N.set(I18N.lang === "pt" ? "en" : "pt"); }]];
     var z = UI.Flat($("sb")).set(acts.map(function (a) { var el = h("div", "btn", a[0]); $("sb").appendChild(el); return { el: el, onEnter: a[1] }; }));
     UI.add("main", z, { U: "nav" });
   }
 
   /* ---------- ativação / licença ---------- */
   function licenseText(l) {
+    if (!l && S.offline && isTizenTv()) return "Não foi possível falar com o servidor. Verifique a internet da TV e escolha Verificar de novo.";
     if (!l) return "Verificando licença...";
     var exp = l.expiresAt ? new Date(l.expiresAt).toLocaleDateString(I18N.locale) : null;
     if (l.trialDenied) return "Este aparelho já usou o período de teste. Ative um plano no site.";
@@ -407,7 +408,7 @@
     }
     if (k === Keys.ENTER) { e.preventDefault(); if (!downAt) { downAt = Date.now(); longFired = false; } if (!longFired && Date.now() - downAt > 650) { longFired = true; UI.long(); } return; }
     if (k === 403) { UI.long(); return; }
-    if (k === 33 || k === 34) { var c = UI.current(); if (c && c.page) c.page(k === 33 ? -1 : 1); return; }
+    if (k === 33 || k === 34 || (isTizenTv() && (k === Keys.CHUP || k === Keys.CHDOWN))) { var c = UI.current(); if (c && c.page) c.page(k === 33 || k === Keys.CHUP ? -1 : 1); return; }
     if (Keys.BACK.indexOf(k) >= 0) { e.preventDefault(); return back(); }
     var d = { 37: "L", 38: "U", 39: "R", 40: "D" }[k];
     if (d) { e.preventDefault(); UI.key(d); }
@@ -429,6 +430,44 @@
     if (isTizenTv()) return ExitDialog.open();
     try { if (window.webOS && webOS.platformBack) webOS.platformBack(); else if (window.PalmSystem && PalmSystem.platformBack) PalmSystem.platformBack(); } catch (e) {}
   }
+
+  /* ---------- rede e multitarefa (só Samsung Tizen): popup de "sem rede", fecha o player ao ir para segundo plano ---------- */
+  var swallowEnterUp = false;
+  var Net = (function () {
+    var down = false, shown = false;
+    function online() {
+      try { if (window.webapis && webapis.network && webapis.network.isConnectedToGateway) return !!webapis.network.isConnectedToGateway(); } catch (e) {}
+      return navigator.onLine !== false;
+    }
+    function show() { if (shown || !$("netDlg")) return; shown = true; $("netDlg").classList.remove("hidden"); }
+    function hide() { shown = false; if ($("netDlg")) $("netDlg").classList.add("hidden"); }
+    function lost() {
+      if (!isTizenTv()) return;
+      down = true;
+      try { if (Player.isOpen()) Player.close(); } catch (e) {} /* para o que usa rede e volta à tela anterior */
+      show();
+    }
+    function restored() { if (!down) return; down = false; hide(); toast("Conexão restabelecida"); }
+    function check() { if (!isTizenTv()) return; if (online()) restored(); else lost(); }
+    if (isTizenTv()) {
+      window.addEventListener("offline", lost); window.addEventListener("online", restored);
+      try { webapis.network.addNetworkStateChangeListener(function (v) { if (v === webapis.network.NetworkState.GATEWAY_DISCONNECTED) lost(); else if (v === webapis.network.NetworkState.GATEWAY_CONNECTED) restored(); }); } catch (e) {}
+      /* Voltar ou OK fecham o aviso; se ainda estiver sem rede ele volta quando uma tela tentar carregar de novo */
+      document.addEventListener("keydown", function (e) {
+        if (!shown) return;
+        if (Keys.BACK.indexOf(e.keyCode) >= 0 || e.keyCode === Keys.ENTER) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) { hide(); if (e.keyCode === Keys.ENTER) swallowEnterUp = true; } }
+      }, true);
+      document.addEventListener("keyup", function (e) { if (shown) { e.stopImmediatePropagation(); return; } if (swallowEnterUp && e.keyCode === Keys.ENTER) { swallowEnterUp = false; e.stopImmediatePropagation(); } }, true);
+      document.addEventListener("click", function (e) { if (shown && $("netDlg").contains(e.target)) { e.stopImmediatePropagation(); hide(); } }, true);
+      /* multitarefa (guia Samsung): em segundo plano durante a reprodução = mesmo que Voltar; ao voltar, confere a rede */
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) { try { if (Player.isOpen()) Player.close(); } catch (e) {} }
+        else check();
+      });
+    }
+    return { check: check, probe: function () { if (isTizenTv() && !online()) lost(); }, isShown: function () { return shown; } };
+  })();
+  window.HugoNet = Net;
 
   /* ---------- popup "Sair do Hugo Player?" (HTML próprio, só Samsung Tizen) ---------- */
   var ExitDialog = (function () {
@@ -476,12 +515,13 @@
   }
   function splashDone() { var s = $("splash"); if (s) { s.classList.add("out"); setTimeout(function () { s.parentNode && s.parentNode.removeChild(s); }, 600); } }
   function boot() {
+    S.offline = false;
     Api.register()["catch"](function () {}).then(Api.status).then(function (s) {
       S.license = s.license; splashDone();
       if (s.license && s.license.active && localStorage.getItem("hugo.activated") === "1") start(); else activationScreen();
-    })["catch"](function (e) { S.license = null; splashDone(); activationScreen(); toast("Sem conexão com o servidor: " + e.message); });
+    })["catch"](function (e) { S.license = null; S.offline = true; splashDone(); activationScreen(); toast("Sem conexão com o servidor: " + e.message); });
   }
   window.HugoApp = { go: go, S: S, accounts: accountsScreen, choose: choose, h: h, $: $, view: view, shell: shell, toast: toast };
-  registerTvKeys(); Player.init();
+  registerTvKeys(); Player.init(); document.body.classList.toggle("tz", isTizenTv()); Net.check();
   Store.open()["catch"](function () {}).then(function () { setTimeout(boot, HUGO.DEMO ? 300 : 0); });
 })();
