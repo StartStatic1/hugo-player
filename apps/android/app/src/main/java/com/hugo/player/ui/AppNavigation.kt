@@ -74,7 +74,7 @@ fun NavHostController.openMovie(movie: ChannelEntity) {
 
 @Composable
 fun AppNavigation() {
-    UpdateGate { AppNavigationContent() }
+    UpdateGate { LicenseGate { AppNavigationContent() } }
 }
 
 @Composable

@@ -45,10 +45,8 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
         registered = null
         registered = DeviceIdentity.ensureRegistered(context)
     }
-    LaunchedEffect(Unit) {
-        register()
-        runCatching { continueFocus.requestFocus() }
-    }
+    LaunchedEffect(Unit) { register() }
+    LaunchedEffect(registered) { if (registered == true) runCatching { continueFocus.requestFocus() } }
 
     Row(
         Modifier.fillMaxSize().background(HugoColors.Background).verticalScroll(rememberScrollState()).padding(40.dp),
@@ -116,16 +114,24 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
                 }
             }
             Spacer(Modifier.height(22.dp))
+            // só segue com o registro confirmado pelo servidor; teste recusado/vencido cai na tela de planos (LicenseGate)
+            val trialDenied = registered == true && DeviceIdentity.isTrialDenied(context)
             Button(
                 onClick = {
+                    if (registered != true) return@Button
                     DeviceIdentity.setActivationDone(context)
+                    com.hugo.player.data.LicenseGuard.requestRecheck()
                     onActivated(identity.deviceId, identity.deviceKey)
                 },
+                enabled = registered == true,
                 colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().height(52.dp).focusRequester(continueFocus)
             ) {
-                Text("Continuar", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    when { registered == null -> "Registrando..."; registered == false -> "Conecte-se para continuar"; trialDenied -> "Ver planos"; else -> "Continuar" },
+                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                )
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, null)
             }
