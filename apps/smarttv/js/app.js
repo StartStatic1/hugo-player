@@ -445,7 +445,6 @@
     /* capture: roda antes de qualquer outro tratador de tecla/mouse */
     document.addEventListener("keydown", function (e) {
       var k = e.keyCode;
-      if (isTizenTv() && k === Keys.EXIT) { e.preventDefault(); e.stopImmediatePropagation(); return exitApp(); } /* tecla Exit: sai direto (guia Samsung) */
       if (!opened) return;
       e.preventDefault(); e.stopImmediatePropagation();
       if (k === Keys.LEFT || k === Keys.RIGHT || k === Keys.UP || k === Keys.DOWN) { sel = (k === Keys.LEFT || k === Keys.UP) ? 0 : 1; paint(); }
