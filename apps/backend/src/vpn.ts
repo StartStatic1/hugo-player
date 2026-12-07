@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { safeEqualSecret } from "./safe-equal.js";
 
 /**
  * Configs WireGuard (wg-quick .conf) por país, entregues automaticamente ao app.
@@ -230,7 +231,7 @@ export function createVpnAdminRouter(deps: Pick<VpnRouterDeps, "store" | "adminT
   const r = Router();
   r.use((req, res, next) => {
     const t = req.header("x-admin-token");
-    if (!deps.adminToken || !t || t !== deps.adminToken) return res.status(401).json({ error: "admin_unauthorized" });
+    if (!safeEqualSecret(t, deps.adminToken)) return res.status(401).json({ error: "admin_unauthorized" });
     res.setHeader("Cache-Control", "no-store");
     next();
   });

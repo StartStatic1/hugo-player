@@ -1,6 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { z } from "zod";
 import { PAID_PLANS, planExpiry, renewalBase, type PaidPlan } from "./plans.js";
+import { safeEqualSecret } from "./safe-equal.js";
 
 type LicenseType = "trial" | "premium" | "expired";
 type LicensePlan = "trial" | PaidPlan;
@@ -67,7 +68,7 @@ export function createAdminRouter(deps: AdminDeps): Router {
 
   function requireAdmin(req: Request, res: Response, next: NextFunction) {
     const token = req.header("x-admin-token");
-    if (!deps.adminToken || !token || token !== deps.adminToken) {
+    if (!safeEqualSecret(token, deps.adminToken)) {
       return res.status(401).json({ error: "admin_unauthorized" });
     }
     next();
