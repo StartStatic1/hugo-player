@@ -1,7 +1,7 @@
 /* Navegação pelo controle remoto (D-pad): Samsung Tizen, LG webOS e teclado do PC. */
 var Keys = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, BACK: [10009, 461, 8, 27], PLAY: 415, PAUSE: 19, PLAYPAUSE: 10252, STOP: 413, FF: 417, RW: 412, CHUP: 427, CHDOWN: 428, INFO: 457 };
-/* Samsung Tizen: Voltar (XF86Back, 10009) segue a Return Key Policy (ver app.js, ExitDialog).
- * A tecla Exit (10182) NÃO é registrada nem tratada: o sistema fecha o app sozinho (FAQ Samsung "User Interaction", Q4). */
+/* Samsung Tizen: Voltar (10009) segue a Return Key Policy (ver app.js, ExitDialog).
+ * A tecla Exit do controle NÃO é registrada nem tratada: o sistema fecha o app sozinho (FAQ Samsung "User Interaction", Q4). */
 function isTizenTv() { try { return !!(window.tizen && tizen.application); } catch (e) { return false; } }
 function registerTvKeys() {
   try {
