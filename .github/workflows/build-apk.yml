@@ -93,12 +93,16 @@ jobs:
           fi
           TAG="v${{ steps.ver.outputs.name }}"
           APK_URL="https://github.com/StartStatic1/hugo-player/releases/download/${TAG}/app-release.apk"
+          # integridade: o app confere sha256 + pacote + versionCode antes de instalar (campos opcionais p/ apps antigos)
+          SHA256=$(sha256sum apps/android/app/build/outputs/apk/release/app-release.apk | cut -d' ' -f1)
           cat > apps/backend/update.json << EOF
           {
             "versionCode": ${{ steps.ver.outputs.code }},
             "versionName": "${{ steps.ver.outputs.name }}",
             "notes": $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$NOTES"),
-            "apkUrl": "${APK_URL}"
+            "apkUrl": "${APK_URL}",
+            "packageName": "com.hugo.player",
+            "sha256": "${SHA256}"
           }
           EOF
           cat apps/backend/update.json

@@ -69,6 +69,7 @@ object AppUpdate {
         val apkUrl = json.optString("apkUrl", "${HugoApi.baseUrl}/channels/latest.apk")
         p.edit().putInt("minVersionCode", min).putInt("versionCode", remote)
             .putString("versionName", json.optString("versionName", "")).putString("apkUrl", apkUrl).apply()
+        saveExpected(context, json, apkUrl)
         val (block, _) = decide(local, remote, min, 0)
         Log.i(TAG, "remote=$remote min=$min local=$local block=$block")
         if (!block && remote <= local) return@withContext null
@@ -90,8 +91,25 @@ object AppUpdate {
             SupportLink.save(context, json.optString("supportWhatsappUrl", ""))
             val url = json.optString("apkUrl", "").ifBlank { fallback }
             p.edit().putString("apkUrl", url).apply()
+            saveExpected(context, json, url)
             url
         } else p.getString("apkUrl", null)?.takeIf { it.isNotBlank() } ?: fallback
+    }
+
+    /** sha256/packageName/versionCode publicados (opcionais) para o link do APK: conferidos antes de instalar. */
+    private fun saveExpected(context: Context, json: JSONObject, apkUrl: String) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("expUrl", apkUrl)
+            .putString("expSha256", json.optString("sha256", "").takeIf { Regex("^[0-9a-fA-F]{64}$").matches(it) })
+            .putString("expPackage", json.optString("packageName", "").takeIf { it.isNotBlank() })
+            .putInt("expVersionCode", json.optInt("versionCode", 0))
+            .apply()
+    }
+
+    private fun expectedFor(context: Context, apkUrl: String): UpdateVerify.Expected {
+        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (p.getString("expUrl", null) != apkUrl) return UpdateVerify.Expected(null, null, null)
+        return UpdateVerify.Expected(p.getString("expSha256", null), p.getString("expPackage", null), p.getInt("expVersionCode", 0).takeIf { it > 0 })
     }
 
     private fun fetchVersionJson(): JSONObject? = try {
@@ -183,6 +201,7 @@ object AppUpdate {
 
             step(UpdateStep.Downloading(0, -1))
             val t0 = System.currentTimeMillis()
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
             val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
                 readTimeout = 30_000
@@ -195,7 +214,7 @@ object AppUpdate {
                 }
                 val total = conn.contentLengthLong
                 step(UpdateStep.Downloading(0, total))
-                conn.inputStream.use { input ->
+                java.security.DigestInputStream(conn.inputStream, digest).use { input ->
                     file.outputStream().use { output ->
                         val buf = ByteArray(64 * 1024)
                         var done = 0L
@@ -219,6 +238,17 @@ object AppUpdate {
 
             if (!file.exists() || file.length() < 10_000) {
                 return@withContext "A atualização baixada veio incompleta. Tente de novo."
+            }
+
+            // integridade: hash publicado (se houver) + pacote/versão do próprio APK antes do instalador
+            @Suppress("DEPRECATION")
+            val info = runCatching { context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
+            val apkCode = info?.let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong() }
+            val bad = UpdateVerify.check(expectedFor(context, apkUrl), UpdateVerify.hex(digest.digest()), info?.packageName, apkCode, context.packageName)
+            if (bad != null) {
+                Log.w(TAG, "apk recusado: $bad")
+                file.delete()
+                return@withContext bad
             }
 
             step(UpdateStep.Opening)
