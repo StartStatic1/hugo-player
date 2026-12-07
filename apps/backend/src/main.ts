@@ -12,6 +12,7 @@ import { createTransferRouter, type TransferRecord } from "./routes-transfer.js"
 import { downloadLatest, channelsRouter, setChannelsAccess, setVersionConfig, catalogFor, seriesInfoFor } from "./routes-channels.js";
 import { isRegisteredUrl } from "./playlist-access.js";
 import { createPlaylistRouter, type StoredPlaylist } from "./routes-playlists.js";
+import { parseKey, encryptPlaylists, decryptPlaylistsInPlace } from "./playlist-crypto.js";
 import { createEpgRouter } from "./routes-epg.js";
 import { createAdminRouter } from "./routes-admin.js";
 import type { PlaylistResolver } from "./routes-catalog.js";
@@ -117,6 +118,9 @@ interface PaymentOrder {
 }
 
 let db: FullDb = { devices: {}, playlists: [], orders: [] };
+/** chave das URLs de playlist em repouso (AES-256-GCM); ausente = grava em claro como antes */
+const PLAYLIST_KEY = parseKey(process.env.PLAYLIST_ENC_KEY);
+if (!PLAYLIST_KEY) console.warn("[db] PLAYLIST_ENC_KEY ausente: URLs de playlist ficam em claro no db.json");
 let writeChain: Promise<void> = Promise.resolve();
 
 async function loadDb(): Promise<void> {
@@ -128,6 +132,13 @@ async function loadDb(): Promise<void> {
     db.trialLedger ??= {};
     ensureResellerStore(db);
     db.config = normalizeConfig(db.config, process.env.MIN_VERSION_CODE);
+    const enc = decryptPlaylistsInPlace(db.playlists as unknown as Record<string, unknown>[], PLAYLIST_KEY);
+    if (enc.failed) console.error(`[db] ${enc.failed} URL(s) de playlist não decifraram (chave errada/ausente) — mantidas como estão`);
+    // migração única: legado em claro → cifrado já na subida
+    if (PLAYLIST_KEY && enc.plain > 0) {
+      console.log(`[db] cifrando ${enc.plain} URL(s) de playlist legadas`);
+      await persist().catch((e) => console.error("[db] migração de URLs falhou:", (e as Error).message));
+    }
   } catch {
     await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
     ensureResellerStore(db);
@@ -138,7 +149,8 @@ async function loadDb(): Promise<void> {
 function persist(): Promise<void> {
   writeChain = writeChain.then(async () => {
     const tmp = `${DATA_FILE}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(db, null, 2));
+    const out = { ...db, playlists: encryptPlaylists(db.playlists, PLAYLIST_KEY) };
+    await fs.writeFile(tmp, JSON.stringify(out, null, 2), { mode: 0o600 });
     await fs.rename(tmp, DATA_FILE);
   });
   return writeChain;
