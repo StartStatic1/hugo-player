@@ -1,6 +1,8 @@
 {
-  "versionCode": 77,
-  "versionName": "0.5.72",
-  "notes": "Hugo Player 0.5.72 \u2014 melhorias e corre\u00e7\u00f5es.",
-  "apkUrl": "https://github.com/StartStatic1/hugo-player/releases/download/v0.5.72/app-release.apk"
+  "versionCode": 78,
+  "versionName": "0.5.73",
+  "notes": "Seguran\u00e7a e corre\u00e7\u00f5es: verifica\u00e7\u00e3o da atualiza\u00e7\u00e3o antes de instalar, bloqueio do PIN ap\u00f3s 5 erros, tela de planos quando o teste/licen\u00e7a acaba (funciona offline), bot\u00e3o Continuar s\u00f3 depois do registro.",
+  "apkUrl": "https://github.com/StartStatic1/hugo-player/releases/download/v0.5.73/app-release.apk",
+  "packageName": "com.hugo.player",
+  "sha256": "9062e64da27ecb91b1d2024d58c5fc0fda25ac73753dcbcd36e2cadd69ced10b"
 }
