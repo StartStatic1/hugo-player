@@ -217,7 +217,7 @@ html { scroll-behavior: smooth; }
 .faq summary:focus-visible { outline: none; box-shadow: 0 0 0 3px #8b5cf655; border-radius: 8px; }
 .faq .ans { color: var(--muted); font-size: 14px; line-height: 1.6; padding: 0 0 16px; }
 .faq .ans p { margin: 0; }
-#recursos, #aparelhos, #planos, #como, #faq { scroll-margin-top: 84px; }
+#recursos, #aparelhos, #planos, #como, #faq, #baixar, #revendedor { scroll-margin-top: 84px; }
 @media (max-width: 880px) {
   .feat-grid, .dev-grid, .pub-plans { grid-template-columns: 1fr 1fr; }
   .login { gap: 24px; padding-top: 0; }
@@ -225,6 +225,21 @@ html { scroll-behavior: smooth; }
 @media (max-width: 560px) {
   .feat-grid, .dev-grid, .pub-plans { grid-template-columns: 1fr; }
   .home-sec { margin-top: 40px; }
+}
+
+/* Home pública — planos em destaque, formas de pagamento e barra móvel */
+.pub-plans .plan.best { border-color: #8b5cf6; box-shadow: 0 0 0 1px #8b5cf6, 0 12px 32px #8b5cf622; }
+.best-badge { display: inline-block; align-self: flex-start; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: #fff; background: linear-gradient(90deg, #7c3aed, #db2777); }
+.pub-plans .plan .fx { color: var(--muted); font-size: 12.5px; margin-top: -4px; }
+.pub-plans .plan .payback { color: #c4b5fd; font-size: 12.5px; line-height: 1.5; }
+.pay-explain { margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: #ffffff05; border: 1px solid var(--border); font-size: 13.5px; line-height: 1.7; color: var(--muted); }
+.pay-explain b { color: var(--text); }
+.fx-note { margin-top: 10px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.dev-sub { font-size: 16px; margin: 26px 0 12px; }
+.mobile-bar { display: none; }
+@media (max-width: 560px) {
+  .mobile-bar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: #07080fe8; backdrop-filter: blur(10px); border-top: 1px solid var(--border); }
+  .mobile-bar a { flex: 1; text-align: center; text-decoration: none; }
 }
 </style>
 </head>
@@ -249,17 +264,12 @@ html { scroll-behavior: smooth; }
   <section id="loginView">
     <div class="login">
     <div class="hero">
-      <p class="kicker" data-i18n="hero.kicker">Reprodutor para as suas playlists</p>
-      <h1 data-i18n="hero.title">Gerencie suas listas no <em>Hugo Player</em></h1>
-      <p class="desc" data-i18n="hero.desc">Entre com o Device ID e a Device Key que aparecem na tela do aplicativo.</p>
-      <div class="steps">
-        <div class="step" data-i18n="step1"><b><i>1</i>Abra o app</b>No celular ou na TV</div>
-        <div class="step" data-i18n="step2"><b><i>2</i>Copie ID e Key</b>Mostrados na tela inicial</div>
-        <div class="step" data-i18n="step3"><b><i>3</i>Entre aqui</b>E adicione suas listas</div>
-      </div>
+      <p class="kicker" data-i18n="hero.kicker">Suas playlists, no seu controle</p>
+      <h1 data-i18n="hero.title">Suas playlists <em>na TV e no celular</em></h1>
+      <p class="desc" data-i18n="hero.desc">O Hugo Player organiza as suas playlists M3U e Xtream Codes no app e neste site. Instale, entre com o Device ID e a Key e gerencie tudo por aqui.</p>
       <div class="hero-ctas">
         <a class="btn sm" href="#loginForm" data-i18n="hero.enter">Entrar com o dispositivo</a>
-        <a class="btn ghost sm" href="/instalar" data-i18n="hero.install">Como instalar</a>
+        <a class="btn ghost sm" href="#baixar" data-i18n="hero.dl">Baixar o app</a>
         <a class="btn ghost sm" href="#planos" data-i18n="hero.plans">Ver planos</a>
       </div>
     </div>
@@ -275,24 +285,25 @@ html { scroll-behavior: smooth; }
     </form>
     </div>
 
-    <section class="home-sec" id="recursos">
-      <p class="kicker" data-i18n="feat.kicker">Recursos</p>
-      <h2 data-i18n="feat.h">O que você pode fazer</h2>
-      <p class="sec-lead" data-i18n="feat.lead">Ferramentas para gerenciar e reproduzir as playlists que você mesmo adiciona. Nenhum conteúdo vem incluído.</p>
-      <div class="feat-grid">
-        <div class="feat"><div class="ico">🔐</div><h3 data-i18n="feat.1.h">Acesso por dispositivo</h3><p data-i18n="feat.1.p">O Device ID e a Key identificam o aparelho autorizado. Cada licença fica vinculada a esse dispositivo.</p></div>
-        <div class="feat"><div class="ico">☁️</div><h3 data-i18n="feat.2.h">Listas no servidor</h3><p data-i18n="feat.2.p">As playlists ficam associadas ao seu dispositivo e aparecem no app quando você atualiza a lista.</p></div>
-        <div class="feat"><div class="ico">⚡</div><h3 data-i18n="feat.3.h">Controle simples</h3><p data-i18n="feat.3.p">Adicione, edite, proteja com PIN ou remova as suas próprias listas, daqui do site.</p></div>
-        <div class="feat"><div class="ico">📄</div><h3 data-i18n="feat.4.h">M3U e Xtream Codes</h3><p data-i18n="feat.4.p">Entre com a URL M3U ou com servidor, usuário e senha do Xtream Codes.</p></div>
-        <div class="feat"><div class="ico">🗓️</div><h3 data-i18n="feat.5.h">Guia EPG opcional</h3><p data-i18n="feat.5.p">Você pode informar um link de EPG (XMLTV). Se deixar em branco no Xtream, o app usa o guia do próprio servidor quando houver.</p></div>
-        <div class="feat"><div class="ico">⇄</div><h3 data-i18n="feat.6.h">Transferir de aparelho</h3><p data-i18n="feat.6.p">Reinstalou ou trocou de aparelho? Traga as playlists e a licença do dispositivo antigo para o novo.</p></div>
+    <section class="home-sec" id="baixar">
+      <p class="kicker" data-i18n="dl.kicker">Baixe e instale</p>
+      <h2 data-i18n="dl.h">📲 Baixe o app Hugo Player</h2>
+      <p class="sec-lead"><span data-i18n="dl.desc">Versão mais nova para celular Android, Fire TV e TV Box.</span> <span data-dl-ver></span></p>
+      <div class="card dl-card" id="downloadCard">
+        <div>
+          <div class="dl-actions">
+            <a class="btn dl-big" href="/apk" data-i18n="dl.apk">⬇ Baixar APK</a>
+            <a class="btn ghost" href="/instalar" data-i18n="dl.how">Como instalar (celular e TV)</a>
+            <a class="btn ghost" href="/instalar/celular" data-i18n="dl.phone">📱 Celular</a>
+            <a class="btn ghost" href="/instalar/tv" data-i18n="dl.tvbox">📺 TV / TV Box</a>
+            <a class="btn ghost" href="/instalar/fire-tv" data-i18n="dl.fire">🔥 Fire TV</a>
+          </div>
+          <div class="tv-code" data-dl-code-box><span class="lbl" data-i18n="dl.codelbl">📺 Fire TV / TV Box · Código Downloader</span><span class="code" data-dl-code></span></div>
+          <div class="tv"><span data-i18n="dl.tv">No app <b>Downloader</b>, digite o código acima ou o endereço</span> <code data-tv-url></code></div>
+        </div>
+        <div class="qrbox"><img src="/qr-apk.svg" alt="QR code para baixar o Hugo Player" width="132" height="132" data-i18n-attr="alt:dl.qralt"><span data-i18n="dl.scan">Escaneie com o celular</span></div>
       </div>
-    </section>
-
-    <section class="home-sec" id="aparelhos">
-      <p class="kicker" data-i18n="dev.kicker">Aparelhos</p>
-      <h2 data-i18n="dev.h">Instale no celular, na TV e no Fire TV</h2>
-      <p class="sec-lead" data-i18n="dev.lead">O APK é o mesmo em todos os aparelhos. Na TV, use o código Downloader 3553860. Depois, entre neste site com o Device ID e a Key do app.</p>
+      <h3 class="dev-sub" data-i18n="dev.sub.h">Em qual aparelho você vai instalar?</h3>
       <div class="dev-grid">
         <a href="/instalar/celular"><span class="ico">📱</span><h3 data-i18n="dev.phone.h">Celular Android</h3><p data-i18n="dev.phone.p">Android 7 ou superior. Baixe o APK, o QR code ou use o Downloader.</p></a>
         <a href="/instalar/tv"><span class="ico">📺</span><h3 data-i18n="dev.tv.h">Android TV / TV Box</h3><p data-i18n="dev.tv.p">Instale o Downloader e digite o código 3553860.</p></a>
@@ -307,11 +318,12 @@ html { scroll-behavior: smooth; }
       <p class="sec-lead" data-i18n="pplan.lead">O teste começa no primeiro uso do app. Os planos pagos ficam vinculados ao aparelho. Entre com o Device ID e a Key para assinar.</p>
       <div class="pub-plans">
         <div class="legal-card plan"><h3 data-i18n="plan.trial.h">Teste · Grátis</h3><p data-i18n="plan.trial.p">7 dias para experimentar, liberado automaticamente no primeiro uso do app.</p></div>
-        <div class="legal-card plan"><h3 data-i18n="plan.6m.h">Premium 6 meses · R$ 29,90</h3><p class="permonth" data-i18n="plan.6m.pm">equivale a R$ 4,98/mês</p><p data-i18n="plan.6m.p">Licença válida por 6 meses e vinculada a este dispositivo.</p></div>
-        <div class="legal-card plan"><h3 data-i18n="plan.1y.h">Premium 1 ano · R$ 44,90</h3><p class="permonth" data-i18n="plan.1y.pm">equivale a R$ 3,74/mês</p><p data-i18n="plan.1y.p">Licença válida por 12 meses e vinculada a este dispositivo.</p></div>
-        <div class="legal-card plan"><h3 data-i18n="plan.lt.h">Premium Vitalício · R$ 119,90</h3><p data-i18n="plan.lt.p">Licença sem data de vencimento, vinculada a este dispositivo.</p></div>
+        <div class="legal-card plan"><h3 data-i18n="plan.6m.h">Premium 6 meses · R$ 29,90</h3><p class="permonth" data-i18n="plan.6m.pm">equivale a R$ 4,98/mês</p><p class="fx" data-i18n="plan.6m.fx">≈ US$ 5</p><p data-i18n="plan.6m.p">Licença válida por 6 meses e vinculada a este dispositivo.</p></div>
+        <div class="legal-card plan best"><span class="best-badge" data-i18n="plan.1y.best">Melhor custo mensal</span><h3 data-i18n="plan.1y.h">Premium 1 ano · R$ 44,90</h3><p class="permonth" data-i18n="plan.1y.pm">equivale a R$ 3,74/mês</p><p class="fx" data-i18n="plan.1y.fx">≈ US$ 8</p><p data-i18n="plan.1y.p">Licença válida por 12 meses e vinculada a este dispositivo.</p></div>
+        <div class="legal-card plan"><h3 data-i18n="plan.lt.h">Premium Vitalício · R$ 119,90</h3><p class="fx" data-i18n="plan.lt.fx">≈ US$ 21</p><p data-i18n="plan.lt.p">Licença sem data de vencimento, vinculada a este dispositivo.</p><p class="payback" data-i18n="plan.lt.payback">Se paga em cerca de 2 anos e 8 meses em relação ao plano anual — depois disso, é só economia.</p></div>
       </div>
-      <div class="legal-note" data-lang-only="en es" data-i18n="plans.intl">Prices are in Brazilian reais (BRL).</div>
+      <div class="pay-explain" data-i18n="pay.explain"><b>Pix / Cartão (Brasil)</b> — para quem está no Brasil. Pagamento por Pix ou cartão brasileiro, processado pela InfinitePay.<br><b>Cartão internacional</b> — para quem está fora do Brasil. Pagamento com cartão internacional, processado pelo Stripe, cobrado em reais (BRL); o cartão faz a conversão.</div>
+      <p class="fx-note" data-i18n="pplan.fxnote">Valores em dólar aproximados (referência ~R$ 5,60 por US$ 1). A conversão final é feita pelo seu cartão.</p>
       <div class="plan-cta"><a class="btn" href="#loginForm" data-i18n="pplan.cta">Entrar para assinar</a></div>
     </section>
 
@@ -325,6 +337,32 @@ html { scroll-behavior: smooth; }
         <div class="step"><div class="n">4</div><div><b data-i18n="how.4.h">Adicione suas playlists</b><span data-i18n="how.4.p">M3U ou Xtream Codes, com EPG e PIN opcionais. Tudo o que você mudar aqui aparece no app ao atualizar a lista.</span></div></div>
         <div class="step"><div class="n">5</div><div><b data-i18n="how.5.h">Teste e, se quiser, ative um plano</b><span data-i18n="how.5.p">O teste de 7 dias começa no primeiro uso do app. Depois, você pode escolher 6 meses, 1 ano ou vitalício.</span></div></div>
       </div>
+    </section>
+
+    <section class="home-sec" id="recursos">
+      <p class="kicker" data-i18n="feat.kicker">Recursos</p>
+      <h2 data-i18n="feat.h">O que você pode fazer</h2>
+      <p class="sec-lead" data-i18n="feat.lead">Ferramentas para gerenciar e reproduzir as playlists que você mesmo adiciona. Nenhum conteúdo vem incluído.</p>
+      <div class="feat-grid">
+        <div class="feat"><div class="ico">🔐</div><h3 data-i18n="feat.1.h">Acesso por dispositivo</h3><p data-i18n="feat.1.p">O Device ID e a Key identificam o aparelho autorizado. Cada licença fica vinculada a esse dispositivo.</p></div>
+        <div class="feat"><div class="ico">☁️</div><h3 data-i18n="feat.2.h">Listas no servidor</h3><p data-i18n="feat.2.p">As playlists ficam associadas ao seu dispositivo e aparecem no app quando você atualiza a lista.</p></div>
+        <div class="feat"><div class="ico">⚡</div><h3 data-i18n="feat.3.h">Controle simples</h3><p data-i18n="feat.3.p">Adicione, edite, proteja com PIN ou remova as suas próprias listas, daqui do site.</p></div>
+        <div class="feat"><div class="ico">📄</div><h3 data-i18n="feat.4.h">M3U e Xtream Codes</h3><p data-i18n="feat.4.p">Entre com a URL M3U ou com servidor, usuário e senha do Xtream Codes.</p></div>
+        <div class="feat"><div class="ico">🗓️</div><h3 data-i18n="feat.5.h">Guia EPG opcional</h3><p data-i18n="feat.5.p">Você pode informar um link de EPG (XMLTV). Se deixar em branco no Xtream, o app usa o guia do próprio servidor quando houver.</p></div>
+        <div class="feat"><div class="ico">⇄</div><h3 data-i18n="feat.6.h">Transferir de aparelho</h3><p data-i18n="feat.6.p">Reinstalou ou trocou de aparelho? Traga as playlists e a licença do dispositivo antigo para o novo.</p></div>
+      </div>
+    </section>
+
+    <section class="home-sec" id="revendedor">
+      <p class="kicker" data-i18n="rs.kicker">Revendedor</p>
+      <h2 data-i18n="rs.h">Seja revendedor Hugo Player</h2>
+      <p class="sec-lead" data-i18n="rs.p">Compre créditos e ative licenças de <b>1 ano</b> para os seus clientes (1 crédito = 1 ano). Você tem um painel próprio com saldo, clientes e renovações; pagamento por Pix ou cartão.</p>
+      <div class="feat-grid">
+        <div class="feat"><div class="ico">🎫</div><h3 data-i18n="rs.b1.h">Créditos = 1 ano</h3><p data-i18n="rs.b1.p">Cada crédito ativa uma licença de 1 ano para um cliente.</p></div>
+        <div class="feat"><div class="ico">📊</div><h3 data-i18n="rs.b2.h">Painel próprio</h3><p data-i18n="rs.b2.p">Saldo, clientes e renovações em um só lugar.</p></div>
+        <div class="feat"><div class="ico">✅</div><h3 data-i18n="rs.b3.h">Cadastro aprovado</h3><p data-i18n="rs.b3.p">Cadastre-se pelo site; nossa equipe analisa e aprova o acesso.</p></div>
+      </div>
+      <div class="plan-cta"><a class="btn" href="/revendedor" data-i18n="rs.btn">Entrar ou cadastrar como revendedor</a></div>
     </section>
 
     <section class="home-sec" id="faq">
@@ -341,14 +379,10 @@ html { scroll-behavior: smooth; }
       </div>
     </section>
 
-    <details class="rs-acc" style="margin-top:40px">
-      <summary data-i18n="rs.sum">🤝 Seja revendedor Hugo Player</summary>
-      <div class="rs-body">
-        <p data-i18n="rs.p">Compre créditos e ative licenças de <b>1 ano</b> para os seus clientes (1 crédito = 1 ano). Você tem um painel próprio com saldo, clientes e renovações; pagamento por Pix ou cartão.</p>
-        <a class="btn sm" href="/revendedor" data-i18n="rs.btn">Entrar ou cadastrar como revendedor</a>
-      </div>
-    </details>
-  </section>
+    <div class="mobile-bar">
+      <a class="btn" href="#loginForm" data-i18n="mbar.enter">Entrar</a>
+      <a class="btn ghost" href="#baixar" data-i18n="mbar.dl">Baixar app</a>
+    </div>
   </section>
   <section id="dashView" class="hidden">
     <div class="dash-head">
@@ -368,6 +402,7 @@ html { scroll-behavior: smooth; }
         <button type="button" class="on" data-provider="infinitepay" data-i18n="pay.br">Pix / Cartão (Brasil)</button>
         <button type="button" data-provider="stripe" data-i18n="pay.intl">Cartão internacional</button>
       </div>
+      <div class="pay-explain" data-i18n="pay.explain"><b>Pix / Cartão (Brasil)</b> — para quem está no Brasil. Pagamento por Pix ou cartão brasileiro, processado pela InfinitePay.<br><b>Cartão internacional</b> — para quem está fora do Brasil. Pagamento com cartão internacional, processado pelo Stripe, cobrado em reais (BRL); o cartão faz a conversão.</div>
       <p class="desc" id="payMethodNote" data-i18n="pay.intl.note">Cartão internacional: o pagamento é processado pelo Stripe, em reais (BRL). Seu cartão faz a conversão.</p>
       <div class="plans">
         <div class="legal-card plan"><h3 data-i18n="plan.trial.h">Teste · Grátis</h3><p data-i18n="plan.trial.p">7 dias para experimentar, liberado automaticamente no primeiro uso do app.</p></div>
@@ -412,22 +447,22 @@ html { scroll-behavior: smooth; }
       </form>
       <div><div class="pl-list" id="plList"></div></div>
     </div>
-  </section>
-  <section class="card dl-card home-sec" id="downloadCard" style="margin-top:56px">
-    <div>
-      <h2 data-i18n="dl.h">📲 Baixe o app Hugo Player</h2>
-      <p class="desc" style="margin:0 0 12px"><span data-i18n="dl.desc">Versão mais nova para celular Android, Fire TV e TV Box.</span> <span id="dlVer"></span></p>
-      <div class="dl-actions">
-        <a class="btn dl-big" href="/apk" data-i18n="dl.apk">⬇ Baixar APK</a>
-        <a class="btn ghost" href="/instalar" data-i18n="dl.how">Como instalar (celular e TV)</a>
-        <a class="btn ghost" href="/instalar/celular" data-i18n="dl.phone">📱 Celular</a>
-        <a class="btn ghost" href="/instalar/tv" data-i18n="dl.tvbox">📺 TV / TV Box</a>
-        <a class="btn ghost" href="/instalar/fire-tv" data-i18n="dl.fire">🔥 Fire TV</a>
+    <div class="card dl-card" id="downloadCardDash" style="margin-top:22px">
+      <div>
+        <h2 data-i18n="dl.h">📲 Baixe o app Hugo Player</h2>
+        <p class="desc" style="margin:0 0 12px"><span data-i18n="dl.desc">Versão mais nova para celular Android, Fire TV e TV Box.</span> <span data-dl-ver></span></p>
+        <div class="dl-actions">
+          <a class="btn dl-big" href="/apk" data-i18n="dl.apk">⬇ Baixar APK</a>
+          <a class="btn ghost" href="/instalar" data-i18n="dl.how">Como instalar (celular e TV)</a>
+          <a class="btn ghost" href="/instalar/celular" data-i18n="dl.phone">📱 Celular</a>
+          <a class="btn ghost" href="/instalar/tv" data-i18n="dl.tvbox">📺 TV / TV Box</a>
+          <a class="btn ghost" href="/instalar/fire-tv" data-i18n="dl.fire">🔥 Fire TV</a>
+        </div>
+        <div class="tv-code" data-dl-code-box><span class="lbl" data-i18n="dl.codelbl">📺 Fire TV / TV Box · Código Downloader</span><span class="code" data-dl-code></span></div>
+        <div class="tv"><span data-i18n="dl.tv">No app <b>Downloader</b>, digite o código acima ou o endereço</span> <code data-tv-url></code></div>
       </div>
-      <div class="tv-code" data-dl-code-box><span class="lbl" data-i18n="dl.codelbl">📺 Fire TV / TV Box · Código Downloader</span><span class="code" data-dl-code></span></div>
-      <div class="tv"><span data-i18n="dl.tv">No app <b>Downloader</b>, digite o código acima ou o endereço</span> <code data-tv-url></code></div>
+      <div class="qrbox"><img src="/qr-apk.svg" alt="QR code para baixar o Hugo Player" width="132" height="132" data-i18n-attr="alt:dl.qralt"><span data-i18n="dl.scan">Escaneie com o celular</span></div>
     </div>
-    <div class="qrbox"><img src="/qr-apk.svg" alt="QR code para baixar o Hugo Player" width="132" height="132" data-i18n-attr="alt:dl.qralt"><span data-i18n="dl.scan">Escaneie com o celular</span></div>
   </section>
   <section class="legal">
     <div class="legal-card"><h3 data-i18n="legal1.h">O que é o Hugo Player?</h3><p data-i18n="legal1.p">Uma ferramenta de gerenciamento e reprodução para playlists fornecidas pelo próprio usuário. O Hugo Player não vende, hospeda, indexa ou distribui filmes, séries, canais ou arquivos de terceiros.</p></div>
@@ -804,7 +839,7 @@ try {
 <script src="/site-config.js"></script>
 <script>
 fetch(API + "/channels/version", { cache: "no-store" }).then(function (r) { return r.json(); })
-  .then(function (v) { if (v && v.versionName) document.getElementById("dlVer").textContent = T("Versão atual: {v}.", { v: v.versionName }); }).catch(function () {});
+  .then(function (v) { if (v && v.versionName) document.querySelectorAll("[data-dl-ver]").forEach(function (el) { el.textContent = T("Versão atual: {v}.", { v: v.versionName }); }); }).catch(function () {});
 </script>
 </body>
 </html>
