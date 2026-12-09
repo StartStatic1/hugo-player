@@ -25,6 +25,7 @@ import { createSecurity, ensureSecurityStore, clientIpFromReq, type SecurityStor
 import { backfillExisting, decideTrial, isPlayStoreBuild, ipCapsForClient, newDeviceTrial, webPendingTrial, resolvePendingTrial, trialDaysForBuild, type TrialFlag, type TrialLedger, type TrialPendingReason, type TrialPolicy } from "./trial-ledger.js";
 import { PAID_PLANS, PLAN_LABELS, PLAN_PRICES, planExpiry, renewalBase, type PaidPlan } from "./plans.js";
 import { revokeRefundedOrder } from "./refunds.js";
+import Stripe from "stripe";
 import { createVpnAdminRouter, createVpnRouter, createVpnStore } from "./vpn.js";
 import { createMsxRouter } from "./routes-msx.js";
 import { createResellerAdminRouter, createResellerRouter, ensureResellerStore, type ActivatedBy, type ResellerStore } from "./resellers.js";
@@ -39,6 +40,10 @@ const PUBLIC_WEB_URL = (process.env.PUBLIC_WEB_URL ?? "https://hugo.streamflixvi
 const VPN_DIR = path.resolve(process.env.VPN_DIR ?? path.join(path.dirname(DATA_FILE), "vpn"));
 const vpnStore = createVpnStore(VPN_DIR);
 const PUBLIC_API_URL = (process.env.PUBLIC_API_URL ?? "https://api-hugo.streamflixvip.online").replace(/\/+$/, "");
+/** Stripe (2ª opção de pagamento, cartão internacional). Sem as chaves, o Stripe fica indisponível e o InfinitePay segue sozinho. */
+const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY ?? "").trim();
+const STRIPE_WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET ?? "").trim();
+const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
 type LicenseType = "trial" | "premium" | "expired";
 type LicensePlan = "trial" | PaidPlan;
@@ -111,6 +116,7 @@ interface PaymentOrder {
   plan: PaymentPlan;
   amount: number;
   status: PaymentStatus;
+  provider?: "infinitepay" | "stripe";
   checkoutUrl?: string;
   transactionNsu?: string;
   slug?: string;
@@ -247,7 +253,8 @@ app.all("/__nginx-alert", (req, res) => {
 app.use(security.middleware(BLOCKED_IPS, clientIp));
 app.use(helmet());
 app.use(cors({ origin: true }));
-app.use(express.json({ limit: "32kb" }));
+// guarda o corpo cru da requisição: o webhook do Stripe precisa dele para verificar a assinatura
+app.use(express.json({ limit: "32kb", verify: (req, _res, buf) => { (req as any).rawBody = buf; } }));
 app.use("/channels/from-m3u", express.text({ type: ["text/*", "application/octet-stream", "text/plain"], limit: "100mb" }));
 app.use(rateLimit({ windowMs: 60_000, limit: 200 }));
 
@@ -500,7 +507,7 @@ function requireDevice(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-const paymentPlanSchema = z.object({ plan: z.enum(PAID_PLANS) });
+const paymentPlanSchema = z.object({ plan: z.enum(PAID_PLANS), provider: z.enum(["infinitepay", "stripe"]).optional() });
 const paymentPrices: Record<PaymentPlan, number> = PLAN_PRICES;
 
 /** Confere direto com a InfinitePay se o pedido foi pago e com o valor certo (não confia só no webhook). */
@@ -547,7 +554,23 @@ async function infinitePayLink(o: { orderNsu: string; amount: number; descriptio
 
 
 
-async function settleOrder(order: PaymentOrder, body: Record<string, any>): Promise<void> {
+/** Cria uma Stripe Checkout Session (pagamento único, BRL) e devolve a URL para o usuário pagar. */
+async function stripeCheckoutSession(o: { orderNsu: string; deviceId: string; plan: PaymentPlan; amount: number; description: string; redirectUrl: string }): Promise<string> {
+  if (!stripe) throw new Error("stripe_not_configured");
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    currency: "brl",
+    line_items: [{ quantity: 1, price_data: { currency: "brl", unit_amount: o.amount, product_data: { name: o.description } } }],
+    metadata: { orderNsu: o.orderNsu, deviceId: o.deviceId, plan: o.plan },
+    success_url: o.redirectUrl,
+    cancel_url: `${PUBLIC_WEB_URL}/?payment=cancelled&order_nsu=${encodeURIComponent(o.orderNsu)}`,
+  });
+  if (!session.url) throw new Error("checkout_create_failed");
+  return session.url;
+}
+
+
+async function settleOrder(order: PaymentOrder, body: Record<string, any>, provider: "infinitepay" | "stripe" = "infinitepay"): Promise<void> {
   const device = db.devices[order.deviceId];
   if (!device) throw new Error("device_not_found");
   const now = new Date();
@@ -557,7 +580,7 @@ async function settleOrder(order: PaymentOrder, body: Record<string, any>): Prom
     type: "premium",
     plan: order.plan,
     expiresAt,
-    paymentProvider: "infinitepay",
+    paymentProvider: provider,
     transactionNsu: String(body.transaction_nsu ?? body.transactionNsu ?? "").trim(),
   };
   delete device.revokedAt;
@@ -569,9 +592,11 @@ async function settleOrder(order: PaymentOrder, body: Record<string, any>): Prom
 }
 
 app.post("/payments/checkout", requireDevice, async (req, res) => {
-  if (!INFINITEPAY_HANDLE) return res.status(503).json({ error: "payment_not_configured" });
   const parsed = paymentPlanSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "validation_error" });
+  const provider = parsed.data.provider ?? "infinitepay";
+  if (provider === "stripe" && !stripe) return res.status(503).json({ error: "stripe_not_configured" });
+  if (provider === "infinitepay" && !INFINITEPAY_HANDLE) return res.status(503).json({ error: "payment_not_configured" });
   const device = (req as any).device as Device;
   const order: PaymentOrder = {
     orderNsu: `hugo-${randomUUID()}`,
@@ -579,21 +604,32 @@ app.post("/payments/checkout", requireDevice, async (req, res) => {
     plan: parsed.data.plan,
     amount: paymentPrices[parsed.data.plan],
     status: "pending",
+    provider,
     createdAt: new Date().toISOString(),
   };
   db.orders.push(order);
   await persist();
   try {
-    const checkoutUrl = await infinitePayLink({
-      orderNsu: order.orderNsu,
-      amount: order.amount,
-      description: PLAN_LABELS[order.plan],
-      redirectUrl: `${PUBLIC_WEB_URL}/?payment=complete&order_nsu=${encodeURIComponent(order.orderNsu)}`,
-      webhookUrl: `${PUBLIC_API_URL}/payments/infinitepay/webhook`,
-    });
+    const redirectUrl = `${PUBLIC_WEB_URL}/?payment=complete&order_nsu=${encodeURIComponent(order.orderNsu)}`;
+    const checkoutUrl = provider === "stripe"
+      ? await stripeCheckoutSession({
+          orderNsu: order.orderNsu,
+          deviceId: device.deviceId,
+          plan: order.plan,
+          amount: order.amount,
+          description: PLAN_LABELS[order.plan],
+          redirectUrl,
+        })
+      : await infinitePayLink({
+          orderNsu: order.orderNsu,
+          amount: order.amount,
+          description: PLAN_LABELS[order.plan],
+          redirectUrl,
+          webhookUrl: `${PUBLIC_API_URL}/payments/infinitepay/webhook`,
+        });
     order.checkoutUrl = checkoutUrl;
     await persist();
-    res.json({ ok: true, orderNsu: order.orderNsu, plan: order.plan, amount: order.amount, checkoutUrl });
+    res.json({ ok: true, orderNsu: order.orderNsu, plan: order.plan, amount: order.amount, provider, checkoutUrl });
   } catch {
     order.status = "failed";
     await persist();
@@ -632,6 +668,47 @@ app.post("/payments/infinitepay/webhook", async (req, res) => {
   try {
     if (!(await confirmInfinitePayPayment(order, body))) return res.status(400).json({ error: "payment_not_confirmed" });
     await settleOrder(order, body);
+    await persist();
+    return res.sendStatus(200);
+  } catch {
+    return res.status(500).json({ error: "payment_processing_failed" });
+  }
+});
+
+app.post("/payments/stripe/webhook", async (req, res) => {
+  if (!stripe || !STRIPE_WEBHOOK_SECRET) return res.sendStatus(503);
+  const signature = req.header("stripe-signature") ?? "";
+  const rawBody = (req as any).rawBody as Buffer | undefined;
+  let event: Stripe.Event;
+  try {
+    if (!rawBody) throw new Error("missing_raw_body");
+    event = stripe.webhooks.constructEvent(rawBody, signature, STRIPE_WEBHOOK_SECRET);
+  } catch {
+    return res.status(400).json({ error: "invalid_signature" });
+  }
+  // estorno: revoga a licença do pedido já pago
+  if (event.type === "charge.refunded") {
+    const charge = event.data.object as Stripe.Charge;
+    const piId = typeof charge.payment_intent === "string" ? charge.payment_intent : "";
+    const order = db.orders.find((item) => item.provider === "stripe" && item.transactionNsu === piId);
+    if (order && order.status === "paid") {
+      const dev = revokeRefundedOrder(db.devices, order, Date.now());
+      console.log(`stripe order refund ${order.orderNsu}: license revoked on ${dev ?? "-"}`);
+    }
+    if (order && order.status !== "refunded") { order.status = "refunded"; await persist(); }
+    return res.sendStatus(200);
+  }
+  if (event.type !== "checkout.session.completed") return res.sendStatus(200);
+  const session = event.data.object as Stripe.Checkout.Session;
+  const orderNsu = String(session.metadata?.orderNsu ?? "").trim();
+  const order = db.orders.find((item) => item.orderNsu === orderNsu);
+  if (!order) return res.status(404).json({ error: "order_not_found" });
+  if (order.status === "paid") return res.sendStatus(200);
+  if (session.payment_status !== "paid") return res.status(400).json({ error: "payment_not_confirmed" });
+  if (Number(session.amount_total ?? 0) !== order.amount) return res.status(400).json({ error: "payment_not_confirmed" });
+  try {
+    const piId = typeof session.payment_intent === "string" ? session.payment_intent : "";
+    await settleOrder(order, { transactionNsu: piId }, "stripe");
     await persist();
     return res.sendStatus(200);
   } catch {

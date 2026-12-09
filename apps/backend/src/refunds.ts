@@ -12,13 +12,13 @@ export interface RefundDevice {
  * Procura o aparelho que tem a licença desse pagamento (pode ter sido transferida); se a licença
  * já é outra (renovou depois), só desconta os dias do plano estornado.
  */
-export function revokeRefundedOrder(devices: Record<string, RefundDevice>, order: { deviceId: string; plan: PaidPlan; transactionNsu?: string }, nowMs: number): string | null {
+export function revokeRefundedOrder(devices: Record<string, RefundDevice>, order: { deviceId: string; plan: PaidPlan; transactionNsu?: string; provider?: string }, nowMs: number): string | null {
   const at = new Date(nowMs).toISOString();
   const nsu = order.transactionNsu?.trim();
   const holder = (nsu && Object.values(devices).find((d) => d.license.transactionNsu === nsu)) || devices[order.deviceId];
   if (!holder) return null;
   if (nsu && holder.license.transactionNsu === nsu) {
-    holder.license = { type: "expired", plan: "trial", expiresAt: at, paymentProvider: "infinitepay-refunded", transactionNsu: nsu };
+    holder.license = { type: "expired", plan: "trial", expiresAt: at, paymentProvider: `${order.provider ?? "infinitepay"}-refunded`, transactionNsu: nsu };
   } else {
     const days = PLAN_DAYS[order.plan];
     if (days === null || !holder.license.expiresAt) return holder.deviceId; // vitalício pago de outro jeito: não mexe

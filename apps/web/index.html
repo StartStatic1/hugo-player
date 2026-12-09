@@ -364,6 +364,11 @@ html { scroll-behavior: smooth; }
     <section class="card" id="plansCard">
       <h2 data-i18n="plans.h">Ative o Hugo Player</h2>
       <p class="desc" data-i18n="plans.desc">Escolha seu plano. O acesso é liberado automaticamente depois da confirmação do pagamento.</p>
+      <div class="seg" id="payMethodSeg" role="group" aria-label="Método de pagamento">
+        <button type="button" class="on" data-provider="infinitepay" data-i18n="pay.br">Pix / Cartão (Brasil)</button>
+        <button type="button" data-provider="stripe" data-i18n="pay.intl">Cartão internacional</button>
+      </div>
+      <p class="desc" id="payMethodNote" data-i18n="pay.intl.note">Cartão internacional: o pagamento é processado pelo Stripe, em reais (BRL). Seu cartão faz a conversão.</p>
       <div class="plans">
         <div class="legal-card plan"><h3 data-i18n="plan.trial.h">Teste · Grátis</h3><p data-i18n="plan.trial.p">7 dias para experimentar, liberado automaticamente no primeiro uso do app.</p></div>
         <div class="legal-card plan"><h3 data-i18n="plan.6m.h">Premium 6 meses · R$ 29,90</h3><p class="permonth" data-i18n="plan.6m.pm">equivale a R$ 4,98/mês</p><p data-i18n="plan.6m.p">Licença válida por 6 meses e vinculada a este dispositivo.</p><button class="btn" type="button" onclick="startPayment('semiannual')" data-i18n="plan.6m.btn">Comprar 6 meses</button></div>
@@ -509,11 +514,25 @@ function toast(msg, type) {
   t.className = "toast " + type; t.textContent = msg; document.body.appendChild(t);
   clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.remove(); }, 3200);
 }
+var payProvider = "infinitepay";
+function setPayProvider(p) {
+  payProvider = p === "stripe" ? "stripe" : "infinitepay";
+  document.querySelectorAll("#payMethodSeg button").forEach(function(b) {
+    b.classList.toggle("on", b.getAttribute("data-provider") === payProvider);
+  });
+  var note = $("payMethodNote");
+  if (note) note.style.display = payProvider === "stripe" ? "" : "none";
+}
+document.querySelectorAll("#payMethodSeg button").forEach(function(b) {
+  b.addEventListener("click", function() { setPayProvider(b.getAttribute("data-provider")); });
+});
+// fora do Brasil, o cartão internacional (Stripe) já vem pré-selecionado
+if (HUGO_I18N.lang !== "pt") setPayProvider("stripe"); else setPayProvider("infinitepay");
 async function startPayment(plan) {
   var status = $("paymentStatus");
   clear(status); show(status, T("Preparando checkout seguro..."), "ok");
   try {
-    var data = await api("POST", "/payments/checkout", { plan: plan });
+    var data = await api("POST", "/payments/checkout", { plan: plan, provider: payProvider });
     if (!data.checkoutUrl) throw { error: "checkout_create_failed" };
     window.location.href = data.checkoutUrl;
   } catch (err) {
