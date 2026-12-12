@@ -101,7 +101,7 @@ fun SearchOpenButton(
     onOpen: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 46.dp,
+    height: Dp = 44.dp,
 ) {
     FocusSurface(
         onClick = onOpen,
@@ -113,10 +113,10 @@ fun SearchOpenButton(
         focusBorderWidth = 2.dp,
     ) { _ ->
         Row(
-            Modifier.align(Alignment.Center).padding(start = 18.dp, end = if (query.isEmpty()) 18.dp else 8.dp),
+            Modifier.align(Alignment.Center).padding(start = 16.dp, end = if (query.isEmpty()) 16.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(19.dp))
+            Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
             Text(
                 if (query.isEmpty()) "Buscar" else "Buscar: $query",

@@ -891,7 +891,7 @@ private fun LiveSearchPill(vm: LiveTvViewModel, w: androidx.compose.ui.unit.Dp, 
             query = text,
             onOpen = { searchOpen = true },
             onClear = { text = ""; vm.updateQuery("") },
-            height = 44.dp,
+            height = 42.dp,
         )
         if (searchOpen) SearchInputDialog(
             title = "Buscar canais",

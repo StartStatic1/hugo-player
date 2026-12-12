@@ -447,7 +447,7 @@ private fun RowScope.BrowseSearchPill(vm: BrowseViewModel, type: BrowseType, foc
             query = text,
             onOpen = { searchOpen = true },
             onClear = { text = ""; vm.updateQuery("") },
-            height = 48.dp,
+            height = 44.dp,
         )
         if (searchOpen) SearchInputDialog(
             title = "Buscar em ${type.title}",
