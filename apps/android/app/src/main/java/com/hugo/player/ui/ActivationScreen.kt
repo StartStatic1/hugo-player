@@ -41,20 +41,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Primeira tela (template v6): ativação + planos numa tela só, sem rolar —
- * celular deitado (~360dp de altura) e TV. Esquerda: Device ID e Key com
- * botão Copiar cada um (+ copiar os dois juntos) e o estado do registro.
- * Direita: planos com preço claro e Continuar. Os preços são os mesmos da
- * tela de planos/renovação; a compra em si acontece no site (ID + Key) ou
- * na tela de planos após o Continuar, quando o teste é recusado/vencido.
+ * Tela única de início/ativação (v8): TUDO aqui — planos, comprar, "já paguei
+ * verificar", suporte e copiar ID/Key — sem botão Continuar e sem segunda tela.
+ * Celular deitado (~360dp de altura) e TV, sem rolar. Plano pago ativo entra
+ * direto; teste grátis disponível entra pelo botão de teste; teste recusado/
+ * vencido ou licença vencida ([blockedTitle]/[blockedMessage], vindos do
+ * LicenseGate) ficam nesta mesma tela até ativar um plano.
  */
 @Composable
-fun ActivationScreen(onActivated: (String, String) -> Unit) {
+fun ActivationScreen(
+    onActivated: (String, String) -> Unit,
+    blockedTitle: String? = null,
+    blockedMessage: String? = null,
+) {
     val context = LocalContext.current
     val identity = remember { DeviceIdentity.get(context) }
     val scope = rememberCoroutineScope()
     var registered by remember { mutableStateOf<Boolean?>(null) }
-    val continueFocus = remember { FocusRequester() }
+    val primaryFocus = remember { FocusRequester() }
     // qual botão acabou de copiar ("id" / "key" / "both") — vira "Copiado!" por 2s
     var copied by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(copied) { if (copied != null) { delay(2000); copied = null } }
@@ -80,7 +84,7 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
         onActivated(identity.deviceId, identity.deviceKey)
     }
 
-    // já pagou (aqui ou no site)? entra direto, sem precisar do Continuar
+    // já pagou (aqui ou no site)? entra direto, sem tocar em nada
     suspend fun checkPaid(manual: Boolean) {
         if (verifying) return
         verifying = true
@@ -90,7 +94,7 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
             LicenseGuard.save(context, snap)
             when {
                 snap.active && snap.plan != "trial" -> enter()
-                manual && snap.active -> notice = "Teste grátis ativo: toque em Continuar para entrar."
+                manual && snap.active -> notice = if (blockedTitle == null) "Teste grátis ativo: toque em Entrar com teste grátis." else "Pagamento ainda não confirmado. Se já pagou, aguarde um instante e verifique de novo."
                 manual -> notice = "Pagamento ainda não confirmado. Se já pagou, aguarde um instante e verifique de novo."
             }
         } catch (e: Exception) {
@@ -113,7 +117,7 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
     }
 
     LaunchedEffect(Unit) { register(); checkPaid(manual = false) }
-    LaunchedEffect(registered) { if (registered == true) runCatching { continueFocus.requestFocus() } }
+    LaunchedEffect(registered) { if (registered == true) runCatching { primaryFocus.requestFocus() } }
 
     BoxWithConstraints(Modifier.fillMaxSize().hugoBackdrop()) {
         // paisagem de celular tem ~360dp de altura: tudo encolhe junto, nada rola
@@ -130,10 +134,10 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
             Column(Modifier.weight(1.05f)) {
                 HugoLogo(markSize = if (compact) 34.dp else 44.dp, textSize = if (compact) 24.sp else 30.sp)
                 Spacer(Modifier.height(if (compact) 7.dp else 16.dp))
-                Text("Ative seu Hugo Player", color = Color.White, fontSize = if (compact) 22.sp else 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(blockedTitle ?: "Ative seu Hugo Player", color = Color.White, fontSize = if (compact) 22.sp else 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "Entre no site com o ID e a Key, adicione suas playlists e toque em Continuar.",
+                    blockedMessage ?: "Adicione suas playlists no site com o ID e a Key. Aqui você entra com o teste grátis ou ativa um plano.",
                     color = HugoColors.TextMuted, fontSize = if (compact) 12.sp else 14.sp, lineHeight = if (compact) 16.sp else 20.sp, maxLines = 2,
                 )
                 Spacer(Modifier.height(if (compact) 9.dp else 18.dp))
@@ -229,27 +233,36 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
                     fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(if (compact) 7.dp else 16.dp))
-                // só segue com o registro confirmado pelo servidor; teste recusado/vencido cai na tela de planos (LicenseGate)
-                val trialDenied = registered == true && DeviceIdentity.isTrialDenied(context)
+                // sem Continuar e sem segunda tela: teste disponível entra daqui;
+                // bloqueado (teste recusado/vencido, licença vencida) só sai ativando
+                // um plano — o "já paguei" verifica e entra sozinho quando confirmar.
+                val trialDenied = blockedTitle != null || (registered == true && DeviceIdentity.isTrialDenied(context))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { if (registered == true) enter() },
-                        enabled = registered == true,
-                        colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(if (compact) 42.dp else 54.dp).focusRequester(continueFocus)
-                    ) {
-                        Text(
-                            when { registered == null -> "Registrando..."; registered == false -> "Sem conexão"; trialDenied -> "Continuar"; else -> "Continuar" },
-                            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(18.dp))
+                    if (!trialDenied) {
+                        Button(
+                            onClick = { if (registered == true) enter() },
+                            enabled = registered == true,
+                            colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(if (compact) 42.dp else 54.dp).focusRequester(primaryFocus)
+                        ) {
+                            Text(
+                                when (registered) {
+                                    null -> "Registrando..."
+                                    false -> "Sem conexão"
+                                    else -> "Entrar com teste grátis"
+                                },
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(18.dp))
+                        }
                     }
                     FocusSurface(
                         onClick = { scope.launch { checkPaid(manual = true) } },
-                        modifier = Modifier.weight(1f).height(if (compact) 42.dp else 54.dp),
-                        color = Color.White.copy(alpha = 0.08f),
+                        modifier = Modifier.weight(1f).height(if (compact) 42.dp else 54.dp)
+                            .then(if (trialDenied) Modifier.focusRequester(primaryFocus) else Modifier),
+                        color = if (trialDenied) HugoColors.Accent else Color.White.copy(alpha = 0.08f),
                         focusedColor = HugoColors.Accent.copy(alpha = 0.45f),
                         focusBorderColor = Color.White,
                         focusScale = 1.01f,

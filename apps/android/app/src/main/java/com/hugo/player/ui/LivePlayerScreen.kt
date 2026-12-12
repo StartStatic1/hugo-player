@@ -1133,9 +1133,9 @@ private fun LpControl(
  * (logo/número/nome/badges) + EPG dentro dela (AGORA horário, programa, progresso,
  * a seguir — sem EPG a área some e a barra encolhe) + fileira de controles na mesma
  * barra (Pausar/Canais/Qualidade·atual/Tela·modo/Guia/Próx. canal/Menu).
- * Qualidade/Menu/Áudio/Legendas abrem em card GRUDADO na barra: encostado na borda
- * de cima dela, alinhado ao centro do botão que abriu (com seta), mesmo fundo/borda,
- * sem flutuar solto e sem cobrir nome do canal nem botões — a barra cresce para cima.
+ * Qualidade expande DENTRO da própria barra (pílulas na mesma superfície, sem card
+ * por cima do vídeo); Menu/Áudio/Legendas abrem em card grudado na barra, encostado
+ * na borda de cima dela e alinhado ao botão Menu — nada flutua solto.
  * Toque clica direto; no D-pad, OK foca a fileira, ←→ navega, ▲ entra no card aberto
  * e fechar devolve o foco ao botão. Celular paisagem usa a versão compacta.
  */
@@ -1170,20 +1170,17 @@ private fun InfoBanner(
         // largura dividida entre os 7 controles (teto p/ TV); em tela estreita a fileira
         // rola na horizontal em vez de cortar botão — toque arrasta, D-pad rola ao focar.
         val btn = (((barW - padH * 2).coerceAtLeast(0.dp) - gap * 6) / 7).coerceIn(88.dp, 150.dp)
-        // centro do botão que abre cada card (Qualidade = 3º, Menu = 7º) p/ ancorar o card
-        val qualityCenter = padH + btn * 2 + gap * 2 + btn / 2
+        // centro do botão Menu (7º) p/ ancorar o card grudado
         val menuCenter = padH + btn * 6 + gap * 6 + btn / 2
 
         Column(Modifier.fillMaxWidth()) {
-            if (showControls) popover?.let { pop ->
+            if (showControls) popover?.takeIf { it != LpPopover.QUALITY }?.let { pop ->
                 val cardW = when (pop) {
-                    // aba de qualidade compacta: largura só do conteúdo (pílulas), sem mínimo grande
-                    LpPopover.QUALITY -> (qualityOptions.sumOf { it.length * 8 + 40 } + (qualityOptions.size - 1).coerceAtLeast(0) * 6 + 16).dp
-                        .coerceAtMost(barW)
+                    LpPopover.QUALITY -> barW // não usado: qualidade fica dentro da barra
                     LpPopover.MENU -> minOf(if (compact) 520.dp else 470.dp, barW)
                     LpPopover.AUDIO, LpPopover.SUBTITLES -> minOf(540.dp, barW)
                 }
-                val center = if (pop == LpPopover.QUALITY) qualityCenter else menuCenter
+                val center = menuCenter
                 val anchorX = (center - cardW / 2).coerceIn(0.dp, (barW - cardW).coerceAtLeast(0.dp))
                 val cardShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
                 // card encostado na barra (offset de 1dp funde as bordas), acima dela no z
@@ -1202,20 +1199,7 @@ private fun InfoBanner(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         when (pop) {
-                            LpPopover.QUALITY -> {
-                                Row(
-                                    Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    qualityOptions.forEachIndexed { i, l ->
-                                        LpChip(
-                                            l, selected = i == qualitySelected, compact = compact,
-                                            modifier = Modifier.widthIn(min = 56.dp)
-                                                .then(if (i == qualitySelected) Modifier.focusRequester(popoverFocus) else Modifier),
-                                        ) { onQualityPick(i) }
-                                    }
-                                }
-                            }
+                            LpPopover.QUALITY -> Unit // qualidade expande dentro da barra
                             LpPopover.AUDIO -> {
                                 LpSectionTitle("ÁUDIO")
                                 Row(
@@ -1421,6 +1405,38 @@ private fun InfoBanner(
                     Spacer(Modifier.height(6.dp))
                     Text(it, color = Color(0xFFFACC15), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (showControls && popover == LpPopover.QUALITY) {
+                    // qualidade DENTRO da barra: mesma superfície, pílulas lado a lado;
+                    // escolheu, a fileira some e volta ao normal (escolha lembrada por canal)
+                    Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x1AFFFFFF))
+                            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
+                            .onFocusChanged { onPopoverFocusChanged(it.hasFocus) }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "Qualidade", color = HugoColors.TextMuted,
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1,
+                        )
+                        Row(
+                            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            qualityOptions.forEachIndexed { i, l ->
+                                LpChip(
+                                    l, selected = i == qualitySelected, compact = compact,
+                                    modifier = Modifier.widthIn(min = 56.dp)
+                                        .then(if (i == qualitySelected) Modifier.focusRequester(popoverFocus) else Modifier),
+                                ) { onQualityPick(i) }
+                            }
+                        }
+                    }
+                }
                 if (showControls) {
                     Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
                     Row(
@@ -1450,7 +1466,7 @@ private fun InfoBanner(
                             Icons.AutoMirrored.Filled.PlaylistPlay, "Canais", compact = compact,
                             modifier = Modifier.width(btn).focusRequester(channelsFocus), onClick = onChannels,
                         )
-                        // qualidade: card grudado na barra; escolha lembrada por canal, sem perguntar ao abrir
+                        // qualidade: expande dentro da barra; escolha lembrada por canal, sem perguntar ao abrir
                         LpControl(
                             Icons.Default.HighQuality, "Qualidade", value = qualityLabel, compact = compact,
                             selected = popover == LpPopover.QUALITY,

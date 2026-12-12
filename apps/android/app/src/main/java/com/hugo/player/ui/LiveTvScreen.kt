@@ -980,6 +980,23 @@ private fun PreviewPanel(
             val fav = vm.favorites[c.url] == true
 
             if (showGuide) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Guia · ${c.name}", color = Color.White,
+                        fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    LtGlassButton(
+                        if (fav) Icons.Default.Star else Icons.Default.StarBorder,
+                        if (fav) "Favoritado" else "Favoritar",
+                        modifier = Modifier.width(if (compact) 118.dp else 132.dp),
+                        iconTint = if (fav) Color(0xFFFACC15) else Color.White,
+                        height = if (compact) 34.dp else 38.dp,
+                        onClick = { vm.toggleFavorite(c) },
+                    )
+                }
+                Spacer(Modifier.height(gap))
                 // guia completo (mesma lista de antes), no lugar do AGORA/A SEGUIR
                 if (programs.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LtGlassPanel).border(1.dp, LtBorder, RoundedCornerShape(14.dp)).padding(14.dp)) {
@@ -1029,10 +1046,15 @@ private fun PreviewPanel(
                                 color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (fav) {
-                            Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(7.dp))
-                        }
+                        LtGlassButton(
+                            if (fav) Icons.Default.Star else Icons.Default.StarBorder,
+                            if (fav) "Favoritado" else "Favoritar",
+                            modifier = Modifier.width(if (compact) 118.dp else 132.dp),
+                            iconTint = if (fav) Color(0xFFFACC15) else Color.White,
+                            height = if (compact) 34.dp else 38.dp,
+                            onClick = { vm.toggleFavorite(c) },
+                        )
+                        Spacer(Modifier.width(8.dp))
                         ChannelLogo(c.logo, c.name, size = 30.dp)
                     }
                     if (nowProg != null) {
@@ -1070,18 +1092,10 @@ private fun PreviewPanel(
             Spacer(Modifier.height(gap))
             // ---------- ações ----------
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                LtGlassButton(Icons.Default.PlayArrow, "Assistir", primary = true, modifier = Modifier.weight(1.25f), height = if (compact) 40.dp else 46.dp, onClick = onWatch)
-                LtGlassButton(
-                    if (fav) Icons.Default.Star else Icons.Default.StarBorder,
-                    if (fav) "Favoritado" else "Favoritar",
-                    modifier = Modifier.weight(1f),
-                    iconTint = if (fav) Color(0xFFFACC15) else Color.White,
-                    height = if (compact) 40.dp else 46.dp,
-                    onClick = { vm.toggleFavorite(c) },
-                )
+                LtGlassButton(Icons.Default.PlayArrow, "Assistir", primary = true, modifier = Modifier.weight(1.6f), height = if (compact) 40.dp else 46.dp, onClick = onWatch)
                 LtGlassButton(
                     Icons.Default.CalendarToday, if (showGuide) "Agora" else "Guia",
-                    modifier = Modifier.weight(0.85f), height = if (compact) 40.dp else 46.dp,
+                    modifier = Modifier.weight(1f), height = if (compact) 40.dp else 46.dp,
                     onClick = {
                         showGuide = !showGuide
                         if (showGuide) guideScope.launch { delay(90); runCatching { guideFocus.requestFocus() } }

@@ -141,14 +141,42 @@ private fun SheetRow(label: String, selected: Boolean = false, muted: Boolean = 
     }
 }
 
-/** Escolha Dublado / Legendado (controle: ▲▼ e OK; Voltar fecha). */
+/**
+ * Escolha Dublado / Legendado: card PEQUENO e CENTRADO, só do tamanho do
+ * conteúdo (título + as duas opções) — nada de folha grande na lateral.
+ * Controle: ▲▼ e OK; Voltar ou toque fora fecha.
+ */
 @Composable
 fun AudioVersionDialog(title: String, onDubbed: () -> Unit, onSubtitled: () -> Unit, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
-    SideSheet(title = title, question = "Como quer assistir?", onDismiss = onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SheetRow("Dublado", modifier = Modifier.focusRequester(first), onClick = onDubbed)
-            SheetRow("Legendado", onClick = onSubtitled)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compact = maxHeight < 500.dp
+            Box(
+                Modifier.fillMaxSize().background(Color(0x73000000))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+            )
+            Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .width(minOf(if (compact) 300.dp else 340.dp, maxWidth * 0.86f))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF0B0B22))
+                    .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+                    .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 16.dp)
+            ) {
+                Text(title, color = Color.White, fontSize = if (compact) 15.sp else 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("Como quer assistir?", color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = 1)
+                Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SheetRow("Dublado", modifier = Modifier.focusRequester(first), onClick = onDubbed)
+                    SheetRow("Legendado", onClick = onSubtitled)
+                }
+            }
         }
     }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { first.requestFocus() } }

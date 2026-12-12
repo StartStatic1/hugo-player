@@ -421,22 +421,6 @@ fun TrackPickerDialog(
                         Spacer(Modifier.height(5.dp))
                     }
                 }
-                if (onSearch != null) {
-                    Spacer(Modifier.height(4.dp))
-                    TrackRow(if (external.isEmpty()) "Buscar na internet" else "Buscar outra legenda", onClick = onSearch)
-                    // faixa de estado com altura FIXA: buscando/não achou não empurra o resto da folha
-                    Box(Modifier.fillMaxWidth().height(32.dp).padding(top = 4.dp), contentAlignment = Alignment.CenterStart) {
-                        searchStatus?.let { status ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (status.contains("Buscando") || status.contains("Baixando")) {
-                                    CircularProgressIndicator(color = TrackCyan, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                                Text(status, color = Color(0xFFFBBF24), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
                 if (sync != null) {
                     Spacer(Modifier.height(6.dp))
                     Text("SINCRONIA DA LEGENDA", color = TrackCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -451,6 +435,23 @@ fun TrackPickerDialog(
                     }
                     Spacer(Modifier.height(6.dp))
                     SyncButton("Zerar (${sync.label})", Modifier.fillMaxWidth()) { sync.onReset() }
+                }
+            }
+            // buscar legenda SEMPRE visível (faixa fixa fora da rolagem, acima do rodapé):
+            // mesmo com faixa no arquivo ou legenda ligada, dá para procurar outra
+            if (onSearch != null) {
+                Spacer(Modifier.height(8.dp))
+                TrackRow(if (external.isEmpty()) "Buscar legenda na internet" else "Buscar outra legenda na internet", onClick = onSearch)
+                Box(Modifier.fillMaxWidth().height(28.dp).padding(top = 3.dp), contentAlignment = Alignment.CenterStart) {
+                    searchStatus?.let { status ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (status.contains("Buscando") || status.contains("Baixando")) {
+                                CircularProgressIndicator(color = TrackCyan, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(status, color = Color(0xFFFBBF24), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
