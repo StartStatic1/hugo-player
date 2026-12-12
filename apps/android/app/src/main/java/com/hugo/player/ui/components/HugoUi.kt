@@ -278,11 +278,14 @@ fun HugoPillButton(
     loading: Boolean = false,
     trailingChevron: Boolean = false,
     enabled: Boolean = true,
+    /** altura mínima/fonte menores em telas baixas (paisagem de celular); padrão = visual atual */
+    minHeight: Dp = 48.dp,
+    fontSize: androidx.compose.ui.unit.TextUnit = 15.sp,
 ) {
     val shape = RoundedCornerShape(14.dp)
     FocusSurface(
         onClick = { if (enabled && !loading) onClick() },
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.heightIn(min = minHeight),
         shape = shape,
         color = HugoColors.Glass,
         gradient = when {
@@ -297,19 +300,22 @@ fun HugoPillButton(
         borderColor = if (primary || danger) Color.White.copy(alpha = 0.28f) else Color(0x40FFFFFF),
     ) { focused ->
         Row(
-            Modifier.align(Alignment.Center).padding(horizontal = 18.dp, vertical = 10.dp),
+            Modifier.align(Alignment.Center).padding(
+                horizontal = 18.dp,
+                vertical = ((minHeight.value - 20f) / 2f).coerceIn(4f, 10f).dp,
+            ),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
                 loading -> CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                icon != null -> Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                icon != null -> Icon(icon, null, tint = Color.White, modifier = Modifier.size(if (fontSize.value < 14f) 17.dp else 20.dp))
             }
             if (loading || icon != null) Spacer(Modifier.width(9.dp))
             Text(
                 label,
                 color = if (enabled) Color.White else HugoColors.TextDim,
-                fontSize = 15.sp,
+                fontSize = fontSize,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -322,47 +328,50 @@ fun HugoPillButton(
     }
 }
 
-/** Rodapé dos mockups: texto discreto à esquerda, teclas OK / VOLTAR à direita. */
+/**
+ * Rodapé: texto discreto à esquerda e dicas de tecla em TEXTO PURO à direita
+ * (sem caixa/fundo fingindo botão — no toque elas não fazem nada).
+ * Se [onBack] for passado, o VOLTAR vira botão de verdade: clicável no toque,
+ * focável no D-pad com foco visível, e executa a volta.
+ */
 @Composable
-fun HugoFooterHint(modifier: Modifier = Modifier, left: String? = null) {
+fun HugoFooterHint(modifier: Modifier = Modifier, left: String? = null, onBack: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
         Row(
-            Modifier.fillMaxWidth().padding(top = 10.dp),
+            Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!left.isNullOrBlank()) {
                 Text(
-                    left, color = HugoColors.TextDim, fontSize = 13.sp,
+                    left, color = HugoColors.TextDim, fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            KeyPill("OK", filled = true)
-            Spacer(Modifier.width(8.dp))
-            Text("selecionar", color = HugoColors.TextMuted, fontSize = 13.sp)
+            Text("OK selecionar", color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = 1)
             Spacer(Modifier.width(18.dp))
-            KeyPill("VOLTAR", filled = false)
-            Spacer(Modifier.width(8.dp))
-            Text("sair", color = HugoColors.TextMuted, fontSize = 13.sp)
+            if (onBack != null) {
+                val interaction = remember { MutableInteractionSource() }
+                val focused by interaction.collectIsFocusedAsState()
+                val shape = RoundedCornerShape(8.dp)
+                Box(
+                    Modifier
+                        .clip(shape)
+                        .then(if (focused) Modifier.background(HugoFocusGradient) else Modifier.background(Color.White.copy(alpha = 0.05f)))
+                        .border(1.dp, Color.White.copy(alpha = if (focused) 0.6f else 0.22f), shape)
+                        .clickable(interactionSource = interaction, indication = null, onClick = onBack)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("VOLTAR", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, maxLines = 1)
+                }
+            } else {
+                Text("VOLTAR sair", color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = 1)
+            }
         }
-    }
-}
-
-@Composable
-private fun KeyPill(text: String, filled: Boolean) {
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        Modifier
-            .clip(shape)
-            .then(if (filled) Modifier.background(HugoFocusGradient) else Modifier.background(Color.White.copy(alpha = 0.05f)))
-            .border(1.dp, Color.White.copy(alpha = if (filled) 0.35f else 0.22f), shape)
-            .padding(horizontal = 10.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
     }
 }
 

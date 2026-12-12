@@ -466,7 +466,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
 
                 message?.let { Spacer(Modifier.height(12.dp)); Text(it, color = Color(0xFFC4B5FD), fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                 Spacer(Modifier.height(22.dp))
-                HugoFooterHint(left = "Hugo Player v${BuildConfig.VERSION_NAME}")
+                HugoFooterHint(left = "Hugo Player v${BuildConfig.VERSION_NAME}", onBack = onBack)
                 Spacer(Modifier.height(8.dp))
             }
         }

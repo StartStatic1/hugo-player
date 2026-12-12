@@ -37,11 +37,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hugo.player.data.CatalogRepository
@@ -86,10 +86,6 @@ import java.util.Locale
 @Composable
 fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) -> Unit, onPlay: (PlaybackRequest) -> Unit) {
     val context = LocalContext.current
-    val config = LocalConfiguration.current
-    val sideBySide = config.screenWidthDp >= 640
-    val tight = config.screenHeightDp < 540
-    val veryTight = config.screenHeightDp < 470
     val repo = remember { CatalogRepository.get(context) }
     val scope = rememberCoroutineScope()
     var counts by remember { mutableStateOf(Triple(-1, -1, -1)) }
@@ -151,29 +147,55 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
         }
     }
 
+    /**
+     * Linha do painel Minha Playlist. Em paisagem [fill] divide a altura que
+     * sobra no painel entre as 6 linhas (fonte derivada da altura da linha);
+     * em retrato mantém a altura natural. Assim o painel inteiro cabe sem
+     * rolagem de 360dp (celular deitado) até a TV (540dp).
+     */
     @Composable
-    fun PanelRow(label: String, value: String, valueColor: Color = Color.White, big: Boolean = false, dot: Color? = null, last: Boolean = false) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = if (veryTight) 2.dp else if (tight) 3.dp else 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, color = HugoColors.TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            if (dot != null) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-                Spacer(Modifier.width(8.dp))
+    fun PanelRow(
+        label: String, value: String, valueColor: Color = Color.White, big: Boolean = false,
+        dot: Color? = null, last: Boolean = false, modifier: Modifier = Modifier, fill: Boolean = false,
+        labelSp: Float = 14f, valueSp: Float = 15f, bigSp: Float = 23f,
+    ) {
+        Column(modifier) {
+            Row(
+                Modifier.fillMaxWidth().then(if (fill) Modifier.weight(1f) else Modifier.padding(vertical = 4.dp)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    label, color = HugoColors.TextMuted, fontSize = labelSp.sp, lineHeight = (labelSp * 1.1f).sp,
+                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (dot != null) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    value, color = valueColor,
+                    fontSize = (if (big) bigSp else valueSp).sp,
+                    lineHeight = ((if (big) bigSp else valueSp) * 1.1f).sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
-            Text(
-                value, color = valueColor,
-                fontSize = if (big) (if (veryTight) 18.sp else if (tight) 20.sp else 23.sp) else 15.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 1,
-            )
+            if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
         }
-        if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
     }
 
     @Composable
-    fun PlaylistPanel(modifier: Modifier) {
-        GlassPanel(modifier, contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (veryTight) 10.dp else if (tight) 12.dp else 14.dp)) {
+    fun PlaylistPanel(modifier: Modifier, s: Float, fillHeight: Boolean) {
+        // s = escala pela altura disponível (360dp -> 0,67; TV 540dp -> 1)
+        val fs = 0.82f + 0.18f * s
+        val buttonH = (49f * s).coerceIn(38f, 49f).dp
+        GlassPanel(
+            modifier,
+            contentPadding = PaddingValues(
+                horizontal = (20f * s).coerceAtLeast(14f).dp,
+                vertical = (12f * s).coerceAtLeast(7f).dp,
+            ),
+        ) {
             // cabeçalho clicável = trocar de lista (sem fileira extra de atalhos)
             FocusSurface(
                 onClick = { onNavigate("playlists") },
@@ -184,67 +206,102 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                 borderColor = Color.Transparent,
                 focusScale = 1.01f,
             ) { _ ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(vertical = (2f * s).dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(38.dp).clip(RoundedCornerShape(11.dp))
+                        Modifier.size((38f * s).coerceIn(30f, 38f).dp).clip(RoundedCornerShape(11.dp))
                             .background(HugoColors.Accent.copy(alpha = 0.16f))
                             .border(1.dp, HugoColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(22.dp))
+                        Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, null, tint = Color(0xFFC4B5FD), modifier = Modifier.size((22f * s).coerceIn(18f, 22f).dp))
                     }
-                    Spacer(Modifier.width(13.dp))
+                    Spacer(Modifier.width((13f * s).coerceAtLeast(9f).dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Minha Playlist", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(playlistName, color = HugoColors.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Minha Playlist", color = Color.White, fontSize = (20f * fs).sp, lineHeight = (22f * fs).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(playlistName, color = HugoColors.TextMuted, fontSize = (13f * fs).sp, lineHeight = (15f * fs).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.Rounded.ChevronRight, null, tint = HugoColors.TextMuted, modifier = Modifier.size(24.dp))
                 }
             }
-            Spacer(Modifier.height(if (tight) 4.dp else 7.dp))
-            PanelRow(
-                "Status:",
-                when { isSyncing -> "Atualizando…"; allEmpty -> "Vazia"; else -> "Conectada" },
-                if (isSyncing || allEmpty) Color(0xFFF59E0B) else Color(0xFF34D399),
-                dot = if (isSyncing || allEmpty) Color(0xFFF59E0B) else Color(0xFF34D399),
-            )
-            PanelRow("Canais:", if (counts.first < 0) "…" else nf.format(counts.first), big = true)
-            PanelRow("Filmes:", if (counts.second < 0 || (isSyncing && counts.second == 0)) "…" else nf.format(counts.second), big = true)
-            PanelRow("Séries:", if (counts.third < 0 || (isSyncing && counts.third == 0)) "…" else nf.format(counts.third), big = true)
-            PanelRow("Vencimento da lista:", expiry?.label?.removePrefix("Lista ")?.removePrefix("vence em ")?.let { it.replaceFirstChar { c -> c.uppercase() } } ?: "—")
-            PanelRow(
-                "Atualizada:",
-                syncedAt?.let { DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")) } ?: "—",
-                last = true,
-            )
-            Spacer(Modifier.height(if (tight) 8.dp else 11.dp))
+            Spacer(Modifier.height((7f * s).coerceAtLeast(3f).dp))
+            @Composable
+            fun Rows(fill: Boolean, labelSp: Float, valueSp: Float, bigSp: Float) {
+                val rowMod = if (fill) Modifier.weight(1f) else Modifier
+                PanelRow(
+                    "Status:",
+                    when { isSyncing -> "Atualizando…"; allEmpty -> "Vazia"; else -> "Conectada" },
+                    if (isSyncing || allEmpty) Color(0xFFF59E0B) else Color(0xFF34D399),
+                    dot = if (isSyncing || allEmpty) Color(0xFFF59E0B) else Color(0xFF34D399),
+                    modifier = rowMod, fill = fill, labelSp = labelSp, valueSp = valueSp, bigSp = bigSp,
+                )
+                PanelRow("Canais:", if (counts.first < 0) "…" else nf.format(counts.first), big = true, modifier = rowMod, fill = fill, labelSp = labelSp, valueSp = valueSp, bigSp = bigSp)
+                PanelRow("Filmes:", if (counts.second < 0 || (isSyncing && counts.second == 0)) "…" else nf.format(counts.second), big = true, modifier = rowMod, fill = fill, labelSp = labelSp, valueSp = valueSp, bigSp = bigSp)
+                PanelRow("Séries:", if (counts.third < 0 || (isSyncing && counts.third == 0)) "…" else nf.format(counts.third), big = true, modifier = rowMod, fill = fill, labelSp = labelSp, valueSp = valueSp, bigSp = bigSp)
+                PanelRow(
+                    "Vencimento da lista:",
+                    expiry?.label?.removePrefix("Lista ")?.removePrefix("vence em ")?.let { it.replaceFirstChar { c -> c.uppercase() } } ?: "—",
+                    modifier = rowMod, fill = fill, labelSp = labelSp, valueSp = valueSp, bigSp = bigSp,
+                )
+                PanelRow(
+                    "Atualizada:",
+                    syncedAt?.let { DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")) } ?: "—",
+                    last = true, modifier = rowMod, fill = fill, labelSp = labelSp, valueSp = valueSp, bigSp = bigSp,
+                )
+            }
+            if (fillHeight) {
+                // fonte das linhas sai da altura real que sobrou para elas
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val rowH = maxHeight.value / 6f
+                    Column(Modifier.fillMaxSize()) {
+                        Rows(
+                            fill = true,
+                            labelSp = (rowH * 0.55f).coerceIn(11.5f, 14f),
+                            valueSp = (rowH * 0.58f).coerceIn(12f, 15f),
+                            bigSp = (rowH * 0.74f).coerceIn(15f, 23f),
+                        )
+                    }
+                }
+            } else {
+                Rows(fill = false, labelSp = 14f, valueSp = 15f, bigSp = 23f)
+            }
+            Spacer(Modifier.height((9f * s).coerceAtLeast(5f).dp))
             HugoPillButton(
                 label = if (isSyncing) "Atualizando lista…" else "Atualizar lista",
                 icon = Icons.Rounded.Refresh,
                 primary = true,
                 onClick = { onNavigate("refresh") },
-                modifier = Modifier.fillMaxWidth().height(if (veryTight) 42.dp else if (tight) 45.dp else 49.dp),
+                modifier = Modifier.fillMaxWidth().height(buttonH),
                 loading = isSyncing,
+                minHeight = buttonH,
+                fontSize = (15f * fs).sp,
             )
         }
     }
 
     @Composable
-    fun LicenseCard(modifier: Modifier) {
+    fun LicenseCard(modifier: Modifier, s: Float) {
         val lic = license
-        GlassPanel(modifier, contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (veryTight) 9.dp else if (tight) 11.dp else 13.dp)) {
+        val fs = 0.82f + 0.18f * s
+        val buttonH = (45f * s).coerceIn(36f, 45f).dp
+        GlassPanel(
+            modifier,
+            contentPadding = PaddingValues(
+                horizontal = (20f * s).coerceAtLeast(14f).dp,
+                vertical = (11f * s).coerceAtLeast(6f).dp,
+            ),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                    Modifier.size((42f * s).coerceIn(32f, 42f).dp).clip(RoundedCornerShape(12.dp))
                         .background(HugoColors.Gold.copy(alpha = 0.12f))
                         .border(1.dp, HugoColors.Gold.copy(alpha = 0.4f), RoundedCornerShape(13.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.WorkspacePremium, null, tint = HugoColors.Gold, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Rounded.WorkspacePremium, null, tint = HugoColors.Gold, modifier = Modifier.size((28f * s).coerceIn(22f, 28f).dp))
                 }
-                Spacer(Modifier.width(13.dp))
+                Spacer(Modifier.width((13f * s).coerceAtLeast(9f).dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Plano VIP", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("Plano VIP", color = Color.White, fontSize = (20f * fs).sp, lineHeight = (22f * fs).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(
                         when {
                             lic == null -> "Licença do Hugo Player"
@@ -252,7 +309,7 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                             lic.expiresAt != null -> "Licença vence em " + lic.validityLabel().removePrefix("Válido até ")
                             else -> lic.label()
                         },
-                        color = HugoColors.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = HugoColors.TextMuted, fontSize = (13f * fs).sp, lineHeight = (15f * fs).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 HugoChip(
@@ -261,122 +318,200 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                     color = HugoColors.Gold,
                 )
             }
-            Spacer(Modifier.height(if (tight) 7.dp else 10.dp))
+            Spacer(Modifier.height((8f * s).coerceAtLeast(4f).dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 HugoPillButton(
                     label = "Renovar",
                     onClick = { onNavigate("settings") },
-                    modifier = Modifier.width(164.dp).height(if (veryTight) 38.dp else if (tight) 42.dp else 45.dp),
+                    modifier = Modifier.width((164f * s).coerceIn(124f, 164f).dp).height(buttonH),
                     trailingChevron = true,
+                    minHeight = buttonH,
+                    fontSize = (15f * fs).sp,
                 )
+            }
+        }
+    }
+
+    /**
+     * Coluna principal: marca, 3 tiles e atalhos. Em paisagem [fillHeight]
+     * ocupa exatamente a altura recebida — logo, tiles e pílulas escalam por
+     * ela (BoxWithConstraints), com respiros flexíveis; sem rolagem.
+     */
+    @Composable
+    fun MainArea(modifier: Modifier, s: Float, fillHeight: Boolean) {
+        BoxWithConstraints(modifier) {
+            val tileGap = (14f * s).coerceIn(10f, 14f).dp
+            val tileW = (maxWidth - tileGap * 2) / 3
+            // escala local: altura real da área vs. altura "de mockup" (377dp),
+            // limitada pela escala da tela para não inflar quando não há Continuar
+            val ms = if (fillHeight) {
+                minOf(maxHeight.value / 377f, (s / 0.80f).coerceAtMost(1f)).coerceIn(0.6f, 1f)
+            } else s
+            val headerFont = (44f * ms).coerceIn(20f, 44f)
+            val showTagline = ms >= 0.82f
+            val markSize = (84f * ms).coerceIn(42f, 84f)
+            val wordmarkH = headerFont * 2f + headerFont * 0.14f + 3f +
+                if (showTagline) headerFont * 0.16f + maxOf(12f, headerFont * 0.36f) * 1.25f else 0f
+            val headerH = maxOf(markSize, wordmarkH)
+            val pillH = (54f * ms).coerceIn(40f, 54f)
+            val gap1 = (22f * ms).coerceIn(8f, 22f)
+            val gap2 = (14f * ms).coerceIn(8f, 14f)
+            val tileH = if (fillHeight) {
+                minOf(maxHeight.value - headerH - gap1 - gap2 - pillH, tileW.value * 1.18f)
+                    .coerceAtLeast(84f).dp
+            } else {
+                (tileW.value * 1.08f).coerceIn(96f, 164f).dp
+            }
+            Column(if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HugoMark(size = markSize.dp)
+                    Spacer(Modifier.width((18f * ms).coerceAtLeast(10f).dp))
+                    HugoWordmark(
+                        fontSize = headerFont.sp,
+                        tagline = if (showTagline) "Seu leitor de listas" else null,
+                    )
+                    if (maxWidth >= 380.dp) {
+                        Spacer(Modifier.weight(1f))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(now)),
+                                color = Color.White, fontSize = (23f * (0.85f + 0.15f * ms)).sp,
+                                lineHeight = (25f * (0.85f + 0.15f * ms)).sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            )
+                            Text(
+                                SimpleDateFormat("EEE, d 'de' MMM", Locale("pt", "BR")).format(Date(now)),
+                                color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                if (fillHeight) {
+                    Spacer(Modifier.height((gap1 * 0.6f).dp))
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    Spacer(Modifier.height(gap1.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(tileGap), modifier = Modifier.fillMaxWidth()) {
+                    MainTile(
+                        "TV AO\nVIVO", countLabel(counts.first, "canais", "Canais ao vivo 24h"),
+                        Icons.Rounded.LiveTv, Color(0xFFA78BFA),
+                        Modifier.weight(1f).height(tileH).focusRequester(liveFocus),
+                    ) { tileClick("live") }
+                    MainTile(
+                        "FILMES", countLabel(counts.second, "filmes", "Filmes e lançamentos"),
+                        Icons.Rounded.Movie, Color(0xFFF472B6),
+                        Modifier.weight(1f).height(tileH),
+                    ) { tileClick("movies") }
+                    MainTile(
+                        "SÉRIES", countLabel(counts.third, "séries", "Séries completas"),
+                        Icons.Rounded.Subscriptions, Color(0xFF22D3EE),
+                        Modifier.weight(1f).height(tileH),
+                    ) { tileClick("series") }
+                }
+                if (fillHeight) {
+                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height((gap2 * 0.6f).dp))
+                } else {
+                    Spacer(Modifier.height(gap2.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(tileGap), modifier = Modifier.fillMaxWidth()) {
+                    ShortcutPill(
+                        "FAVORITOS", favCount.takeIf { it > 0 }?.toString(),
+                        Icons.Rounded.Star, Color(0xFFF472B6), Modifier.weight(1f).height(pillH.dp),
+                    ) { onNavigate("favorites") }
+                    ShortcutPill(
+                        "BUSCAR", null,
+                        Icons.Rounded.Search, Color(0xFF22D3EE), Modifier.weight(1f).height(pillH.dp),
+                    ) { tileClick("movies") }
+                    ShortcutPill(
+                        "AJUSTES", null,
+                        Icons.Rounded.Settings, Color(0xFFA78BFA), Modifier.weight(1f).height(pillH.dp),
+                    ) { onNavigate("settings") }
+                }
             }
         }
     }
 
     @Composable
-    fun MainArea(modifier: Modifier) {
-        val tileTitleSp = when {
-            config.screenWidthDp >= 1000 -> 28.sp
-            config.screenWidthDp >= 760 -> 24.sp
-            config.screenWidthDp >= 640 -> 21.sp
-            else -> 18.sp
+    fun ContinueBlock(compact: Boolean) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.PlayArrow, null, tint = HugoColors.Pink, modifier = Modifier.size(if (compact) 17.dp else 20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Continuar assistindo", color = Color.White, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.width(12.dp))
+            Text("segure OK para remover", color = HugoColors.TextDim, fontSize = if (compact) 11.sp else 12.sp, maxLines = 1)
         }
-        Column(modifier) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HugoMark(size = if (veryTight) 50.dp else if (tight) 58.dp else 84.dp)
-                Spacer(Modifier.width(18.dp))
-                HugoWordmark(
-                    fontSize = if (veryTight) 26.sp else if (tight) 30.sp else 44.sp,
-                    tagline = "Seu leitor de listas",
+        Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 2.dp, horizontal = 2.dp)) {
+            items(continueItems, key = { it.key }) { item ->
+                ContinueCard(
+                    item, loading = opening == item.key,
+                    cardWidth = if (compact) 216.dp else 256.dp,
+                    cardHeight = if (compact) 56.dp else 82.dp,
+                    onClick = { openContinue(item) }, onMenu = { menuFor = item },
                 )
-                if (config.screenWidthDp >= 720) {
-                    Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(now)),
-                            color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            SimpleDateFormat("EEE, d 'de' MMM", Locale("pt", "BR")).format(Date(now)),
-                            color = HugoColors.TextMuted, fontSize = 12.sp,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(if (tight) 13.dp else 22.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-                MainTile(
-                    "TV AO\nVIVO", countLabel(counts.first, "canais", "Canais ao vivo 24h"),
-                    Icons.Rounded.LiveTv, Color(0xFFA78BFA), tileTitleSp,
-                    Modifier.weight(1f).focusRequester(liveFocus),
-                ) { tileClick("live") }
-                MainTile(
-                    "FILMES", countLabel(counts.second, "filmes", "Filmes e lançamentos"),
-                    Icons.Rounded.Movie, Color(0xFFF472B6), tileTitleSp,
-                    Modifier.weight(1f),
-                ) { tileClick("movies") }
-                MainTile(
-                    "SÉRIES", countLabel(counts.third, "séries", "Séries completas"),
-                    Icons.Rounded.Subscriptions, Color(0xFF22D3EE), tileTitleSp,
-                    Modifier.weight(1f),
-                ) { tileClick("series") }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-                ShortcutPill(
-                    "FAVORITOS", favCount.takeIf { it > 0 }?.toString(),
-                    Icons.Rounded.Star, Color(0xFFF472B6), Modifier.weight(1f),
-                ) { onNavigate("favorites") }
-                ShortcutPill(
-                    "BUSCAR", null,
-                    Icons.Rounded.Search, Color(0xFF22D3EE), Modifier.weight(1f),
-                ) { tileClick("movies") }
-                ShortcutPill(
-                    "AJUSTES", null,
-                    Icons.Rounded.Settings, Color(0xFFA78BFA), Modifier.weight(1f),
-                ) { onNavigate("settings") }
             }
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().hugoBackdrop().verticalScroll(rememberScrollState())
-            .padding(horizontal = if (sideBySide) 30.dp else 20.dp, vertical = if (veryTight) 11.dp else if (tight) 13.dp else 17.dp)
-    ) {
+    // Paisagem (celular deitado/TV): Home inteira numa tela, sem rolagem —
+    // tudo escala pela altura disponível. Continuar assistindo fica sob a
+    // coluna esquerda para a direita (Playlist completa + Plano VIP) ter a
+    // altura toda. Retrato empilha e pode rolar.
+    BoxWithConstraints(Modifier.fillMaxSize().hugoBackdrop()) {
+        val s = (maxHeight.value / 540f).coerceIn(0.62f, 1f)
+        val sideBySide = maxWidth >= 640.dp && maxWidth > maxHeight
         if (sideBySide) {
-            Row(horizontalArrangement = Arrangement.spacedBy(26.dp), modifier = Modifier.fillMaxWidth()) {
-                MainArea(Modifier.weight(1.42f))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    PlaylistPanel(Modifier.fillMaxWidth())
-                    LicenseCard(Modifier.fillMaxWidth())
+            Column(
+                Modifier.fillMaxSize().padding(
+                    horizontal = (30f * s).coerceIn(18f, 30f).dp,
+                    vertical = (17f * s * s).coerceIn(7f, 17f).dp,
+                )
+            ) {
+                Row(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy((26f * s).coerceIn(14f, 26f).dp),
+                ) {
+                    Column(Modifier.weight(1.42f).fillMaxHeight()) {
+                        MainArea(Modifier.weight(1f).fillMaxWidth(), s, fillHeight = true)
+                        if (continueItems.isNotEmpty()) {
+                            Spacer(Modifier.height((10f * s).coerceIn(6f, 10f).dp))
+                            ContinueBlock(compact = maxHeight < 500.dp)
+                        }
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy((14f * s).coerceIn(9f, 14f).dp),
+                    ) {
+                        PlaylistPanel(Modifier.weight(1f).fillMaxWidth(), s, fillHeight = true)
+                        LicenseCard(Modifier.fillMaxWidth(), s)
+                    }
+                }
+                // dicas de tecla só onde há altura (TV); no celular deitado
+                // essa altura vai para Playlist/VIP continuarem legíveis
+                if (maxHeight >= 470.dp) {
+                    Spacer(Modifier.height(10.dp))
+                    HugoFooterHint(left = playlistName)
                 }
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                MainArea(Modifier.fillMaxWidth())
-                PlaylistPanel(Modifier.fillMaxWidth())
-                LicenseCard(Modifier.fillMaxWidth())
-            }
-        }
-
-        if (continueItems.isNotEmpty()) {
-            Spacer(Modifier.height(if (tight) 16.dp else 24.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.PlayArrow, null, tint = HugoColors.Pink, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Continuar assistindo", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(12.dp))
-                Text("segure OK para remover", color = HugoColors.TextDim, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(10.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
-                items(continueItems, key = { it.key }) { item ->
-                    ContinueCard(item, loading = opening == item.key, onClick = { openContinue(item) }, onMenu = { menuFor = item })
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 17.dp)
+            ) {
+                MainArea(Modifier.fillMaxWidth(), s, fillHeight = false)
+                Spacer(Modifier.height(16.dp))
+                PlaylistPanel(Modifier.fillMaxWidth(), s, fillHeight = false)
+                Spacer(Modifier.height(16.dp))
+                LicenseCard(Modifier.fillMaxWidth(), s)
+                if (continueItems.isNotEmpty()) {
+                    Spacer(Modifier.height(24.dp))
+                    ContinueBlock(compact = false)
                 }
+                Spacer(Modifier.height(13.dp))
+                HugoFooterHint(left = playlistName)
             }
         }
-        Spacer(Modifier.height(if (tight) 9.dp else 13.dp))
-        HugoFooterHint(left = playlistName)
     }
 
     menuFor?.let { item ->
@@ -401,14 +536,14 @@ private fun episodeCode(subtitle: String?): String? =
     subtitle?.let { Regex("""^(T\d+ · E\d+|Temporada \d+)""").find(it)?.value }
 
 @Composable
-private fun ContinueCard(item: WatchHistory.ProgressItem, loading: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
+private fun ContinueCard(item: WatchHistory.ProgressItem, loading: Boolean, cardWidth: Dp = 256.dp, cardHeight: Dp = 82.dp, onClick: () -> Unit, onMenu: () -> Unit) {
     var longPressed by remember { mutableStateOf(false) }
     val episode = WatchHistory.isEpisode(item)
     val leftMin = if (item.durationMs > 0) ((item.durationMs - item.positionMs) / 60_000).coerceAtLeast(1) else null
     FocusSurface(
         onClick = onClick,
         onLongClick = onMenu,
-        modifier = Modifier.width(256.dp).height(82.dp)
+        modifier = Modifier.width(cardWidth).height(cardHeight)
             // controle: segurar OK ou ≡ (MENU) abre o menu (remover)
             .onPreviewKeyEvent { ev ->
                 val code = ev.key.nativeKeyCode
@@ -425,7 +560,7 @@ private fun ContinueCard(item: WatchHistory.ProgressItem, loading: Boolean, onCl
         focusScale = 1.03f,
     ) { focused ->
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(56.dp).fillMaxHeight().background(Color(0xFF0F1220)), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(cardHeight * 0.68f).fillMaxHeight().background(Color(0xFF0F1220)), contentAlignment = Alignment.Center) {
                 if (!item.logo.isNullOrBlank()) coil.compose.SubcomposeAsyncImage(model = item.logo, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 if (loading) {
                     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
@@ -433,9 +568,9 @@ private fun ContinueCard(item: WatchHistory.ProgressItem, loading: Boolean, onCl
                     }
                 }
             }
-            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = if (cardHeight < 70.dp) 6.dp else 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text(item.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.title, color = Color.White, fontSize = if (cardHeight < 70.dp) 13.sp else 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val line = when {
                         loading -> "Abrindo…"
                         episode -> listOfNotNull(episodeCode(item.subtitle), leftMin?.let { "faltam $it min" }).joinToString(" · ")
@@ -498,6 +633,8 @@ private fun ContinueMenu(title: String, subtitle: String?, onContinue: () -> Uni
 /**
  * Tile principal do mockup: vidro escuro, ícone de linha colorido no topo,
  * título grande embaixo, contagem e chevron. Focado = gradiente cheio.
+ * Ícone/fonte/padding derivam do tamanho real do tile (BoxWithConstraints):
+ * o título de 2 linhas ("TV AO VIVO") nunca corta embaixo, em nenhuma altura.
  */
 @Composable
 private fun MainTile(
@@ -505,55 +642,63 @@ private fun MainTile(
     subtitle: String,
     icon: ImageVector,
     tint: Color,
-    titleSp: androidx.compose.ui.unit.TextUnit,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val config = LocalConfiguration.current
-    val height = when {
-        config.screenHeightDp < 470 -> 104.dp
-        config.screenHeightDp < 540 -> 116.dp
-        else -> 164.dp
-    }
-    FocusSurface(
-        onClick = onClick,
-        modifier = modifier.height(height),
-        shape = RoundedCornerShape(18.dp),
-        focusedGradient = HugoFocusGradient,
-        focusScale = 1.03f,
-    ) { focused ->
-        Box(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.fillMaxSize().padding(17.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Icon(icon, null, tint = if (focused) Color.White else tint, modifier = Modifier.size(36.dp))
-                Column {
-                    Text(
-                        title, color = Color.White, fontSize = titleSp,
-                        lineHeight = titleSp * 1.08f, fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.4.sp, maxLines = 2,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        subtitle,
-                        color = if (focused) Color.White.copy(alpha = 0.88f) else HugoColors.TextMuted,
-                        fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = 22.dp),
-                    )
+    BoxWithConstraints(modifier) {
+        val pad = (maxHeight.value * 0.10f).coerceIn(9f, 17f)
+        val iconSize = (maxHeight.value * 0.22f).coerceIn(20f, 36f)
+        val subSp = (maxHeight.value * 0.085f).coerceIn(10.5f, 13f)
+        val longestWord = title.split('\n', ' ').maxOf { it.length }
+        val byHeight = (maxHeight.value - 2f * pad - iconSize - 6f - subSp * 1.25f - 3f) / 2.16f
+        val byWidth = (maxWidth.value - 2f * pad) / (longestWord * 0.68f + 0.4f)
+        val titleSp = minOf(byHeight, byWidth).coerceIn(15f, 28f)
+        FocusSurface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(18.dp),
+            focusedGradient = HugoFocusGradient,
+            focusScale = 1.03f,
+        ) { focused ->
+            Box(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.fillMaxSize().padding(pad.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Icon(icon, null, tint = if (focused) Color.White else tint, modifier = Modifier.size(iconSize.dp))
+                    Column {
+                        Text(
+                            title, color = Color.White, fontSize = titleSp.sp,
+                            lineHeight = (titleSp * 1.08f).sp, fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.4.sp, maxLines = 2,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            subtitle,
+                            color = if (focused) Color.White.copy(alpha = 0.88f) else HugoColors.TextMuted,
+                            fontSize = subSp.sp, lineHeight = (subSp * 1.25f).sp, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = 18.dp),
+                        )
+                    }
                 }
+                Icon(
+                    Icons.Rounded.ChevronRight, null,
+                    tint = if (focused) Color.White else HugoColors.TextDim,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .padding((pad * 0.7f).dp).size((iconSize * 0.62f).coerceIn(16f, 22f).dp),
+                )
             }
-            Icon(
-                Icons.Rounded.ChevronRight, null,
-                tint = if (focused) Color.White else HugoColors.TextDim,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(22.dp),
-            )
         }
     }
 }
 
-/** Atalho da fileira de baixo: pílula de vidro com ícone colorido e rótulo. */
+/**
+ * Atalho da fileira de baixo: pílula de vidro com ícone colorido e rótulo.
+ * A fonte do rótulo sai da largura real da pílula — "FAVORITOS" cabe inteiro
+ * (sem virar "FAVORIT…") mesmo na coluna estreita do celular deitado; a
+ * contagem vira selo no canto quando a pílula é estreita.
+ */
 @Composable
 private fun ShortcutPill(
     title: String,
@@ -563,31 +708,49 @@ private fun ShortcutPill(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    FocusSurface(
-        onClick = onClick,
-        modifier = modifier.height(54.dp),
-        shape = RoundedCornerShape(15.dp),
-        focusedGradient = HugoFocusGradient,
-        focusScale = 1.03f,
-    ) { focused ->
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, null, tint = if (focused) Color.White else tint, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(11.dp))
-            Text(
-                title, color = Color.White, fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (caption != null) {
+    BoxWithConstraints(modifier) {
+        val narrow = maxWidth < 170.dp
+        val hPad = (maxWidth.value * 0.09f).coerceIn(9f, 16f)
+        val iconSize = if (maxWidth < 120.dp) 16f else (maxHeight.value * 0.42f).coerceIn(17f, 22f)
+        val captionW = if (caption != null && !narrow) caption.length * 8f + 10f else 0f
+        val avail = maxWidth.value - 2f * hPad - iconSize - 9f - captionW
+        val fontSp = (avail / (title.length * 0.68f)).coerceIn(10f, 15f)
+        FocusSurface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(15.dp),
+            focusedGradient = HugoFocusGradient,
+            focusScale = 1.03f,
+        ) { focused ->
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = hPad.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, tint = if (focused) Color.White else tint, modifier = Modifier.size(iconSize.dp))
+                Spacer(Modifier.width(9.dp))
                 Text(
-                    caption,
-                    color = if (focused) Color.White.copy(alpha = 0.9f) else HugoColors.TextMuted,
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    title, color = Color.White, fontSize = fontSp.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = (fontSp * 0.04f).sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                if (caption != null && !narrow) {
+                    Text(
+                        caption,
+                        color = if (focused) Color.White.copy(alpha = 0.9f) else HugoColors.TextMuted,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (caption != null && narrow) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (focused) Color.White.copy(alpha = 0.28f) else Color(0xFFF472B6).copy(alpha = 0.22f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                ) {
+                    Text(caption, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
             }
         }
     }

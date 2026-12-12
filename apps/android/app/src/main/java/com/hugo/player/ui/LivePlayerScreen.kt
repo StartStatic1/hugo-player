@@ -11,6 +11,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.HighQuality
@@ -51,6 +54,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +76,7 @@ import com.hugo.player.data.LiveRecents
 import com.hugo.player.data.WatchHistory
 import com.hugo.player.data.db.ChannelEntity
 import com.hugo.player.data.epg.EpgNowNext
+import com.hugo.player.data.epg.EpgProgram
 import com.hugo.player.data.epg.LiveEpg
 import com.hugo.player.player.HugoPlayerFactory
 import com.hugo.player.ui.components.ChannelLogo
@@ -88,8 +93,8 @@ private const val STALL_FROZEN_MS = 12_000L
 
 
 /**
- * Player só da TV ao vivo: CH+/- zapeia sempre; ▲▼ mostram a barra (se escondida) e depois zapeiam; número pelo controle, lista lateral (OK / ←),
- * painel de fontes e tela (→), reconexão automática e parada ao sair do app.
+ * Player só da TV ao vivo: CH+/- zapeia sempre; ▲▼ mostram a barra (se escondida) e depois zapeiam; número pelo controle, lista lateral (←),
+ * OK foca a fileira de controles (Pausar/Canais/Qualidade/Tela-Fonte/Guia/Próx. canal), ← lista lateral, → painel de fontes e tela, GUIDE guia/EPG, reconexão automática e parada ao sair do app.
  */
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalComposeUiApi::class)
@@ -146,6 +151,11 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     var bannerTick by remember { mutableIntStateOf(0) }
     var showList by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(false) }
+    var guidePrograms by remember { mutableStateOf<List<EpgProgram>>(emptyList()) }
+    var guideLoading by remember { mutableStateOf(false) }
+    /** seção do painel de opções que recebe o foco ao abrir (Qualidade x Tela/Fonte) */
+    var sourcesSection by remember { mutableStateOf(SourcesSection.QUALITY) }
     var digits by remember { mutableStateOf("") }
     var epg by remember { mutableStateOf<EpgNowNext?>(null) }
     val listEpg = remember { mutableStateMapOf<String, EpgNowNext>() }
@@ -156,6 +166,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     val rootFocus = remember { FocusRequester() }
     val listFocus = remember { FocusRequester() }
     val sourcesFocus = remember { FocusRequester() }
+    val guideFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
     val exoPlayer = remember { HugoPlayerFactory.create(context, playerUserAgent(context), decoderFallback = true) }
@@ -193,6 +204,11 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     fun bannerNow(focusControls: Boolean = false) {
         showBanner = true; bannerTick++
         if (focusControls) focusControlsTick++
+    }
+
+    fun openGuide() {
+        guidePrograms = emptyList(); guideLoading = true
+        showList = false; showSources = false; showGuide = true
     }
 
     fun zapTo(i: Int) {
@@ -389,9 +405,17 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         delay(70)
         runCatching { controlsFocus.requestFocus() }
     }
-    LaunchedEffect(showList, showSources, showBanner) {
-        if (showList || showSources || !showBanner) controlsFocused = false
-        if (!showBanner && errorMsg == null && !showList && !showSources) runCatching { rootFocus.requestFocus() }
+    LaunchedEffect(showList, showSources, showGuide, showBanner) {
+        if (showList || showSources || showGuide || !showBanner) controlsFocused = false
+        if (!showBanner && errorMsg == null && !showList && !showSources && !showGuide) runCatching { rootFocus.requestFocus() }
+    }
+    // guia/EPG do canal atual (reaproveita LiveEpg.guide; sem guia, cai para agora/próximo)
+    LaunchedEffect(showGuide, current.url) {
+        if (!showGuide) return@LaunchedEffect
+        guideLoading = true
+        val list = runCatching { LiveEpg.guide(context, src.playlistId, current, limit = 16) }.getOrDefault(emptyList())
+        guidePrograms = epgDisplayList(list, listOfNotNull(epg?.now, epg?.next), System.currentTimeMillis())
+        guideLoading = false
     }
     LaunchedEffect(digits) {
         if (digits.isEmpty()) return@LaunchedEffect
@@ -399,12 +423,13 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         digits.toIntOrNull()?.let { jumpToNumber(it) }
         digits = ""
     }
-    LaunchedEffect(showList, showSources, errorMsg) {
+    LaunchedEffect(showList, showSources, showGuide, errorMsg) {
         delay(60)
         runCatching {
             when {
                 showList -> { listState.scrollToItem((index - 4).coerceAtLeast(0)); delay(30); listFocus.requestFocus() }
                 showSources -> sourcesFocus.requestFocus()
+                showGuide -> guideFocus.requestFocus()
                 errorMsg == null -> rootFocus.requestFocus()
             }
         }
@@ -415,6 +440,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             controlsFocused -> { controlsFocused = false; runCatching { rootFocus.requestFocus() }; bannerNow() }
             showList -> { showList = false; bannerNow() }
             showSources -> { showSources = false; bannerNow() }
+            showGuide -> { showGuide = false; bannerNow() }
             digits.isNotEmpty() -> digits = ""
             else -> onBack()
         }
@@ -439,25 +465,28 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     AndroidKeyEvent.KEYCODE_CHANNEL_DOWN, AndroidKeyEvent.KEYCODE_PAGE_DOWN -> { zap(-1); return@onPreviewKeyEvent true }
                     AndroidKeyEvent.KEYCODE_LAST_CHANNEL -> { previous?.let { (i, c) -> if (channels.getOrNull(i)?.url == c.url) zapTo(i) }; return@onPreviewKeyEvent true }
                     AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (exoPlayer.isPlaying) exoPlayer.pause() else reconnect(); return@onPreviewKeyEvent true }
-                    AndroidKeyEvent.KEYCODE_INFO, AndroidKeyEvent.KEYCODE_GUIDE -> { bannerNow(focusControls = true); return@onPreviewKeyEvent true }
+                    AndroidKeyEvent.KEYCODE_INFO -> { bannerNow(focusControls = true); return@onPreviewKeyEvent true }
+                    AndroidKeyEvent.KEYCODE_GUIDE -> { openGuide(); return@onPreviewKeyEvent true }
                 }
-                if (showList || showSources || errorMsg != null) return@onPreviewKeyEvent false
+                if (showList || showSources || showGuide || errorMsg != null) return@onPreviewKeyEvent false
                 // foco na fileira de controles: setas/OK navegam nela (zap continua no CH±/números)
                 if (controlsFocused) return@onPreviewKeyEvent false
                 when (code) {
                     // ▲▼: com a barra escondida, o 1º toque só mostra a barra; com ela na tela, troca o canal
                     AndroidKeyEvent.KEYCODE_DPAD_UP -> { if (liveArrowZaps(showBanner)) zap(-1) else bannerNow(); true }
                     AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { if (liveArrowZaps(showBanner)) zap(+1) else bannerNow(); true }
-                    AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER,
+                    // OK/Enter: mostra o overlay já com foco na fileira de controles (← canais, → opções continuam diretos)
+                    AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER ->
+                        { bannerNow(focusControls = true); true }
                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { showList = true; true }
-                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_MENU -> { showSources = true; true }
+                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_MENU -> { sourcesSection = SourcesSection.SCREEN; showSources = true; true }
                     else -> false
                 }
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 // toque no vídeo: fecha painel aberto, senão mostra/esconde a barra do canal (some em 3s).
-                // A lista de canais abre pelo botão "Canais" da barra (ou OK/← no controle).
-                if (showList || showSources) { showList = false; showSources = false; bannerNow() }
+                // A lista de canais abre pelo botão "Canais" da barra (ou ← no controle; OK foca os controles).
+                if (showList || showSources || showGuide) { showList = false; showSources = false; showGuide = false; bannerNow() }
                 else if (showBanner) showBanner = false else bannerNow()
             }
     ) {
@@ -499,7 +528,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             LiveError(msg, onRetry = { retryCount = 0; attempts = liveAttempts(playCh.url, format); if (attempt == 0) reconnect() else attempt = 0 }, onNext = { zap(+1) }, modifier = Modifier.align(Alignment.Center))
         }
 
-        if (showBanner && !showSources) {
+        if (showBanner && !showSources && !showGuide) {
             InfoBanner(
                 number = offset + index + 1,
                 c = playCh,
@@ -509,6 +538,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 listTitle = src.title,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 endPadding = if (showList) 360.dp else 0.dp,
+                // celular em paisagem (~360–430dp de altura): overlay compacto, sem cortar embaixo
+                compact = LocalConfiguration.current.screenHeightDp < 480,
                 title = if (hasQualities) LiveQuality.displayName(current.name) else current.name,
                 isPlaying = isPlaying,
                 qualityLabel = when {
@@ -517,17 +548,20 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     else -> "Auto"
                 },
                 screenLabel = screenMode.label,
-                controlsEnabled = !showList,
+                showControls = !showList,
                 controlsFocus = controlsFocus,
                 onControlsFocusChanged = { controlsFocused = it },
                 onTogglePlay = { if (exoPlayer.isPlaying) exoPlayer.pause() else reconnect(); bannerNow() },
                 onChannels = { showList = true },
-                onSources = { showSources = true },
+                onSources = { section -> sourcesSection = section; showSources = true },
+                onGuide = { openGuide() },
+                onNextChannel = { zap(+1) },
+                onZap = { delta -> controlsFocused = false; runCatching { rootFocus.requestFocus() }; zap(delta) },
             )
         }
 
         // topo do overlay: logo pequena à esquerda; AO VIVO + relógio (+ selos) à direita
-        if ((showBanner || showList || showSources) && errorMsg == null) {
+        if ((showBanner || showList || showSources || showGuide) && errorMsg == null) {
             Row(
                 Modifier.align(Alignment.TopStart).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))
@@ -661,14 +695,14 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 if (hasQualities) {
                     LpSectionTitle("QUALIDADE")
                     qualityLabels.forEachIndexed { i, l ->
-                        PanelOption(l, selected = variantIdx == i, modifier = if (i == 0) Modifier.focusRequester(sourcesFocus) else Modifier) { chooseQuality(i) }
+                        PanelOption(l, selected = variantIdx == i, modifier = if (i == 0 && sourcesSection == SourcesSection.QUALITY) Modifier.focusRequester(sourcesFocus) else Modifier) { chooseQuality(i) }
                     }
                     Text("A qualidade escolhida fica lembrada para este canal.", color = HugoColors.TextDim, fontSize = 11.sp)
                     Spacer(Modifier.height(8.dp))
                 }
                 LpSectionTitle("FONTE")
                 LiveFormat.entries.forEachIndexed { i, f ->
-                    PanelOption(f.label, selected = format == f, modifier = if (i == 0 && !hasQualities) Modifier.focusRequester(sourcesFocus) else Modifier) { format = f }
+                    PanelOption(f.label, selected = format == f, modifier = if (i == 0 && !hasQualities && sourcesSection == SourcesSection.QUALITY) Modifier.focusRequester(sourcesFocus) else Modifier) { format = f }
                 }
                 Text(
                     "Tocando: " + (playing ?: "conectando…") +
@@ -677,7 +711,9 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 LpSectionTitle("TELA")
-                LiveScreenMode.entries.forEach { m -> PanelOption(m.label, selected = screenMode == m) { screenMode = m; AppSettings.liveScreenMode = m.key } }
+                LiveScreenMode.entries.forEachIndexed { i, m ->
+                    PanelOption(m.label, selected = screenMode == m, modifier = if (i == 0 && sourcesSection == SourcesSection.SCREEN) Modifier.focusRequester(sourcesFocus) else Modifier) { screenMode = m; AppSettings.liveScreenMode = m.key }
+                }
                 Spacer(Modifier.height(8.dp))
                 LpSectionTitle("DESLIGAR EM")
                 SleepOption.entries.filter { it != SleepOption.END_OF_EPISODE }.forEach { o ->
@@ -695,9 +731,68 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
             }
         }
+
+        if (showGuide) {
+            // guia/EPG do canal atual: programas de agora em diante, focáveis p/ rolar no D-pad
+            Column(
+                Modifier.align(Alignment.TopEnd).fillMaxHeight().padding(top = 64.dp, bottom = 14.dp, end = 16.dp).width(360.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xE60B0B22)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp))
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT) { showGuide = false; bannerNow(); true } else false
+                    }
+                    .padding(12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(LpGradient),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Default.CalendarToday, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Guia", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(
+                            if (hasQualities) LiveQuality.displayName(current.name) else current.name,
+                            color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    LpGlassFocus(
+                        onClick = { showGuide = false; bannerNow() },
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = (if (guidePrograms.isEmpty()) Modifier.focusRequester(guideFocus) else Modifier).size(38.dp),
+                    ) {
+                        Icon(Icons.Default.Close, "Fechar guia", tint = Color.White, modifier = Modifier.align(Alignment.Center).size(20.dp))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                when {
+                    guideLoading -> Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(color = LpPink, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Carregando programação…", color = HugoColors.TextMuted, fontSize = 13.sp)
+                    }
+                    guidePrograms.isEmpty() -> Text(
+                        "Sem programação (EPG) para este canal.",
+                        color = HugoColors.TextMuted, fontSize = 13.sp, modifier = Modifier.padding(12.dp),
+                    )
+                    else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(guidePrograms, key = { _, prog -> prog.start }) { i, prog ->
+                            GuideRow(
+                                prog = prog,
+                                live = prog.isLive(nowMs),
+                                modifier = (if (i == 0) Modifier.focusRequester(guideFocus) else Modifier).fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
+/** Seção do painel de opções do canal que deve receber o foco ao abrir. */
+private enum class SourcesSection { QUALITY, SCREEN }
 
 // ---------- sistema visual local (mockup player ao vivo): vidro escuro, violeta→rosa/ciano ----------
 private val LpViolet = Color(0xFF7C3AED)
@@ -781,76 +876,120 @@ private fun PanelOption(label: String, selected: Boolean, modifier: Modifier = M
     }
 }
 
-/** Botão rotulado da fileira inferior (ícone + rótulo + valor opcional), focável. */
+/** Linha do guia: só informação (não finge botão), focável p/ rolar a lista no D-pad. */
+@Composable
+private fun GuideRow(prog: EpgProgram, live: Boolean, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .then(if (live) Modifier.background(LpGradient) else Modifier.background(Color(0x1AFFFFFF)))
+            .border(if (focused) 1.5.dp else 1.dp, if (focused) Color(0xE6FFFFFF) else Color(0x2EFFFFFF), shape)
+            .focusable(interactionSource = interaction)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${formatHm(prog.start)} – ${formatHm(prog.stop)}",
+                color = if (live) Color.White else LpCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+            if (live) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "● AGORA", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0x40FFFFFF)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Text(prog.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (live) {
+            Spacer(Modifier.height(5.dp))
+            LpGradientProgress(prog.progress(), Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/**
+ * Botão rotulado da fileira inferior (ícone + rótulo + valor opcional), focável e clicável.
+ * A largura vem de fora (fixa): sem isso o conteúdo em fillMaxSize esticava o 1º botão
+ * pela largura toda e empurrava os demais para fora da tela (só aparecia "Pausar").
+ */
 @Composable
 private fun LpControl(
     icon: ImageVector,
     label: String,
     value: String? = null,
     primary: Boolean = false,
-    wide: Boolean = false,
-    enabled: Boolean = true,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     LpGlassFocus(
-        onClick = onClick, primary = primary, enabled = enabled, shape = RoundedCornerShape(14.dp),
-        modifier = modifier.height(62.dp).then(if (wide) Modifier.widthIn(min = 150.dp) else Modifier.widthIn(min = 92.dp)),
+        onClick = onClick, primary = primary, shape = RoundedCornerShape(14.dp),
+        modifier = modifier.height(if (compact) 52.dp else 62.dp),
     ) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             if (value != null) {
-                Text(label, color = Color(0xFFC4B5FD), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
+                Text(label, color = Color(0xFFC4B5FD), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, tint = LpCyan, modifier = Modifier.size(19.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Icon(icon, null, tint = LpCyan, modifier = Modifier.size(if (compact) 17.dp else 19.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(value, color = Color.White, fontSize = if (compact) 14.sp else 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
-                Icon(icon, null, tint = Color.White, modifier = Modifier.size(23.dp))
-                Spacer(Modifier.height(3.dp))
-                Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Icon(icon, null, tint = Color.White, modifier = Modifier.size(if (compact) 20.dp else 23.dp))
+                Spacer(Modifier.height(2.dp))
+                Text(label, color = Color.White, fontSize = if (compact) 11.sp else 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
 /**
- * Overlay inferior do player ao vivo (mockup): vidro escuro translúcido na largura toda,
- * logo em quadrado arredondado, nome enorme, programa + AO VIVO, progresso do programa
- * em gradiente com horários, próximo programa e fileira de controles focáveis.
+ * Overlay inferior do player ao vivo: nome do canal, programa atual/próximo (EPG) e a
+ * fileira completa de controles reais — Pausar/Retomar, Canais, Qualidade (lembrada),
+ * Tela/Fonte, Guia e Próximo canal. Toque clica; no D-pad, OK foca a fileira e ←→ navega.
+ * Em altura de celular paisagem (compact) tudo encolhe para caber sem cortar embaixo.
  */
 @Composable
 private fun InfoBanner(
     number: Int, c: ChannelEntity, epg: EpgNowNext?, videoHeight: Int, playing: String?, listTitle: String, modifier: Modifier,
     endPadding: androidx.compose.ui.unit.Dp,
+    compact: Boolean,
     title: String, isPlaying: Boolean, qualityLabel: String, screenLabel: String,
-    controlsEnabled: Boolean, controlsFocus: FocusRequester, onControlsFocusChanged: (Boolean) -> Unit,
-    onTogglePlay: () -> Unit, onChannels: () -> Unit, onSources: () -> Unit,
+    showControls: Boolean, controlsFocus: FocusRequester, onControlsFocusChanged: (Boolean) -> Unit,
+    onTogglePlay: () -> Unit, onChannels: () -> Unit, onSources: (SourcesSection) -> Unit,
+    onGuide: () -> Unit, onNextChannel: () -> Unit, onZap: (Int) -> Unit,
 ) {
     Column(
         modifier.fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9060618), Color(0xF2060618))))
-            .padding(start = 28.dp, end = 28.dp, top = 26.dp, bottom = 12.dp)
+            .padding(
+                start = if (compact) 16.dp else 28.dp, end = if (compact) 16.dp else 28.dp,
+                top = if (compact) 12.dp else 26.dp, bottom = if (compact) 8.dp else 12.dp,
+            )
     ) {
         Row(Modifier.padding(end = endPadding), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(68.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xE60B0B22)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(16.dp)),
+                Modifier.size(if (compact) 48.dp else 68.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xE60B0B22)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                ChannelLogo(c.logo, c.name, size = 56.dp)
+                ChannelLogo(c.logo, c.name, size = if (compact) 40.dp else 56.dp)
             }
-            Spacer(Modifier.width(16.dp))
-            Box(Modifier.width(1.dp).height(64.dp).background(Color(0x33FFFFFF)))
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(if (compact) 10.dp else 16.dp))
+            Box(Modifier.width(1.dp).height(if (compact) 46.dp else 64.dp).background(Color(0x33FFFFFF)))
+            Spacer(Modifier.width(if (compact) 10.dp else 16.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("$number", color = Color(0xFFA78BFA), fontSize = 17.sp, fontWeight = FontWeight.Light, maxLines = 1)
+                    Text("$number", color = Color(0xFFA78BFA), fontSize = if (compact) 14.sp else 17.sp, fontWeight = FontWeight.Light, maxLines = 1)
                     Spacer(Modifier.width(10.dp))
-                    Text(title, color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(title, color = Color.White, fontSize = if (compact) 22.sp else 31.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     qualityChips(c, videoHeight, playing).take(3).forEach {
                         Spacer(Modifier.width(7.dp))
                         Text(
@@ -862,7 +1001,7 @@ private fun InfoBanner(
                 val now = epg?.now
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        now?.title ?: listTitle, color = Color(0xFFE2E8F0), fontSize = 16.sp, fontWeight = FontWeight.Light,
+                        now?.title ?: listTitle, color = Color(0xFFE2E8F0), fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Light,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(10.dp))
@@ -871,48 +1010,92 @@ private fun InfoBanner(
                     Text("AO VIVO", color = Color(0xFFFDA4AF), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
                 }
                 if (now != null) {
-                    Spacer(Modifier.height(5.dp))
-                    LpGradientProgress(now.progress(), Modifier.fillMaxWidth(), thumb = true)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(formatHm(now.start), color = HugoColors.TextMuted, fontSize = 11.sp)
-                        Spacer(Modifier.weight(1f))
-                        Text(formatHm(System.currentTimeMillis()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        Text(formatHm(now.stop), color = HugoColors.TextMuted, fontSize = 11.sp)
+                    Spacer(Modifier.height(if (compact) 2.dp else 5.dp))
+                    LpGradientProgress(now.progress(), Modifier.fillMaxWidth(), thumb = !compact)
+                    if (!compact) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(formatHm(now.start), color = HugoColors.TextMuted, fontSize = 11.sp)
+                            Spacer(Modifier.weight(1f))
+                            Text(formatHm(System.currentTimeMillis()), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            Text(formatHm(now.stop), color = HugoColors.TextMuted, fontSize = 11.sp)
+                        }
                     }
                 }
                 epg?.next?.let {
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Schedule, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Próximo: ", color = HugoColors.TextMuted, fontSize = 13.sp, maxLines = 1)
-                        Text(it.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text("Próximo: ", color = HugoColors.TextMuted, fontSize = if (compact) 12.sp else 13.sp, maxLines = 1)
+                        Text(it.title, color = Color.White, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(8.dp))
-                        Text(formatHm(it.start), color = LpCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(formatHm(it.start), color = LpCyan, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.fillMaxWidth().onFocusChanged { onControlsFocusChanged(it.hasFocus) },
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LpControl(
-                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                if (isPlaying) "Pausar" else "Retomar",
-                primary = true, wide = true, enabled = controlsEnabled,
-                modifier = Modifier.focusRequester(controlsFocus),
-                onClick = onTogglePlay,
-            )
-            // qualidade escolhida DENTRO do player e lembrada (painel); abrir canal não pergunta de novo
-            LpControl(Icons.Default.HighQuality, "Qualidade", value = qualityLabel, enabled = controlsEnabled, onClick = onSources)
-            LpControl(Icons.Default.AspectRatio, "Tela", value = screenLabel, enabled = controlsEnabled, onClick = onSources)
-            Spacer(Modifier.weight(1f))
-            Text("▲▼ trocar canal · CH± · OK lista · → opções", color = HugoColors.TextDim, fontSize = 10.sp, maxLines = 1)
-            LpControl(Icons.AutoMirrored.Filled.PlaylistPlay, "Lista de canais", wide = true, enabled = controlsEnabled, onClick = onChannels)
+        if (showControls) {
+            Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
+            // largura dividida entre os 6 controles (teto p/ TV); em tela estreita a fileira rola
+            // na horizontal em vez de cortar botão — toque arrasta, D-pad rola ao focar.
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val gap = 8.dp
+                val btn = ((maxWidth - gap * 5) / 6).coerceIn(96.dp, 168.dp)
+                Row(
+                    Modifier.fillMaxWidth()
+                        .then(if (btn * 6 + gap * 5 > maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                        .onFocusChanged { onControlsFocusChanged(it.hasFocus) }
+                        .onPreviewKeyEvent { ev ->
+                            // ▲▼ com foco na fileira: sai dos controles e zapeia (igual ao player sem foco)
+                            if (ev.type != KeyEventType.KeyDown) false else when (ev.key.nativeKeyCode) {
+                                AndroidKeyEvent.KEYCODE_DPAD_UP -> { onZap(-1); true }
+                                AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { onZap(+1); true }
+                                else -> false
+                            }
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LpControl(
+                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (isPlaying) "Pausar" else "Retomar",
+                        primary = true, compact = compact,
+                        modifier = Modifier.width(btn).focusRequester(controlsFocus),
+                        onClick = onTogglePlay,
+                    )
+                    LpControl(
+                        Icons.AutoMirrored.Filled.PlaylistPlay, "Canais", compact = compact,
+                        modifier = Modifier.width(btn), onClick = onChannels,
+                    )
+                    // qualidade escolhida DENTRO do player e lembrada (painel); abrir canal não pergunta de novo
+                    LpControl(
+                        Icons.Default.HighQuality, "Qualidade", value = qualityLabel, compact = compact,
+                        modifier = Modifier.width(btn), onClick = { onSources(SourcesSection.QUALITY) },
+                    )
+                    LpControl(
+                        Icons.Default.AspectRatio, "Tela/Fonte", value = screenLabel, compact = compact,
+                        modifier = Modifier.width(btn), onClick = { onSources(SourcesSection.SCREEN) },
+                    )
+                    LpControl(
+                        Icons.Default.CalendarToday, "Guia", compact = compact,
+                        modifier = Modifier.width(btn), onClick = onGuide,
+                    )
+                    LpControl(
+                        Icons.Default.SkipNext, "Próx. canal", compact = compact,
+                        modifier = Modifier.width(btn), onClick = onNextChannel,
+                    )
+                }
+            }
+            if (!compact) {
+                Spacer(Modifier.height(6.dp))
+                // dica em texto puro (não finge botão), só teclas que funcionam de verdade
+                Text(
+                    "OK controles · ← canais · → opções · ▲▼ trocar canal · GUIDE guia",
+                    color = HugoColors.TextDim, fontSize = 10.sp, maxLines = 1,
+                    modifier = Modifier.align(Alignment.End),
+                )
+            }
         }
     }
 }
@@ -939,14 +1122,14 @@ private fun LiveError(msg: String, onRetry: () -> Unit, onNext: () -> Unit, modi
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LpGlassFocus(onClick = onRetry, primary = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.focusRequester(focus).height(46.dp)) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.Center).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Refresh, null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
                     Text("Tentar de novo", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             LpGlassFocus(onClick = onNext, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp)) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.Center).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.SkipNext, null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(7.dp))
                     Text("Próximo canal", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

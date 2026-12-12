@@ -668,55 +668,61 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {
-            Box(Modifier.fillMaxSize()) {
-                // ---------- topo: voltar em círculo de vidro + título grande e fino ----------
+            // Painel fino: celular paisagem (altura 360–430dp) usa tamanhos compactos para não
+            // cobrir metade do vídeo; TV (altura ≥500dp) mantém tamanhos legíveis à distância.
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val compact = maxHeight < 500.dp
+                // ---------- topo compacto: voltar em círculo de vidro + título fino ----------
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color(0xCC05051A), Color.Transparent)))
-                        .padding(horizontal = 22.dp, vertical = 16.dp)
+                        .background(Brush.verticalGradient(listOf(Color(0xB305051A), Color.Transparent)))
+                        .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 8.dp else 12.dp)
                         .align(Alignment.TopStart),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ControlButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", showLabel = false, onClick = onBack)
-                    Spacer(Modifier.width(14.dp))
+                    ControlButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", showLabel = false, compact = compact, onClick = onBack)
+                    Spacer(Modifier.width(if (compact) 10.dp else 14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(current.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        current.subtitle?.let { Text(it, color = Color(0xFFCBD5E1), fontSize = 13.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        Text(current.title, color = Color.White, fontSize = if (compact) 18.sp else 23.sp, lineHeight = if (compact) 22.sp else 28.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        current.subtitle?.let { Text(it, color = Color(0xFFCBD5E1), fontSize = if (compact) 11.sp else 12.sp, lineHeight = if (compact) 14.sp else 15.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     if (sleepEndAt != null || sleep == SleepOption.END_OF_EPISODE) {
                         Text(
                             if (sleep == SleepOption.END_OF_EPISODE) "Desliga no fim do episódio" else "Desliga em ${sleepRemainingLabel(sleepEndAt!! - nowMs)}",
-                            color = Color(0xFFFACC15), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xB30B0B22)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+                            color = Color(0xFFFACC15), fontSize = if (compact) 10.sp else 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xB30B0B22)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(999.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(8.dp))
                     }
                     if (isLive) {
                         Row(
-                            Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xCC1A0505)).border(1.dp, Color(0x66EF4444), RoundedCornerShape(999.dp)).padding(horizontal = 11.dp, vertical = 5.dp),
+                            Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xCC1A0505)).border(1.dp, Color(0x66EF4444), RoundedCornerShape(999.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFEF4444)))
-                            Spacer(Modifier.width(7.dp))
-                            Text("AO VIVO", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFEF4444)))
+                            Spacer(Modifier.width(6.dp))
+                            Text("AO VIVO", color = Color.White, fontSize = if (compact) 11.sp else 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }
                     }
                 }
 
-                // ---------- inferior: painel de vidro com seek gradiente + controles ----------
+                // ---------- inferior: painel fino de vidro com seek gradiente + controles ----------
+                // Altura visual estimada: ~103dp no celular (seek 26 + controles 63 + respiros)
+                // e ~128dp na TV — antes eram ~184dp, metade da tela do celular paisagem.
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xCC0B0B22))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 22.dp, vertical = 14.dp)
+                        .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 8.dp else 14.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xB30B0B22))
+                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                        .padding(horizontal = if (compact) 14.dp else 18.dp, vertical = if (compact) 6.dp else 10.dp)
                 ) {
                     if (canSeek) {
                         SeekBar(
+                            compact = compact,
                             positionMs = positionMs,
                             durationMs = durationMs,
                             scrubPosition = scrubPosition,
@@ -730,81 +736,60 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                             onSeekFraction = { f -> exoPlayer.seekTo((f * durationMs).toLong().coerceIn(0, durationMs)); touch() },
                             onSeekBy = { seekBy(it) },
                         )
-                        Spacer(Modifier.height(10.dp))
-                    } else if (isLive) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFEF4444)))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Transmissão ao vivo", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Light)
-                            Spacer(Modifier.weight(1f))
-                            Text("Tela: ${resizeModes[resizeIndex].second}", color = Color(0xFF94A3B8), fontSize = 11.sp)
-                        }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
                     }
+                    // Sem linha de rodapé nem linha "ao vivo": o modo de tela e a velocidade já
+                    // aparecem como valor sob os botões, e o selo AO VIVO fica no topo.
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.Top
                     ) {
                         if (canSeek) {
-                            ControlButton(Icons.Default.Replay10, "Voltar 10 segundos", label = "Voltar 10s") { seekBy(-10_000) }
-                            Spacer(Modifier.width(14.dp))
+                            ControlButton(Icons.Default.Replay10, "Voltar 10 segundos", label = "Voltar 10s", compact = compact) { seekBy(-10_000) }
                         }
                         ControlButton(
                             if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             if (isPlaying) "Pausar" else "Reproduzir",
                             big = true,
                             label = if (isPlaying) "Pausar" else "Reproduzir",
+                            compact = compact,
                             modifier = Modifier.focusRequester(playFocus)
                         ) { togglePlay() }
                         if (canSeek) {
-                            Spacer(Modifier.width(14.dp))
-                            ControlButton(Icons.Default.Forward10, "Avançar 10 segundos", label = "Avançar 10s") { seekBy(10_000) }
+                            ControlButton(Icons.Default.Forward10, "Avançar 10 segundos", label = "Avançar 10s", compact = compact) { seekBy(10_000) }
                         }
-                        Spacer(Modifier.width(14.dp))
-                        ControlButton(Icons.Default.Refresh, "Recarregar", label = "Recarregar") { manualRetry() }
-                        Spacer(Modifier.width(14.dp))
-                        ControlButton(Icons.Default.AspectRatio, "Tela: ${resizeModes[resizeIndex].second}", label = "Tela") {
+                        ControlButton(Icons.Default.Refresh, "Recarregar", label = "Recarregar", compact = compact) { manualRetry() }
+                        ControlButton(Icons.Default.AspectRatio, "Tela: ${resizeModes[resizeIndex].second}", label = "Tela", value = resizeModes[resizeIndex].second, compact = compact) {
                             resizeIndex = (resizeIndex + 1) % resizeModes.size
                             touch()
                         }
-                        Spacer(Modifier.width(14.dp))
-                        ControlButton(Icons.Default.Subtitles, "Legendas e áudio", label = "Legendas") {
+                        ControlButton(Icons.Default.Subtitles, "Legendas e áudio", label = "Legendas", compact = compact) {
                             showTracks = true
                             touch()
                         }
                         if (canSeek) {
-                            Spacer(Modifier.width(14.dp))
-                            ControlButton(Icons.Default.Speed, "Velocidade ${speedLabel(speed)}", label = "Velocidade", value = speedLabel(speed)) {
+                            ControlButton(Icons.Default.Speed, "Velocidade ${speedLabel(speed)}", label = "Velocidade", value = speedLabel(speed), compact = compact) {
                                 speed = nextSpeed(speed)
                                 touch()
                             }
                         }
-                        Spacer(Modifier.width(14.dp))
                         ControlButton(
                             Icons.Default.Bedtime, "Desligar: ${sleep.label}", label = "Desligar",
                             value = if (sleep == SleepOption.OFF) null else if (sleep == SleepOption.END_OF_EPISODE) "fim" else "${sleep.minutes} min",
+                            compact = compact,
                         ) {
                             sleep = SleepOption.cycle(sleep, allowEndOfEpisode = !isLive)
                             sleepEndAt = if (sleep.minutes > 0) System.currentTimeMillis() + sleep.minutes * 60_000L else null
                             touch()
                         }
                         if (queue.isNotEmpty()) {
-                            Spacer(Modifier.width(14.dp))
-                            ControlButton(Icons.Default.SkipNext, "Próximo: ${queue.first().subtitle ?: queue.first().title}", label = "Próximo") {
+                            ControlButton(Icons.Default.SkipNext, "Próximo: ${queue.first().subtitle ?: queue.first().title}", label = "Próximo", compact = compact) {
                                 goNext()
                                 touch()
                             }
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Tela: ${resizeModes[resizeIndex].second}" +
-                            (if (canSeek) "  ·  Velocidade ${speedLabel(speed)}  ·  ◀ ▶ na barra avança/volta 10 s" else ""),
-                        color = Color(0xFF94A3B8),
-                        fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
                 }
             }
         }
@@ -957,11 +942,13 @@ private fun CountdownButton(label: String, primary: Boolean, modifier: Modifier 
 }
 
 /**
- * Barra de progresso fina em gradiente violeta→rosa, polegar claro.
+ * Barra de progresso fina em gradiente violeta→rosa, polegar claro, com os tempos na mesma
+ * linha (atual à esquerda, restante/total à direita) para o painel ficar baixo.
  * Toque busca na hora; arrastar mostra o ponto e busca ao soltar; ◀ ▶ no controle = ±10 s.
  */
 @Composable
 private fun SeekBar(
+    compact: Boolean,
     positionMs: Long,
     durationMs: Long,
     scrubPosition: Float?,
@@ -975,11 +962,13 @@ private fun SeekBar(
     val focused by interaction.collectIsFocusedAsState()
     val fraction = scrubPosition ?: (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     val shownMs = scrubPosition?.let { (it * durationMs).toLong() } ?: positionMs
-    Column(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(formatTime(shownMs), color = Color.White, fontSize = if (compact) 12.sp else 13.sp, lineHeight = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
         BoxWithConstraints(
             Modifier
-                .fillMaxWidth()
-                .height(30.dp)
+                .weight(1f)
+                .height(if (compact) 26.dp else 30.dp)
                 .focusable(interactionSource = interaction)
                 .onPreviewKeyEvent { ev ->
                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1007,24 +996,28 @@ private fun SeekBar(
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
-            Box(Modifier.fillMaxWidth().height(if (focused) 6.dp else 4.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x40FFFFFF)))
+            val track = if (focused) 6.dp else if (compact) 3.dp else 4.dp
+            Box(Modifier.fillMaxWidth().height(track).clip(RoundedCornerShape(3.dp)).background(Color(0x40FFFFFF)))
             if (fraction > 0f) {
-                Box(Modifier.fillMaxWidth(fraction).height(if (focused) 6.dp else 4.dp).clip(RoundedCornerShape(3.dp)).background(PsGradient))
+                Box(Modifier.fillMaxWidth(fraction).height(track).clip(RoundedCornerShape(3.dp)).background(PsGradient))
             }
-            val thumb = if (focused || scrubPosition != null) 18.dp else 14.dp
+            val thumb = if (focused || scrubPosition != null) (if (compact) 16.dp else 18.dp) else (if (compact) 12.dp else 14.dp)
             Box(
                 Modifier.offset(x = (maxWidth - thumb) * fraction).size(thumb).clip(CircleShape)
                     .background(Color.White).border(2.dp, PsPink, CircleShape)
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(formatTime(shownMs), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Light)
-            Text("-" + formatTime((durationMs - shownMs).coerceAtLeast(0)) + "  /  " + formatTime(durationMs), color = Color(0xFFCBD5E1), fontSize = 12.sp)
-        }
+        Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
+        Text("-" + formatTime((durationMs - shownMs).coerceAtLeast(0)) + "  /  " + formatTime(durationMs), color = Color(0xFFCBD5E1), fontSize = if (compact) 11.sp else 12.sp, lineHeight = if (compact) 14.sp else 16.sp, maxLines = 1)
     }
 }
 
-/** Controle circular de vidro com rótulo embaixo; foco (ou o play grande) = gradiente violeta→rosa + borda clara. */
+/**
+ * Controle circular de vidro com rótulo embaixo; foco (ou o play grande) = gradiente
+ * violeta→rosa + borda clara. A coluna inteira (círculo + rótulo) é a área de toque/foco:
+ * no celular o toque acerta fácil mesmo com o círculo menor, e no D-pad ◀ ▶ navega e o
+ * OK aciona. Compacto (celular paisagem): círculo 38dp, play 44dp; TV: 46dp/54dp.
+ */
 @Composable
 private fun ControlButton(
     icon: ImageVector,
@@ -1033,17 +1026,25 @@ private fun ControlButton(
     big: Boolean = false,
     /** rótulo embaixo do círculo (null = só o círculo, ex.: voltar do topo) */
     label: String? = null,
-    /** valor atual embaixo do rótulo (ex.: "1,5x", "30 min") */
+    /** valor atual embaixo do rótulo (ex.: "1,5x", "30 min", "Ajustar") */
     value: String? = null,
     showLabel: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "psFocus")
-    val circle = if (big) 62.dp else 48.dp
+    val circle = when {
+        big && compact -> 44.dp
+        big -> 54.dp
+        compact -> 38.dp
+        else -> 46.dp
+    }
     Column(
-        modifier.width(if (showLabel) 72.dp else circle),
+        modifier
+            .width(if (showLabel) (if (compact) 58.dp else 64.dp) else circle)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -1052,17 +1053,16 @@ private fun ControlButton(
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(CircleShape)
                 .then(if (focused || big) Modifier.background(PsGradient) else Modifier.background(Color(0x1AFFFFFF)))
-                .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color(0x33FFFFFF), CircleShape)
-                .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+                .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color(0x33FFFFFF), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(if (big) 32.dp else 23.dp))
+            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(if (big) (if (compact) 26.dp else 30.dp) else (if (compact) 20.dp else 22.dp)))
         }
         if (showLabel && label != null) {
-            Spacer(Modifier.height(5.dp))
-            Text(label, color = if (focused) Color.White else Color(0xFFCBD5E1), fontSize = 11.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+            Spacer(Modifier.height(if (compact) 2.dp else 3.dp))
+            Text(label, color = if (focused) Color.White else Color(0xFFCBD5E1), fontSize = if (compact) 10.sp else 11.sp, lineHeight = if (compact) 12.sp else 13.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (value != null) {
-                Text(value, color = PsCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(value, color = PsCyan, fontSize = if (compact) 9.sp else 10.sp, lineHeight = if (compact) 11.sp else 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
