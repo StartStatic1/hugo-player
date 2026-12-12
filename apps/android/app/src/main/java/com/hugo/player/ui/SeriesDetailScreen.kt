@@ -775,6 +775,7 @@ fun SeriesDetailScreen(
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val screenW = maxWidth
+            val screenH = maxHeight
             val landscape = maxWidth > maxHeight
             // escala pela altura disponível: 360dp -> 0,67 · 430dp -> 0,80 · TV 540dp -> 1
             val s = (maxHeight.value / 540f).coerceIn(0.62f, 1.1f)
@@ -813,20 +814,20 @@ fun SeriesDetailScreen(
                             val leftW = (screenW.value * 0.185f).coerceIn(124f, 248f).dp
                             val rightW = (screenW.value * 0.27f).coerceIn(210f, 330f).dp
                             val thumbW = when {
-                                maxHeight < 470.dp -> 84.dp
-                                maxHeight < 560.dp -> 96.dp
+                                screenH < 470.dp -> 84.dp
+                                screenH < 560.dp -> 96.dp
                                 screenW >= 1150.dp -> 148.dp
                                 else -> 112.dp
                             }
                             Row(Modifier.fillMaxSize().padding(horizontal = pad)) {
                                 LeftColumn(
                                     Modifier.width(leftW).fillMaxHeight(),
-                                    s = s, fillHeight = true, posterMaxH = (maxHeight.value * 0.40f).dp,
+                                    s = s, fillHeight = true, posterMaxH = (screenH.value * 0.40f).dp,
                                 )
                                 Spacer(Modifier.width((20f * s).coerceIn(12f, 20f).dp))
                                 CenterColumn(
                                     Modifier.weight(1f).fillMaxHeight(), thumbW, plotLines,
-                                    sideFocus = true, s = s, compact = maxHeight < 560.dp,
+                                    sideFocus = true, s = s, compact = screenH < 560.dp,
                                 )
                                 Spacer(Modifier.width((20f * s).coerceIn(12f, 20f).dp))
                                 SynopsisPanel(
@@ -945,7 +946,7 @@ fun SeriesDetailScreen(
                         }
                     }
                 }
-                if (maxHeight >= 500.dp) FooterHints()
+                if (screenH >= 500.dp) FooterHints()
             }
         }
     }

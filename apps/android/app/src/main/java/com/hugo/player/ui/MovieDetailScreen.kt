@@ -575,6 +575,8 @@ fun MovieDetailScreen(
         )
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            val screenW = maxWidth
+            val screenH = maxHeight
             val landscape = maxWidth > maxHeight && maxWidth >= 600.dp
             // escala pela altura disponível: 360dp -> 0,67 · 430dp -> 0,80 · TV 540dp -> 1
             val s = (maxHeight.value / 540f).coerceIn(0.62f, 1.1f)
@@ -607,7 +609,7 @@ fun MovieDetailScreen(
                     // distribuídos no resto; Semelhantes só quando sobra altura
                     // de verdade (>= 600dp) — em 360–540dp ele empurraria os
                     // botões para fora (continua no retrato/telas altas)
-                    val showSimilar = similar.isNotEmpty() && maxHeight >= 600.dp
+                    val showSimilar = similar.isNotEmpty() && screenH >= 600.dp
                     BoxWithConstraints(
                         Modifier.weight(1f).fillMaxWidth()
                             .padding(horizontal = pad, vertical = (14f * s).coerceIn(8f, 14f).dp)
@@ -625,7 +627,7 @@ fun MovieDetailScreen(
                         }
                     }
                     if (showSimilar) {
-                        val stripH = (maxHeight.value * 0.24f).coerceIn(110f, 160f)
+                        val stripH = (screenH.value * 0.24f).coerceIn(110f, 160f)
                         Column(Modifier.fillMaxWidth().height(stripH.dp).padding(horizontal = pad)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(50)).background(HugoGradient))
@@ -639,7 +641,7 @@ fun MovieDetailScreen(
                             )
                         }
                     }
-                    if (maxHeight >= 500.dp) FooterHints()
+                    if (screenH >= 500.dp) FooterHints()
                 } else {
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState())
@@ -650,8 +652,8 @@ fun MovieDetailScreen(
                         }
                         Spacer(Modifier.height(20.dp))
                         Details(
-                            titleSize = (maxWidth.value * 0.085f).coerceIn(28f, 36f),
-                            s = (maxWidth.value / 430f).coerceIn(0.85f, 1f),
+                            titleSize = (screenW.value * 0.085f).coerceIn(28f, 36f),
+                            s = (screenW.value / 430f).coerceIn(0.85f, 1f),
                             fillHeight = false, showFacts = true,
                         )
                         if (similar.isNotEmpty()) {

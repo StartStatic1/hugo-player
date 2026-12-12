@@ -340,6 +340,7 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
     @Composable
     fun MainArea(modifier: Modifier, s: Float, fillHeight: Boolean) {
         BoxWithConstraints(modifier) {
+            val areaW = maxWidth
             val tileGap = (14f * s).coerceIn(10f, 14f).dp
             val tileW = (maxWidth - tileGap * 2) / 3
             // escala local: altura real da área vs. altura "de mockup" (377dp),
@@ -370,7 +371,7 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                         fontSize = headerFont.sp,
                         tagline = if (showTagline) "Seu leitor de listas" else null,
                     )
-                    if (maxWidth >= 380.dp) {
+                    if (areaW >= 380.dp) {
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
@@ -459,6 +460,7 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
     // coluna esquerda para a direita (Playlist completa + Plano VIP) ter a
     // altura toda. Retrato empilha e pode rolar.
     BoxWithConstraints(Modifier.fillMaxSize().hugoBackdrop()) {
+        val screenH = maxHeight
         val s = (maxHeight.value / 540f).coerceIn(0.62f, 1f)
         val sideBySide = maxWidth >= 640.dp && maxWidth > maxHeight
         if (sideBySide) {
@@ -476,7 +478,7 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                         MainArea(Modifier.weight(1f).fillMaxWidth(), s, fillHeight = true)
                         if (continueItems.isNotEmpty()) {
                             Spacer(Modifier.height((10f * s).coerceIn(6f, 10f).dp))
-                            ContinueBlock(compact = maxHeight < 500.dp)
+                            ContinueBlock(compact = screenH < 500.dp)
                         }
                     }
                     Column(
@@ -489,7 +491,7 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                 }
                 // dicas de tecla só onde há altura (TV); no celular deitado
                 // essa altura vai para Playlist/VIP continuarem legíveis
-                if (maxHeight >= 470.dp) {
+                if (screenH >= 470.dp) {
                     Spacer(Modifier.height(10.dp))
                     HugoFooterHint(left = playlistName)
                 }
