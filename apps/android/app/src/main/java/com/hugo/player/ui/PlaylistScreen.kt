@@ -4,6 +4,7 @@ import com.hugo.player.ui.components.hugoBackdrop
 
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
+import com.hugo.player.ui.components.NoExtractEditText
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -813,6 +814,37 @@ fun HugoTextField(
     placeholder: String? = null,
 ) {
     val tv = rememberTvTextInput()
+    if (!tv.isTv) {
+        // Celular: campo nativo sem o modo tela-cheia do teclado — digita
+        // dentro do popup, o teclado abre embaixo (ver NoExtractEditText).
+        // Visual igual ao de antes: mesma caixa, rótulo pequeno em cima.
+        var focused by remember { mutableStateOf(false) }
+        val shape = RoundedCornerShape(10.dp)
+        Box(
+            modifier.fillMaxWidth().height(52.dp)
+                .clip(shape)
+                .background(Color.White.copy(alpha = if (focused) 0.04f else 0.03f))
+                .border(1.dp, if (focused) HugoColors.Pink else Color.White.copy(alpha = 0.18f), shape)
+                .onFocusChanged { focused = it.hasFocus },
+        ) {
+            Text(
+                label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (focused) Color(0xFFC4B5FD) else HugoColors.TextMuted,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 5.dp, end = 14.dp),
+            )
+            NoExtractEditText(
+                value = value,
+                onChange = onChange,
+                hint = placeholder,
+                keyboardType = if (isPin) KeyboardType.NumberPassword else keyboardType,
+                isPassword = isPin,
+                hintColor = HugoColors.TextDim,
+                topPaddingDp = 16,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        return
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onChange,

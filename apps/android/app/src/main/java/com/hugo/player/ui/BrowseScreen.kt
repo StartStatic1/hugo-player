@@ -8,6 +8,7 @@ import com.hugo.player.data.MovieDedup
 
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
+import com.hugo.player.ui.components.NoExtractEditText
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -297,7 +299,32 @@ fun BrowseScreen(
             }
             Spacer(Modifier.width(24.dp))
             val searchInput = rememberTvTextInput()
-            OutlinedTextField(
+            if (!searchInput.isTv) {
+                // celular: mesma pílula, campo nativo sem teclado tela-cheia
+                var searchFocused by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.weight(1f).widthIn(max = 540.dp).height(50.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = if (searchFocused) 0.05f else 0.035f))
+                        .border(1.dp, if (searchFocused) HugoColors.Pink else Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                        .onFocusChanged { searchFocused = it.hasFocus }
+                        .padding(start = 16.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted)
+                    NoExtractEditText(
+                        value = vm.query, onChange = vm::updateQuery,
+                        hint = "Buscar em ${type.title}", hintColor = HugoColors.TextDim,
+                        imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH,
+                        onImeAction = { focusManager.clearFocus(); runCatching { gridFocus.requestFocus() } },
+                        startPaddingDp = 10, endPaddingDp = 4,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    if (vm.query.isNotEmpty()) IconButton(onClick = { vm.updateQuery("") }) {
+                        Icon(Icons.Default.Clear, "Limpar busca", tint = HugoColors.TextMuted)
+                    }
+                }
+            } else OutlinedTextField(
                 value = vm.query,
                 onValueChange = vm::updateQuery,
                 readOnly = searchInput.readOnly,

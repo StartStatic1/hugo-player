@@ -10,6 +10,7 @@ import com.hugo.player.data.AppSettings
 import androidx.compose.foundation.layout.heightIn
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
+import com.hugo.player.ui.components.NoExtractEditText
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.material3.LocalTextStyle
@@ -600,7 +601,29 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                 Spacer(Modifier.weight(1f))
                 if (searchOpen || vm.query.isNotBlank()) {
                     val searchInput = rememberTvTextInput()
-                    OutlinedTextField(
+                    if (!searchInput.isTv) {
+                        // celular: mesma pílula, campo nativo sem teclado tela-cheia
+                        var searchFocused by remember { mutableStateOf(false) }
+                        Row(
+                            Modifier.width(if (w >= 840.dp) 300.dp else 220.dp).height(44.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(LtGlassPanel)
+                                .border(1.dp, if (searchFocused) LtPink else LtBorder, RoundedCornerShape(999.dp))
+                                .onFocusChanged { searchFocused = it.hasFocus }
+                                .padding(start = 14.dp, end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted, modifier = Modifier.size(18.dp))
+                            NoExtractEditText(
+                                value = vm.query, onChange = vm::updateQuery,
+                                hint = "Buscar canais...", hintColor = HugoColors.TextDim, textSizeSp = 13f,
+                                imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH,
+                                onImeAction = { focusManager.moveFocus(FocusDirection.Down) },
+                                startPaddingDp = 8, endPaddingDp = 4,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    } else OutlinedTextField(
                         value = vm.query,
                         onValueChange = vm::updateQuery,
                         readOnly = searchInput.readOnly,

@@ -317,7 +317,10 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                         Spacer(Modifier.height(16.dp))
                         Label("User-Agent")
                         val uaInput = rememberTvTextInput()
-                        OutlinedTextField(
+                        if (!uaInput.isTv) {
+                            // celular: campo sem teclado tela-cheia (HugoTextField)
+                            HugoTextField(ua, { ua = it }, "User-Agent")
+                        } else OutlinedTextField(
                             value = ua, onValueChange = { ua = it }, readOnly = uaInput.readOnly,
                             modifier = Modifier.fillMaxWidth().tvTextInput(uaInput), singleLine = true, textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
                             shape = RoundedCornerShape(13.dp),

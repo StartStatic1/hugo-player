@@ -522,27 +522,30 @@ fun MovieDetailScreen(
     }
 
     Box(Modifier.fillMaxSize().hugoBackdrop()) {
-        // pôster meio transparente ao fundo, desfocado e escurecido p/ leitura
+        // pôster ao fundo bem presente, leve desfoque e véu escuro equilibrado:
+        // a imagem aparece (antes quase sumia) e o texto continua legível —
+        // mais escuro à esquerda/embaixo, onde ficam pôster e botões, e mais
+        // aberto à direita, onde a foto respira atrás dos detalhes.
         // (blur só no Android 12+; abaixo ficam o alpha + o véu escuro)
         poster?.let { p ->
             SubcomposeAsyncImage(
                 model = p, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(16.dp)
+                modifier = Modifier.fillMaxSize().blur(10.dp)
                     .graphicsLayer { scaleX = 1.08f; scaleY = 1.08f },
-                alpha = 0.42f,
+                alpha = 0.68f,
             )
         }
         Box(
             Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xB3070818), Color(0x730A0A1E), Color(0x8C1B0F33)),
+                    listOf(Color(0xB3070818), Color(0x660A0A1E), Color(0x401B0F33)),
                 )
             )
         )
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.Transparent, Color(0x99070818)),
+                    listOf(Color(0x33070818), Color.Transparent, Color(0x80070818)),
                 )
             )
         )

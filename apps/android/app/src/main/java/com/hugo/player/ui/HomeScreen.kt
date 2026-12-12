@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -449,14 +451,33 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
             )
         }
         Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 2.dp, horizontal = 2.dp)) {
-            items(continueItems, key = { it.key }) { item ->
-                ContinueCard(
-                    item, loading = opening == item.key,
-                    cardWidth = if (compact) 216.dp else 256.dp,
-                    cardHeight = if (compact) 56.dp else 82.dp,
-                    onClick = { openContinue(item) }, onMenu = { menuFor = item },
-                )
+        // fileira rolável pros lados (arrastar no celular, ←/→ no controle):
+        // sem limite de itens; a setinha + fade na direita avisam que tem mais
+        val continueState = rememberLazyListState()
+        Box {
+            LazyRow(
+                state = continueState,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(vertical = 2.dp, horizontal = 2.dp),
+            ) {
+                items(continueItems, key = { it.key }) { item ->
+                    ContinueCard(
+                        item, loading = opening == item.key,
+                        cardWidth = if (compact) 216.dp else 256.dp,
+                        cardHeight = if (compact) 56.dp else 82.dp,
+                        onClick = { openContinue(item) }, onMenu = { menuFor = item },
+                    )
+                }
+            }
+            if (continueState.canScrollForward) {
+                Box(
+                    Modifier.align(Alignment.CenterEnd).width(44.dp)
+                        .height(if (compact) 56.dp else 82.dp)
+                        .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xCC07080F)))),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Icon(Icons.Rounded.ChevronRight, "Tem mais — role para o lado", tint = Color.White, modifier = Modifier.size(22.dp))
+                }
             }
         }
     }
