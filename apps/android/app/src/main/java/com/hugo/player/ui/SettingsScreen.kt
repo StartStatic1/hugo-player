@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -72,6 +73,11 @@ import com.hugo.player.data.WatchHistory
 import com.hugo.player.player.StreamTypes
 import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
+import com.hugo.player.ui.components.HugoFocusGradient
+import com.hugo.player.ui.components.HugoFooterHint
+import com.hugo.player.ui.components.HugoMark
+import com.hugo.player.ui.components.HugoPillButton
+import com.hugo.player.ui.components.HugoWordmark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -184,8 +190,11 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
         Row(Modifier.fillMaxSize()) {
             // ── menu lateral ──
             Column(
-                Modifier.width(if (compact) 72.dp else 250.dp).fillMaxHeight()
-                    .background(Color(0xFF0D0F1A))
+                Modifier.width(if (compact) 76.dp else 264.dp).fillMaxHeight()
+                    .padding(start = 16.dp, top = 16.dp, bottom = 16.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(HugoColors.Glass)
+                    .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(20.dp))
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = if (compact) 8.dp else 14.dp, vertical = 18.dp)
                     // entrar no menu (vindo do painel) cai sempre no item ativo
@@ -194,8 +203,16 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (!compact) {
-                    Text("Configurações", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
-                    Text("Hugo Player v${BuildConfig.VERSION_NAME}", color = HugoColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, bottom = 12.dp))
+                    Row(
+                        Modifier.padding(start = 4.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HugoMark(size = 42.dp)
+                        Spacer(Modifier.width(11.dp))
+                        HugoWordmark(fontSize = 17.sp, showUnderline = false)
+                    }
+                    Text("Configurações", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
+                    Text("Hugo Player v${BuildConfig.VERSION_NAME}", color = HugoColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, bottom = 14.dp))
                 }
                 SettingsCat.entries.forEach { cat ->
                     RailItem(
@@ -216,9 +233,10 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 28.dp, vertical = 22.dp)
             ) {
-                Text(selected.label, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(selected.label, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
                 Text(selected.hint, color = HugoColors.TextMuted, fontSize = 13.sp)
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(20.dp))
 
                 when (selected) {
                     SettingsCat.INFO -> {
@@ -253,20 +271,11 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                         }
                         // renovar a licença do Player (só na build do site — a da Play não pode ter link de pagamento externo)
                         if (context.packageName != "com.hugoplayer.app") {
-                            FocusSurface(
+                            HugoPillButton(
+                                label = "Renovar licença", primary = true,
                                 onClick = { showRenew = true },
-                                modifier = Modifier.fillMaxWidth().height(52.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                color = HugoColors.Accent,
-                                focusedColor = HugoColors.Accent,
-                                focusBorderWidth = 2.dp,
-                                focusBorderColor = Color.White,
-                                focusScale = 1.02f,
-                            ) { _ ->
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("Renovar licença", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
+                                modifier = Modifier.fillMaxWidth().height(54.dp),
+                            )
                             Spacer(Modifier.height(14.dp))
                         }
                         // largura total: deixa claro que o app não é só para celular
@@ -301,12 +310,19 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                         OutlinedTextField(
                             value = ua, onValueChange = { ua = it }, readOnly = uaInput.readOnly,
                             modifier = Modifier.fillMaxWidth().tvTextInput(uaInput), singleLine = true, textStyle = LocalTextStyle.current.copy(fontSize = 13.sp),
+                            shape = RoundedCornerShape(13.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                focusedBorderColor = HugoColors.Pink, unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
+                                focusedContainerColor = Color.White.copy(alpha = 0.04f), unfocusedContainerColor = Color.White.copy(alpha = 0.03f),
+                                cursorColor = HugoColors.Pink,
+                            ),
                             supportingText = if (uaInput.isTv && !uaInput.editing) ({ Text("OK para editar", fontSize = 10.sp, color = HugoColors.TextDim) }) else null,
                         )
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { AppSettings.userAgent = ua.trim(); message = "User-Agent salvo" }, colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) { Text("Salvar", fontSize = 13.sp) }
-                            OutlinedButton(onClick = { ua = StreamTypes.DEFAULT_USER_AGENT; AppSettings.userAgent = StreamTypes.DEFAULT_USER_AGENT; message = "User-Agent padrão" }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) { Text("Padrão", fontSize = 13.sp) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            HugoPillButton(label = "Salvar", primary = true, onClick = { AppSettings.userAgent = ua.trim(); message = "User-Agent salvo" }, modifier = Modifier.height(46.dp))
+                            HugoPillButton(label = "Padrão", onClick = { ua = StreamTypes.DEFAULT_USER_AGENT; AppSettings.userAgent = StreamTypes.DEFAULT_USER_AGENT; message = "User-Agent padrão" }, modifier = Modifier.height(46.dp))
                         }
                     }
 
@@ -329,7 +345,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                             }
                         }
                         // linha inteira focável (controle remoto: OK liga/desliga), com borda no foco
-                        FocusSurface(onClick = { toggleLock() }, color = HugoColors.CardAlt, focusedColor = HugoColors.Accent.copy(alpha = 0.35f), focusScale = 1f, focusBorderWidth = 2.dp, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) { _ ->
+                        FocusSurface(onClick = { toggleLock() }, focusedGradient = HugoFocusGradient, focusScale = 1f, focusBorderWidth = 2.dp, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { _ ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Bloquear categorias adultas: " + if (lockOn) "LIGADO" else "desligado", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -341,8 +357,8 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         FocusSurface(
                             onClick = { enableAfterSet = false; pinStep = if (AdultLock.hasPin(context)) "verify" else "new" },
-                            color = HugoColors.CardAlt, focusedColor = HugoColors.Accent.copy(alpha = 0.35f), focusScale = 1f, focusBorderWidth = 2.dp, shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            focusedGradient = HugoFocusGradient, focusScale = 1f, focusBorderWidth = 2.dp, shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
                         ) { _ ->
                             Text(if (AdultLock.hasPin(context)) "Alterar PIN" else "Definir PIN", color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp))
                         }
@@ -359,7 +375,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                                 Text("Lista salva no aparelho", color = Color.White, fontSize = 14.sp)
                                 Text("${"%.1f".format(cacheSize / 1_048_576.0)} MB", color = HugoColors.TextMuted, fontSize = 12.sp)
                             }
-                            OutlinedButton(onClick = {
+                            HugoPillButton(label = "Limpar", onClick = {
                                 scope.launch {
                                     runCatching { CatalogRepository.get(context).clearLocalCatalog() }
                                     PlaylistRepository.clearAllSync(context)
@@ -367,7 +383,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                                     cacheSize = withContext(Dispatchers.IO) { CatalogRepository.storageBytes(context) }
                                     message = "Lista do aparelho apagada. Ela será baixada de novo ao abrir a playlist."
                                 }
-                            }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("Limpar", fontSize = 12.sp) }
+                            }, modifier = Modifier.height(44.dp))
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -380,8 +396,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             I18n.LANGS.forEach { (code, name) ->
                                 val on = I18n.lang == code
-                                if (on) Button(onClick = { }, colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { androidx.compose.material3.Text("✓ " + name, fontSize = 13.sp) }
-                                else OutlinedButton(onClick = { I18n.set(code) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { androidx.compose.material3.Text(name, fontSize = 13.sp) }
+                                Chip(if (on) "✓ " + name else name, on) { if (!on) I18n.set(code) }
                             }
                         }
                         Spacer(Modifier.height(10.dp))
@@ -391,8 +406,8 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("auto" to "Automático", "on" to "Sempre ligado", "off" to "Desligado").forEach { (code, name) ->
-                                if (dnsMode == code) Button(onClick = { }, colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { androidx.compose.material3.Text("✓ " + tr(name), fontSize = 13.sp) }
-                                else OutlinedButton(onClick = { AppSettings.secureDns = code; dnsMode = code }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { androidx.compose.material3.Text(tr(name), fontSize = 13.sp) }
+                                val on = dnsMode == code
+                                Chip(if (on) "✓ " + tr(name) else tr(name), on) { if (!on) { AppSettings.secureDns = code; dnsMode = code } }
                             }
                         }
                         if (VpnManager.isEnabled) {
@@ -400,7 +415,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                             VpnSettings(onMessage = { message = it })
                         }
                         Spacer(Modifier.height(10.dp))
-                        OutlinedButton(onClick = { WatchHistory.clearContinue(context); message = "Continuar assistindo limpo" }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 6.dp)) { Text("Limpar continuar assistindo", fontSize = 13.sp) }
+                        HugoPillButton(label = "Limpar continuar assistindo", onClick = { WatchHistory.clearContinue(context); message = "Continuar assistindo limpo" }, modifier = Modifier.fillMaxWidth().height(48.dp))
                     }
 
                     SettingsCat.DIAG -> Panel {
@@ -413,12 +428,12 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                             Text(
                                 log.lineSequence().take(30).joinToString("\n"),
                                 color = HugoColors.TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.fillMaxWidth().background(HugoColors.CardAlt, RoundedCornerShape(8.dp)).padding(8.dp),
+                                modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(12.dp)).padding(10.dp),
                             )
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { copy("Erro", log) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("Copiar", fontSize = 12.sp) }
-                                OutlinedButton(onClick = { CrashLog.clear(context); crash = null; message = "Registro apagado" }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("Apagar", fontSize = 12.sp) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                HugoPillButton(label = "Copiar", onClick = { copy("Erro", log) }, modifier = Modifier.height(44.dp))
+                                HugoPillButton(label = "Apagar", onClick = { CrashLog.clear(context); crash = null; message = "Registro apagado" }, modifier = Modifier.height(44.dp))
                             }
                         }
                     }
@@ -449,8 +464,10 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                     }
                 }
 
-                message?.let { Spacer(Modifier.height(12.dp)); Text(it, color = HugoColors.Accent, fontSize = 13.sp) }
-                Spacer(Modifier.height(24.dp))
+                message?.let { Spacer(Modifier.height(12.dp)); Text(it, color = Color(0xFFC4B5FD), fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                Spacer(Modifier.height(22.dp))
+                HugoFooterHint(left = "Hugo Player v${BuildConfig.VERSION_NAME}")
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -485,12 +502,13 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
         Dialog(onDismissRequest = { if (renewBusy == null) { showRenew = false; renewError = null } }) {
             Column(
                 Modifier.widthIn(max = 480.dp)
-                    .background(HugoColors.Card, RoundedCornerShape(20.dp))
-                    .border(1.dp, Color(0xFF1F2638), RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(HugoColors.Panel)
+                    .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(20.dp))
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Renovar licença", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Renovar licença", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 Text("A renovação soma aos dias que ainda restam.", color = HugoColors.TextMuted, fontSize = 13.sp)
                 plans.forEach { (plan, name, price) ->
                     val busy = renewBusy == plan
@@ -514,17 +532,16 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = HugoColors.CardAlt,
-                        focusedColor = HugoColors.Accent.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        focusedGradient = HugoFocusGradient,
                         focusBorderWidth = 2.dp,
                         focusBorderColor = Color.White,
                         focusScale = 1.02f,
                     ) { _ ->
                         Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text(price, color = HugoColors.Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(price, color = Color(0xFFF9A8D4), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             if (busy) {
                                 Spacer(Modifier.width(10.dp))
                                 CircularProgressIndicator(Modifier.size(16.dp), color = HugoColors.Accent, strokeWidth = 2.dp)
@@ -534,9 +551,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                 }
                 renewError?.let { Text(it, color = Color(0xFFF87171), fontSize = 13.sp) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { if (renewBusy == null) { showRenew = false; renewError = null } }) {
-                        Text("Cancelar", color = HugoColors.TextMuted)
-                    }
+                    HugoPillButton(label = "Cancelar", onClick = { if (renewBusy == null) { showRenew = false; renewError = null } })
                 }
             }
         }
@@ -579,22 +594,43 @@ private fun RailItem(label: String, icon: ImageVector, compact: Boolean, active:
     FocusSurface(
         onClick = onClick,
         onFocused = onFocused,
-        modifier = modifier.fillMaxWidth().height(50.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = if (active) HugoColors.Accent.copy(alpha = 0.16f) else Color.Transparent,
-        focusedColor = HugoColors.Accent.copy(alpha = 0.32f),
+        modifier = modifier.fillMaxWidth().height(52.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.03f),
+        selected = active,
+        selectedGradient = HugoFocusGradient,
+        focusedGradient = HugoFocusGradient,
         focusBorderWidth = 2.dp,
-        focusBorderColor = HugoColors.Accent,
+        focusBorderColor = Color.White,
+        borderColor = Color.White.copy(alpha = 0.06f),
         focusScale = 1.02f,
     ) { focused ->
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            // barra do item ativo
-            Box(Modifier.width(4.dp).fillMaxHeight().padding(vertical = 10.dp).clip(RoundedCornerShape(2.dp)).background(if (active) HugoColors.Accent else Color.Transparent))
-            Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
-            Icon(icon, contentDescription = label, tint = if (active || focused) Color.White else HugoColors.TextMuted, modifier = Modifier.size(22.dp))
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = if (compact) 0.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
+        ) {
+            Icon(
+                icon, contentDescription = label,
+                tint = if (active || focused) Color.White else HugoColors.TextMuted,
+                modifier = Modifier.size(22.dp),
+            )
             if (!compact) {
                 Spacer(Modifier.width(12.dp))
-                Text(label, color = if (active || focused) Color.White else HugoColors.TextMuted, fontSize = 15.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    label,
+                    color = if (active || focused) Color.White else Color(0xFFD6DCEC),
+                    fontSize = 15.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (active) {
+                    Icon(
+                        Icons.Rounded.ChevronRight, null,
+                        tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
     }
@@ -626,18 +662,19 @@ private fun InfoCard(
                     }
                 }
             ),
-        shape = RoundedCornerShape(14.dp),
-        color = HugoColors.Card,
-        focusedColor = HugoColors.CardAlt,
+        shape = RoundedCornerShape(17.dp),
+        focusedGradient = androidx.compose.ui.graphics.Brush.horizontalGradient(
+            listOf(HugoColors.Accent.copy(alpha = 0.40f), HugoColors.Pink.copy(alpha = 0.32f))
+        ),
         focusBorderWidth = 2.dp,
-        focusBorderColor = HugoColors.Accent,
+        focusBorderColor = Color.White,
         focusScale = 1.02f,
     ) { focused ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(label.uppercase(), color = HugoColors.TextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
                 Spacer(Modifier.height(4.dp))
-                Text(value, color = valueColor, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(value, color = valueColor, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (caption != null && (focused || onClick == null)) {
                     Spacer(Modifier.height(3.dp))
                     Text(caption, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1)
@@ -648,22 +685,45 @@ private fun InfoCard(
     }
 }
 
+/** Painel de vidro escuro que agrupa os controles de uma categoria. */
 @Composable
 private fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(HugoColors.Card, RoundedCornerShape(14.dp)).padding(16.dp), content = content)
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(HugoColors.Glass)
+            .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(18.dp))
+            .padding(20.dp),
+        content = content,
+    )
 }
 
 @Composable
 private fun Label(text: String) {
-    Text(text.uppercase(), color = HugoColors.TextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
-    Spacer(Modifier.height(8.dp))
+    Text(text.uppercase(), color = HugoColors.TextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp)
+    Spacer(Modifier.height(9.dp))
 }
 
+/** Chip de opção: selecionado acende o gradiente; foco com borda clara. */
 @Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val bg = if (selected) HugoColors.Accent else HugoColors.CardAlt
-    val fg = if (selected) Color.White else HugoColors.TextMuted
-    Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = fg), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text(label, fontSize = 12.sp) }
+    FocusSurface(
+        onClick = onClick,
+        selected = selected,
+        selectedGradient = HugoFocusGradient,
+        focusedGradient = HugoFocusGradient,
+        shape = RoundedCornerShape(50),
+        focusScale = 1.04f,
+        modifier = Modifier.height(42.dp),
+    ) { focused ->
+        Box(Modifier.align(Alignment.Center).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Text(
+                label,
+                color = if (selected || focused) Color.White else HugoColors.TextMuted,
+                fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            )
+        }
+    }
 }
 
 /** Botão grande de link (Site e suporte): ícone grande à esquerda, título e subtítulo; foco = borda na cor do botão. */
@@ -673,8 +733,7 @@ private fun LinkButton(title: String, subtitle: String, accent: Color, modifier:
         onClick = onClick,
         modifier = modifier.height(112.dp),
         shape = RoundedCornerShape(18.dp),
-        color = HugoColors.Card,
-        focusedColor = accent.copy(alpha = 0.16f).compositeOver(HugoColors.Card),
+        focusedColor = accent.copy(alpha = 0.16f).compositeOver(HugoColors.GlassLight),
         focusBorderWidth = 3.dp,
         focusBorderColor = accent,
         focusScale = 1.03f,
@@ -686,7 +745,7 @@ private fun LinkButton(title: String, subtitle: String, accent: Color, modifier:
             ) { icon() }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Spacer(Modifier.height(3.dp))
                 Text(subtitle, color = if (focused) Color.White.copy(alpha = 0.85f) else HugoColors.TextMuted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -733,14 +792,14 @@ private fun VpnSettings(onMessage: (String) -> Unit) {
         Switch(checked = auto, onCheckedChange = { auto = it; VpnManager.autoEnabled = it }, colors = SwitchDefaults.colors(checkedTrackColor = HugoColors.Accent))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = {
+        HugoPillButton(label = tr("Importar .conf") + " ($country)", onClick = {
             runCatching { picker.launch(arrayOf("*/*")) }.onFailure { onMessage(tr("Sem seletor de arquivos neste aparelho")) }
-        }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text(tr("Importar .conf") + " ($country)", fontSize = 12.sp) }
-        if (status == VpnManager.Status.ON) OutlinedButton(onClick = {
+        }, modifier = Modifier.height(44.dp))
+        if (status == VpnManager.Status.ON) HugoPillButton(label = tr("Desligar VPN"), onClick = {
             scope.launch { VpnManager.disconnect(); onMessage(tr("VPN desligada")) }
-        }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text(tr("Desligar VPN"), fontSize = 12.sp) }
-        if (countries.isNotEmpty()) OutlinedButton(onClick = {
+        }, modifier = Modifier.height(44.dp))
+        if (countries.isNotEmpty()) HugoPillButton(label = tr("Remover"), onClick = {
             scope.launch { VpnManager.disconnect(); VpnManager.removeConfig(country); countries = VpnManager.countries(); onMessage(tr("Config da VPN removida")) }
-        }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text(tr("Remover"), fontSize = 12.sp) }
+        }, modifier = Modifier.height(44.dp))
     }
 }

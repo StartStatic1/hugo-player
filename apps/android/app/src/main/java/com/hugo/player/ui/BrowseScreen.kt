@@ -10,6 +10,7 @@ import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
 import android.app.Application
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -45,7 +46,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,9 +59,14 @@ import com.hugo.player.data.db.CategoryEntity
 import com.hugo.player.data.db.ChannelEntity
 import com.hugo.player.ui.components.ChannelLogo
 import com.hugo.player.ui.components.CategoryRow
+import com.hugo.player.ui.components.EmptyState
 import com.hugo.player.ui.components.FocusSurface
+import com.hugo.player.ui.components.HugoBreadcrumb
 import com.hugo.player.ui.components.HugoColors
+import com.hugo.player.ui.components.HugoFocusGradient
 import com.hugo.player.ui.components.HugoIconButton
+import com.hugo.player.ui.components.HugoMark
+import com.hugo.player.ui.components.HugoWordmark
 import com.hugo.player.ui.components.PosterCard
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -269,18 +274,24 @@ fun BrowseScreen(
     }
 
     Column(Modifier.fillMaxSize().hugoBackdrop()) {
-        Row(Modifier.fillMaxWidth().background(Color(0xCC14142E)).padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Topo no estilo do mockup: logo pequena + breadcrumb, título grande e busca em pílula de vidro
+        Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(type.accent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                Icon(type.icon, null, tint = type.accent, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(type.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text(if (vm.initialLoading) "Carregando..." else "${nf.format(vm.total)} ${type.unit}", color = HugoColors.TextMuted, fontSize = 11.sp)
-            }
+            Spacer(Modifier.width(16.dp))
+            HugoMark(size = 40.dp)
+            Spacer(Modifier.width(11.dp))
+            HugoWordmark(fontSize = 16.sp, showUnderline = false)
             Spacer(Modifier.width(20.dp))
+            Box(Modifier.width(1.dp).height(36.dp).background(Color.White.copy(alpha = 0.14f)))
+            Spacer(Modifier.width(20.dp))
+            Column {
+                HugoBreadcrumb(listOf("Início", type.title))
+                Text(
+                    if (vm.initialLoading) "Carregando..." else "${nf.format(vm.total)} ${type.unit}",
+                    color = HugoColors.TextMuted, fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.width(24.dp))
             val searchInput = rememberTvTextInput()
             OutlinedTextField(
                 value = vm.query,
@@ -293,18 +304,41 @@ fun BrowseScreen(
                 textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); runCatching { gridFocus.requestFocus() } }),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedBorderColor = type.accent, unfocusedBorderColor = Color(0xFF2A3148),
-                    focusedContainerColor = Color(0xFF0C0E18), unfocusedContainerColor = Color(0xFF0C0E18), cursorColor = type.accent,
+                    focusedBorderColor = HugoColors.Pink, unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.035f),
+                    cursorColor = HugoColors.Pink,
                 ),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).tvTextInput(searchInput)
+                modifier = Modifier.weight(1f).widthIn(max = 540.dp).heightIn(min = 50.dp).tvTextInput(searchInput)
             )
         }
 
-        Row(Modifier.fillMaxSize()) {
-            LazyColumn(state = catState, modifier = Modifier.width(230.dp).fillMaxHeight().background(Color(0xB314142E)), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 8.dp, bottom = 16.dp)) {
+            LazyColumn(
+                state = catState,
+                modifier = Modifier.width(242.dp).fillMaxHeight()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(HugoColors.Glass)
+                    .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(18.dp)),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                item(key = "__header") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(type.icon, null, tint = type.accent, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "CATEGORIAS", color = HugoColors.TextDim, fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+                        )
+                    }
+                }
                 item(key = "__all") { CategoryRow("Todos", vm.allCount.takeIf { it > 0 }, vm.selectedGroup == null, type.accent) { vm.selectGroup(null) } }
                 items(vm.categories, key = { it.name }) { cat ->
                     val locked = lockTick >= 0 && AdultLock.isAdultCategory(cat.name) && AdultLock.isLocked(context)
@@ -316,16 +350,16 @@ fun BrowseScreen(
 
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when {
-                    vm.initialLoading && vm.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = type.accent) }
-                    vm.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(if (vm.query.isNotBlank()) "Nada encontrado." else "Carregando ou nenhum item nesta lista.", color = HugoColors.TextMuted, fontSize = 17.sp, textAlign = TextAlign.Center)
-                    }
+                    vm.initialLoading && vm.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HugoColors.Pink) }
+                    vm.items.isEmpty() -> EmptyState(
+                        if (vm.query.isNotBlank()) "Nada encontrado." else "Carregando ou nenhum item nesta lista."
+                    )
                     else -> LazyVerticalGrid(
-                        columns = GridCells.Adaptive(if (type == BrowseType.LIVE) 150.dp else 142.dp),
+                        columns = GridCells.Adaptive(if (type == BrowseType.LIVE) 152.dp else 144.dp),
                         state = gridState,
-                        contentPadding = PaddingValues(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 18.dp, top = 6.dp, bottom = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(15.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(vm.items, key = { _, it -> it.key }) { index, item ->
@@ -349,7 +383,7 @@ fun BrowseScreen(
                             else PosterCard(title = item.title, imageUrl = item.image, subtitle = item.subtitle, rating = null, onClick = click, modifier = mod)
                         }
                         if (vm.loadingMore) item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), color = type.accent, strokeWidth = 3.dp) }
+                            Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), color = HugoColors.Pink, strokeWidth = 3.dp) }
                         }
                     }
                 }
@@ -364,13 +398,22 @@ private fun LiveCard(item: BrowseItem, playlistId: String, modifier: Modifier, o
     val favKey = remember(item.url) { WatchHistory.contentKey(playlistId, item.url ?: "") }
     var isFav by remember { mutableStateOf(WatchHistory.isFavorite(context, favKey)) }
 
-    FocusSurface(onClick = onClick, modifier = modifier, focusScale = 1.07f) { focused ->
+    FocusSurface(
+        onClick = onClick, modifier = modifier,
+        shape = RoundedCornerShape(14.dp), focusScale = 1.06f, focusBorderWidth = 2.dp,
+        focusedGradient = HugoFocusGradient,
+    ) { focused ->
         Box {
             Column {
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF0F1220)).padding(10.dp), contentAlignment = Alignment.Center) {
                     ChannelLogo(item.image, item.title, size = 96.dp, modifier = Modifier.fillMaxSize())
                 }
-                Text(item.title, color = if (focused) Color.White else Color(0xFFE2E8F0), fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
+                Text(
+                    item.title, color = if (focused) Color.White else Color(0xFFE6EAF4),
+                    fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                )
             }
             IconButton(
                 onClick = {

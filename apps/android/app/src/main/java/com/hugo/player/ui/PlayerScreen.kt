@@ -8,6 +8,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -79,6 +85,9 @@ import com.hugo.player.player.StreamTypes
 import kotlinx.coroutines.delay
 
 private val Accent = Color(0xFF8B5CF6)
+private val PsPink = Color(0xFFEC4899)
+private val PsCyan = Color(0xFF22D3EE)
+private val PsGradient = Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF9333EA), PsPink))
 private const val MAX_AUTO_RETRIES = 3
 private const val CONTROLS_HIDE_MS = 3_000L
 
@@ -630,7 +639,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
 
         if ((loading || vpnNotice != null) && errorMsg == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = Accent, modifier = Modifier.size(52.dp))
+                CircularProgressIndicator(color = PsPink, modifier = Modifier.size(52.dp))
                 vpnNotice?.let {
                     Spacer(Modifier.height(12.dp))
                     Text(it, color = Color.White, fontSize = 13.sp)
@@ -660,37 +669,51 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize()
         ) {
             Box(Modifier.fillMaxSize()) {
+                // ---------- topo: voltar em círculo de vidro + título grande e fino ----------
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .background(Brush.verticalGradient(listOf(Color(0xCC05051A), Color.Transparent)))
+                        .padding(horizontal = 22.dp, vertical = 16.dp)
                         .align(Alignment.TopStart),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ControlButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
-                    Spacer(Modifier.width(12.dp))
+                    ControlButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", showLabel = false, onClick = onBack)
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(current.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        current.subtitle?.let { Text(it, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 1) }
+                        Text(current.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        current.subtitle?.let { Text(it, color = Color(0xFFCBD5E1), fontSize = 13.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                    if (sleepEndAt != null || sleep == SleepOption.END_OF_EPISODE) {
+                        Text(
+                            if (sleep == SleepOption.END_OF_EPISODE) "Desliga no fim do episódio" else "Desliga em ${sleepRemainingLabel(sleepEndAt!! - nowMs)}",
+                            color = Color(0xFFFACC15), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xB30B0B22)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
                     }
                     if (isLive) {
-                        Text(
-                            "AO VIVO",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.background(Color(0xFFDC2626), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
+                        Row(
+                            Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xCC1A0505)).border(1.dp, Color(0x66EF4444), RoundedCornerShape(999.dp)).padding(horizontal = 11.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFEF4444)))
+                            Spacer(Modifier.width(7.dp))
+                            Text("AO VIVO", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        }
                     }
                 }
 
+                // ---------- inferior: painel de vidro com seek gradiente + controles ----------
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
-                        .padding(horizontal = 24.dp, vertical = 18.dp)
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xCC0B0B22))
+                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 22.dp, vertical = 14.dp)
                 ) {
                     if (canSeek) {
                         SeekBar(
@@ -703,80 +726,81 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                                 scrubPosition = null
                                 touch()
                             },
+                            onScrubCancel = { scrubPosition = null },
+                            onSeekFraction = { f -> exoPlayer.seekTo((f * durationMs).toLong().coerceIn(0, durationMs)); touch() },
                             onSeekBy = { seekBy(it) },
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                     } else if (isLive) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).background(Color(0xFFDC2626), CircleShape))
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFEF4444)))
                             Spacer(Modifier.width(8.dp))
-                            Text("Transmissão ao vivo", color = Color.White, fontSize = 12.sp)
+                            Text("Transmissão ao vivo", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Light)
+                            Spacer(Modifier.weight(1f))
+                            Text("Tela: ${resizeModes[resizeIndex].second}", color = Color(0xFF94A3B8), fontSize = 11.sp)
                         }
                         Spacer(Modifier.height(10.dp))
                     }
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
                         if (canSeek) {
-                            ControlButton(Icons.Default.Replay10, "Voltar 10 segundos") { seekBy(-10_000) }
-                            Spacer(Modifier.width(16.dp))
+                            ControlButton(Icons.Default.Replay10, "Voltar 10 segundos", label = "Voltar 10s") { seekBy(-10_000) }
+                            Spacer(Modifier.width(14.dp))
                         }
                         ControlButton(
                             if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             if (isPlaying) "Pausar" else "Reproduzir",
                             big = true,
+                            label = if (isPlaying) "Pausar" else "Reproduzir",
                             modifier = Modifier.focusRequester(playFocus)
                         ) { togglePlay() }
                         if (canSeek) {
-                            Spacer(Modifier.width(16.dp))
-                            ControlButton(Icons.Default.Forward10, "Avançar 10 segundos") { seekBy(10_000) }
+                            Spacer(Modifier.width(14.dp))
+                            ControlButton(Icons.Default.Forward10, "Avançar 10 segundos", label = "Avançar 10s") { seekBy(10_000) }
                         }
-                        Spacer(Modifier.width(16.dp))
-                        ControlButton(Icons.Default.Refresh, "Recarregar") { manualRetry() }
-                        Spacer(Modifier.width(16.dp))
-                        ControlButton(Icons.Default.AspectRatio, "Tela: ${resizeModes[resizeIndex].second}") {
+                        Spacer(Modifier.width(14.dp))
+                        ControlButton(Icons.Default.Refresh, "Recarregar", label = "Recarregar") { manualRetry() }
+                        Spacer(Modifier.width(14.dp))
+                        ControlButton(Icons.Default.AspectRatio, "Tela: ${resizeModes[resizeIndex].second}", label = "Tela") {
                             resizeIndex = (resizeIndex + 1) % resizeModes.size
                             touch()
                         }
-                        // sempre visível (mostra "só uma faixa" quando não há escolha)
-                        Spacer(Modifier.width(16.dp))
-                        ControlButton(Icons.Default.Subtitles, "Legendas e áudio") {
+                        Spacer(Modifier.width(14.dp))
+                        ControlButton(Icons.Default.Subtitles, "Legendas e áudio", label = "Legendas") {
                             showTracks = true
                             touch()
                         }
                         if (canSeek) {
-                            Spacer(Modifier.width(16.dp))
-                            ControlButton(Icons.Default.Speed, "Velocidade ${speedLabel(speed)}", label = speedLabel(speed)) {
+                            Spacer(Modifier.width(14.dp))
+                            ControlButton(Icons.Default.Speed, "Velocidade ${speedLabel(speed)}", label = "Velocidade", value = speedLabel(speed)) {
                                 speed = nextSpeed(speed)
                                 touch()
                             }
                         }
-                        Spacer(Modifier.width(16.dp))
-                        ControlButton(Icons.Default.Bedtime, "Desligar: ${sleep.label}", label = if (sleep == SleepOption.OFF) null else if (sleep == SleepOption.END_OF_EPISODE) "fim" else "${sleep.minutes}") {
+                        Spacer(Modifier.width(14.dp))
+                        ControlButton(
+                            Icons.Default.Bedtime, "Desligar: ${sleep.label}", label = "Desligar",
+                            value = if (sleep == SleepOption.OFF) null else if (sleep == SleepOption.END_OF_EPISODE) "fim" else "${sleep.minutes} min",
+                        ) {
                             sleep = SleepOption.cycle(sleep, allowEndOfEpisode = !isLive)
                             sleepEndAt = if (sleep.minutes > 0) System.currentTimeMillis() + sleep.minutes * 60_000L else null
                             touch()
                         }
                         if (queue.isNotEmpty()) {
-                            Spacer(Modifier.width(16.dp))
-                            ControlButton(Icons.Default.SkipNext, "Próximo: ${queue.first().subtitle ?: queue.first().title}") {
+                            Spacer(Modifier.width(14.dp))
+                            ControlButton(Icons.Default.SkipNext, "Próximo: ${queue.first().subtitle ?: queue.first().title}", label = "Próximo") {
                                 goNext()
                                 touch()
                             }
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         "Tela: ${resizeModes[resizeIndex].second}" +
-                            (if (canSeek) "  ·  Velocidade ${speedLabel(speed)}" else "") +
-                            when {
-                                sleep == SleepOption.END_OF_EPISODE -> "  ·  Desliga no fim do episódio"
-                                sleepEndAt != null -> "  ·  Desliga em ${sleepRemainingLabel(sleepEndAt!! - nowMs)}"
-                                else -> ""
-                            } +
-                            (if (canSeek) "  ·  ◀ ▶ na barra avança/volta 10 s" else ""),
+                            (if (canSeek) "  ·  Velocidade ${speedLabel(speed)}  ·  ◀ ▶ na barra avança/volta 10 s" else ""),
                         color = Color(0xFF94A3B8),
                         fontSize = 11.sp,
                         modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -794,7 +818,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 28.dp)
-                    .background(Color(0xD9111827), RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(999.dp)).background(Color(0xE60B0B22)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(999.dp))
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
@@ -901,9 +925,10 @@ private fun NextEpisodeCard(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier.widthIn(max = 380.dp).background(Color(0xEE0F172A), RoundedCornerShape(14.dp)).padding(18.dp)
+        modifier.widthIn(max = 390.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xE60B0B22))
+            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp)).padding(18.dp)
     ) {
-        Text("Próximo episódio em $seconds s", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Próximo episódio em $seconds s", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Light)
         next?.let { Text(it.subtitle ?: it.title, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -919,9 +944,10 @@ private fun CountdownButton(label: String, primary: Boolean, modifier: Modifier 
     val focused by interaction.collectIsFocusedAsState()
     Box(
         modifier
-            .height(42.dp)
-            .background(if (focused) Accent else if (primary) Color(0x668B5CF6) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
-            .border(if (focused) 2.dp else 0.dp, Color.White, RoundedCornerShape(10.dp))
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (focused || primary) Modifier.background(PsGradient) else Modifier.background(Color(0x1AFFFFFF)))
+            .border(if (focused) 1.5.dp else 1.dp, if (focused) Color(0xE6FFFFFF) else Color(0x33FFFFFF), RoundedCornerShape(12.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
@@ -930,6 +956,10 @@ private fun CountdownButton(label: String, primary: Boolean, modifier: Modifier 
     }
 }
 
+/**
+ * Barra de progresso fina em gradiente violeta→rosa, polegar claro.
+ * Toque busca na hora; arrastar mostra o ponto e busca ao soltar; ◀ ▶ no controle = ±10 s.
+ */
 @Composable
 private fun SeekBar(
     positionMs: Long,
@@ -937,6 +967,8 @@ private fun SeekBar(
     scrubPosition: Float?,
     onScrub: (Float) -> Unit,
     onScrubEnd: () -> Unit,
+    onScrubCancel: () -> Unit,
+    onSeekFraction: (Float) -> Unit,
     onSeekBy: (Long) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -944,19 +976,11 @@ private fun SeekBar(
     val fraction = scrubPosition ?: (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     val shownMs = scrubPosition?.let { (it * durationMs).toLong() } ?: positionMs
     Column(Modifier.fillMaxWidth()) {
-        Slider(
-            value = fraction,
-            onValueChange = onScrub,
-            onValueChangeFinished = onScrubEnd,
-            interactionSource = interaction,
-            colors = SliderDefaults.colors(
-                thumbColor = if (focused) Color.White else Accent,
-                activeTrackColor = Accent,
-                inactiveTrackColor = Color(0x55FFFFFF),
-            ),
-            modifier = Modifier
+        BoxWithConstraints(
+            Modifier
                 .fillMaxWidth()
-                .height(28.dp)
+                .height(30.dp)
+                .focusable(interactionSource = interaction)
                 .onPreviewKeyEvent { ev ->
                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (ev.key.nativeKeyCode) {
@@ -965,39 +989,81 @@ private fun SeekBar(
                         else -> false
                     }
                 }
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(shownMs), color = Color.White, fontSize = 12.sp)
-            Text("-" + formatTime((durationMs - shownMs).coerceAtLeast(0)) + "  /  " + formatTime(durationMs), color = Color.White, fontSize = 12.sp)
+                .pointerInput(durationMs) {
+                    detectTapGestures { offset ->
+                        if (size.width > 0) onSeekFraction((offset.x / size.width).coerceIn(0f, 1f))
+                    }
+                }
+                .pointerInput(durationMs) {
+                    detectDragGestures(
+                        onDragStart = { offset -> if (size.width > 0) onScrub((offset.x / size.width).coerceIn(0f, 1f)) },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            if (size.width > 0) onScrub((change.position.x / size.width).coerceIn(0f, 1f))
+                        },
+                        onDragEnd = onScrubEnd,
+                        onDragCancel = onScrubCancel,
+                    )
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(Modifier.fillMaxWidth().height(if (focused) 6.dp else 4.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x40FFFFFF)))
+            if (fraction > 0f) {
+                Box(Modifier.fillMaxWidth(fraction).height(if (focused) 6.dp else 4.dp).clip(RoundedCornerShape(3.dp)).background(PsGradient))
+            }
+            val thumb = if (focused || scrubPosition != null) 18.dp else 14.dp
+            Box(
+                Modifier.offset(x = (maxWidth - thumb) * fraction).size(thumb).clip(CircleShape)
+                    .background(Color.White).border(2.dp, PsPink, CircleShape)
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(formatTime(shownMs), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Light)
+            Text("-" + formatTime((durationMs - shownMs).coerceAtLeast(0)) + "  /  " + formatTime(durationMs), color = Color(0xFFCBD5E1), fontSize = 12.sp)
         }
     }
 }
 
+/** Controle circular de vidro com rótulo embaixo; foco (ou o play grande) = gradiente violeta→rosa + borda clara. */
 @Composable
 private fun ControlButton(
     icon: ImageVector,
     contentDescription: String,
     modifier: Modifier = Modifier,
     big: Boolean = false,
-    /** texto pequeno embaixo do ícone (ex.: "1,5x", "30") */
+    /** rótulo embaixo do círculo (null = só o círculo, ex.: voltar do topo) */
     label: String? = null,
+    /** valor atual embaixo do rótulo (ex.: "1,5x", "30 min") */
+    value: String? = null,
+    showLabel: Boolean = true,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val size = if (big) 56.dp else 44.dp
-    Box(
-        modifier
-            .size(size)
-            .background(if (focused) Accent else Color(0x44FFFFFF), CircleShape)
-            .border(if (focused) 2.dp else 0.dp, Color.White, CircleShape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "psFocus")
+    val circle = if (big) 62.dp else 48.dp
+    Column(
+        modifier.width(if (showLabel) 72.dp else circle),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (label == null) Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(if (big) 32.dp else 24.dp))
-        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(18.dp))
-            Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Box(
+            Modifier
+                .size(circle)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(CircleShape)
+                .then(if (focused || big) Modifier.background(PsGradient) else Modifier.background(Color(0x1AFFFFFF)))
+                .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color(0x33FFFFFF), CircleShape)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(if (big) 32.dp else 23.dp))
+        }
+        if (showLabel && label != null) {
+            Spacer(Modifier.height(5.dp))
+            Text(label, color = if (focused) Color.White else Color(0xFFCBD5E1), fontSize = 11.sp, fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+            if (value != null) {
+                Text(value, color = PsCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
     }
 }
@@ -1013,11 +1079,12 @@ private fun ErrorPanel(
 ) {
     Column(
         modifier
-            .background(Color(0xEE0F172A), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp)).background(Color(0xE60B0B22))
+            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Não foi possível reproduzir", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Não foi possível reproduzir", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Light)
         Spacer(Modifier.height(8.dp))
         Text(message, color = Color(0xFFCBD5E1), fontSize = 14.sp)
         detail?.takeIf { it.isNotBlank() }?.let {
@@ -1025,11 +1092,9 @@ private fun ErrorPanel(
             Text(it, color = Color(0xFF64748B), fontSize = 11.sp)
         }
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onRetry, modifier = Modifier.focusRequester(retryFocus), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
-                Text("Tentar de novo")
-            }
-            OutlinedButton(onClick = onBack) { Text("Voltar", color = Color.White) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CountdownButton("Tentar de novo", primary = true, modifier = Modifier.focusRequester(retryFocus), onClick = onRetry)
+            CountdownButton("Voltar", primary = false, onClick = onBack)
         }
     }
 }

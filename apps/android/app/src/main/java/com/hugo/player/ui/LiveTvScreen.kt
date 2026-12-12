@@ -1,6 +1,5 @@
 package com.hugo.player.ui
 
-import com.hugo.player.ui.components.hugoBackdrop
 
 import androidx.compose.runtime.rememberCoroutineScope
 
@@ -26,15 +25,30 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.material.icons.filled.ChildFriendly
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.foundation.border
-import androidx.compose.material3.IconButton
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,10 +56,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.History
@@ -105,9 +116,7 @@ import com.hugo.player.data.epg.LiveEpg
 import com.hugo.player.player.HugoPlayerFactory
 import com.hugo.player.player.StreamTypes
 import com.hugo.player.ui.components.ChannelLogo
-import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
-import com.hugo.player.ui.components.HugoIconButton
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -362,6 +371,104 @@ class LiveTvViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
+// ---------- sistema visual local (mockup TV 3 colunas): navy, vidro, violeta→rosa/ciano ----------
+private val LtViolet = Color(0xFF7C3AED)
+private val LtPink = Color(0xFFEC4899)
+private val LtCyan = Color(0xFF22D3EE)
+private val LtGlass = Color(0x14FFFFFF)
+private val LtGlassPanel = Color(0xB30B0B22)
+private val LtBorder = Color(0x24FFFFFF)
+private val LtGradient = Brush.horizontalGradient(listOf(LtViolet, Color(0xFF9333EA), LtPink))
+private val LtProgressGradient = Brush.horizontalGradient(listOf(LtViolet, LtPink, LtCyan))
+
+/** Superfície de vidro focável: foco = gradiente violeta→rosa + borda clara (mockup). */
+@Composable
+private fun LtGlassFocus(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(12.dp),
+    selected: Boolean = false,
+    primary: Boolean = false,
+    onFocused: (() -> Unit)? = null,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (focused) 1.015f else 1f, label = "ltFocus")
+    Box(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape)
+            .then(
+                when {
+                    focused || selected || primary -> Modifier.background(LtGradient)
+                    else -> Modifier.background(LtGlass)
+                }
+            )
+            .border(if (focused) 1.5.dp else 1.dp, if (focused) Color(0xE6FFFFFF) else LtBorder, shape)
+            .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+    ) { content(focused) }
+}
+
+@Composable
+private fun LtLogo(compact: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(if (compact) 34.dp else 42.dp).clip(RoundedCornerShape(11.dp)).background(LtGradient)
+                .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("H", color = Color.White, fontSize = if (compact) 20.sp else 25.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic)
+        }
+        Spacer(Modifier.width(9.dp))
+        Column {
+            Text("HUGO", color = Color.White, fontSize = if (compact) 16.sp else 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, lineHeight = if (compact) 16.sp else 19.sp)
+            Text("PLAYER", color = Color(0xFFA78BFA), fontSize = if (compact) 8.sp else 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp, lineHeight = 10.sp)
+        }
+    }
+}
+
+/** Barra fina em gradiente com polegar claro (AGORA / linha do canal). */
+@Composable
+private fun LtGradientProgress(fraction: Float, modifier: Modifier = Modifier, thumb: Boolean = false) {
+    BoxWithConstraints(modifier.height(if (thumb) 14.dp else 4.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF)))
+        val f = fraction.coerceIn(0f, 1f)
+        if (f > 0f) Box(Modifier.fillMaxWidth(f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(LtProgressGradient))
+        if (thumb) {
+            val x = (maxWidth - 13.dp) * f
+            Box(Modifier.offset(x = x).size(13.dp).clip(CircleShape).background(Color.White).border(2.dp, LtPink, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun LtGlassButton(icon: ImageVector, label: String, primary: Boolean = false, modifier: Modifier = Modifier, iconTint: Color = Color.White, height: androidx.compose.ui.unit.Dp = 46.dp, onClick: () -> Unit) {
+    LtGlassFocus(onClick = onClick, primary = primary, shape = RoundedCornerShape(13.dp), modifier = modifier.height(height)) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = iconTint, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private fun ltCategoryIcon(name: String): ImageVector {
+    val n = name.lowercase()
+    return when {
+        listOf("esport", "futebol", "sport").any { n.contains(it) } -> Icons.Default.EmojiEvents
+        listOf("filme", "movie", "cinema").any { n.contains(it) } -> Icons.Default.Movie
+        listOf("infantil", "kids", "criança", "desenho").any { n.contains(it) } -> Icons.Default.ChildFriendly
+        listOf("notícia", "noticia", "news", "jornal").any { n.contains(it) } -> Icons.Default.Newspaper
+        listOf("série", "serie", "series").any { n.contains(it) } -> Icons.Default.VideoLibrary
+        listOf("música", "musica", "music").any { n.contains(it) } -> Icons.Default.MusicNote
+        listOf("aberto", "abertos").any { n.contains(it) } -> Icons.Default.LiveTv
+        listOf("document", "natureza").any { n.contains(it) } -> Icons.Default.Public
+        else -> Icons.Default.Folder
+    }
+}
+
 @kotlin.OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: () -> Unit) {
@@ -395,7 +502,6 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
     // volta do player / troca de lista: rola até o canal focado e devolve o foco
     LaunchedEffect(vm.listToken, vm.loading) {
         if (vm.loading) return@LaunchedEffect
-        // o player pode ter zapeado: o foco volta no último canal assistido
         LiveSession.lastPlayedUrl?.let { u ->
             val j = vm.items.indexOfFirst { it.url == u }
             if (j >= 0) vm.setFocus(vm.items[j], j)
@@ -421,12 +527,10 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
             }
     }
 
-    // segurar OK num canal agrupado: escolher a qualidade (ou favoritar)
     var qualityFor by remember { mutableStateOf<Triple<ChannelEntity, Int, List<ChannelEntity>>?>(null) }
     val scope = rememberCoroutineScope()
 
     fun play(c: ChannelEntity, index: Int) {
-        // solta a prévia antes do player em tela cheia (dois decoders travam TV fraca)
         preview.value?.let { it.stop(); it.clearMediaItems() }
         LiveSession.lastPlayedUrl = c.url
         onPlay(vm.playRequest(c, index))
@@ -457,223 +561,265 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().hugoBackdrop()) {
-    // Tamanhos por largura: TV/tablet = 3 colunas cheias; celular deitado = 3 colunas compactas;
-    // tela estreita (< 600dp) = categorias + canais (sem prévia).
-    val w = maxWidth
-    val shortScreen = maxHeight < 480.dp
-    val showPreview = w >= 600.dp
-    val catWidth = when { w >= 1000.dp -> 210.dp; w >= 840.dp -> 190.dp; w >= 600.dp -> 160.dp; else -> 130.dp }
-    val previewWidth = when { w >= 1000.dp -> 380.dp; w >= 840.dp -> 320.dp; else -> 260.dp }
-    Column(Modifier.fillMaxSize()) {
-        // ---------- topo ----------
-        Row(
-            Modifier.fillMaxWidth().background(Color(0xCC14142E)).padding(horizontal = if (shortScreen) 12.dp else 24.dp, vertical = if (shortScreen) 6.dp else 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(HugoColors.Accent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.LiveTv, null, tint = HugoColors.Accent, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("TV ao Vivo", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text(if (vm.loading) "Carregando..." else "${nf.format(vm.total)} canais", color = HugoColors.TextMuted, fontSize = 11.sp)
-            }
-            Spacer(Modifier.width(12.dp))
-            if (searchOpen || vm.query.isNotBlank()) {
-                // busca: na TV o teclado só abre com OK (setas passam direto)
-                val searchInput = rememberTvTextInput()
-                OutlinedTextField(
-                    value = vm.query,
-                    onValueChange = vm::updateQuery,
-                    readOnly = searchInput.readOnly,
-                    placeholder = { Text(if (searchInput.isTv && !searchInput.editing) "Buscar canal (OK para digitar)" else "Buscar canal", color = HugoColors.TextDim, fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted) },
-                    singleLine = true,
-                    textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { searchInput.editing = false; focusManager.moveFocus(FocusDirection.Down) }),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = HugoColors.Accent, unfocusedBorderColor = Color(0xFF2A3148), focusedTextColor = Color.White, unfocusedTextColor = Color.White),
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp).focusRequester(searchFocus).tvTextInput(searchInput),
-                )
-                Spacer(Modifier.width(8.dp))
-                HugoIconButton(Icons.Default.Close, "Fechar busca", onClick = { vm.updateQuery(""); searchOpen = false })
-            } else {
-                // faixa de informações (some o que não couber)
-                HeaderStats(
-                    playlistName = LiveTvCache.playlistName?.takeIf { LiveTvCache.playlistId == playlistId },
-                    total = vm.allCount,
-                    categoryLabel = vm.playRequestTitle(),
-                    categoryCount = vm.total,
-                    loading = vm.loading,
-                    nf = nf,
-                    compact = shortScreen,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                HugoIconButton(Icons.Default.Search, "Buscar canal", onClick = { searchOpen = true })
-            }
-            Spacer(Modifier.width(10.dp))
-            Clock()
-        }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF12082E), Color(0xFF06061A), Color(0xFF04121F))))
+    ) {
+        // brilhos suaves violeta/ciano atrás do vidro (mockup)
+        Box(Modifier.size(420.dp).offset(x = (-140).dp, y = (-160).dp).background(Brush.radialGradient(listOf(Color(0x407C3AED), Color.Transparent)), CircleShape))
+        Box(Modifier.size(380.dp).align(Alignment.BottomEnd).offset(x = 130.dp, y = 150.dp).background(Brush.radialGradient(listOf(Color(0x2E06B6D4), Color.Transparent)), CircleShape))
 
-        Row(Modifier.fillMaxSize()) {
-            // ---------- 1) categorias ----------
-            LazyColumn(
-                state = catState,
-                // volta para a categoria selecionada (sem focusRestorer: crash no Fire TV)
-                modifier = Modifier.width(catWidth).fillMaxHeight().background(HugoColors.Panel)
-                    .lazyFocusRestore(catState, catFocus) { liveCategoryLazyIndex(vm.filter, LiveFilters.FAV, LiveFilters.REC, LiveFilters.ALL, vm.categories.map { it.name }) },
-                contentPadding = PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                fun catMod(f: String) = if (vm.filter == f) Modifier.focusRequester(catFocus) else Modifier
-                item(key = LiveFilters.FAV) { LiveCategoryRow(Icons.Default.Star, "Favoritos", vm.favCount, vm.filter == LiveFilters.FAV && vm.query.isBlank(), { vm.focusFilter(LiveFilters.FAV) }, catMod(LiveFilters.FAV)) { vm.selectFilter(LiveFilters.FAV) } }
-                item(key = LiveFilters.REC) { LiveCategoryRow(Icons.Default.History, "Recentes", vm.recCount, vm.filter == LiveFilters.REC && vm.query.isBlank(), { vm.focusFilter(LiveFilters.REC) }, catMod(LiveFilters.REC)) { vm.selectFilter(LiveFilters.REC) } }
-                item(key = LiveFilters.ALL) { LiveCategoryRow(Icons.Default.Apps, "Todos", vm.allCount, vm.filter == LiveFilters.ALL && vm.query.isBlank(), { vm.focusFilter(LiveFilters.ALL) }, catMod(LiveFilters.ALL)) { vm.selectFilter(LiveFilters.ALL) } }
-                itemsIndexed(vm.categories, key = { i, c -> "g:$i:" + c.name }) { _, cat ->
-                    // adulta bloqueada: não abre só com o foco; OK pede o PIN
-                    val locked = lockTick >= 0 && AdultLock.isAdultCategory(cat.name) && AdultLock.isLocked(context)
-                    if (locked) LiveCategoryRow(Icons.Default.Lock, cat.name, cat.count, false, { }, catMod(cat.name)) { pinFor = cat.name }
-                    else LiveCategoryRow(Icons.Default.Folder, cat.name, cat.count, vm.filter == cat.name && vm.query.isBlank(), { vm.focusFilter(cat.name) }, catMod(cat.name)) { vm.selectFilter(cat.name) }
-                }
-            }
+        val w = maxWidth
+        val shortScreen = maxHeight < 480.dp
+        val showPreview = w >= 600.dp
+        val catWidth = when { w >= 1000.dp -> 205.dp; w >= 840.dp -> 185.dp; w >= 600.dp -> 158.dp; else -> 132.dp }
+        val pad = if (shortScreen) 10.dp else 16.dp
 
-            // ---------- 2) canais ----------
-            Box(Modifier.weight(1f).fillMaxHeight().hugoBackdrop()) {
-                when {
-                    vm.loading && vm.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HugoColors.Accent) }
-                    vm.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            when {
-                                vm.query.isNotBlank() -> "Nenhum canal encontrado."
-                                vm.filter == LiveFilters.FAV -> "Sem favoritos ainda.\nSegure OK (ou MENU) num canal para favoritar."
-                                vm.filter == LiveFilters.REC -> "Os canais que você assistir aparecem aqui."
-                                else -> "Nenhum canal."
-                            },
-                            color = HugoColors.TextMuted, textAlign = TextAlign.Center,
-                        )
+        Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = if (shortScreen) 6.dp else 10.dp)) {
+            // ---------- topo fino: logo, título, busca em pílula, relógio ----------
+            Row(Modifier.fillMaxWidth().height(if (shortScreen) 46.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                LtGlassFocus(onClick = onBack, shape = CircleShape, modifier = Modifier.size(if (shortScreen) 38.dp else 44.dp)) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White, modifier = Modifier.size(20.dp))
                     }
-                    else -> LazyColumn(
-                        state = listState,
-                        // volta para o canal focado (sem focusRestorer: crash no Fire TV)
-                        modifier = Modifier.fillMaxSize().lazyFocusRestore(listState, focusTarget) { vm.focusedIndex }.onPreviewKeyEvent { ev ->
-                            // controle: DIREITA da lista vai sempre para a prévia (sem busca de foco "livre" entrando no vídeo)
-                            if (showPreview && vm.focused != null && liveDpadRight(ev.key.nativeKeyCode, ev.type == KeyEventType.KeyDown)) {
-                                safeRequestFocus(previewFocus)
-                            } else false
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        itemsIndexed(vm.items, key = { _, c -> c.id }) { index, c ->
-                            val mod = if (index == vm.focusedIndex) Modifier.focusRequester(focusTarget) else Modifier
-                            LiveChannelRow(
-                                number = index + 1,
-                                channel = c,
-                                now = vm.cachedEpg(c)?.now,
-                                compact = shortScreen,
-                                isFavorite = vm.favorites[c.url] == true,
-                                selected = vm.focused?.url == c.url,
-                                displayName = liveRowName(c, vm.scopeGroup()),
-                                qualityTags = liveVariantTags(c, vm.scopeGroup()),
-                                modifier = mod,
-                                onFocused = { vm.setFocus(c, index); CrashLog.step("TV ao vivo: canal ${index + 1}") },
-                                onClick = {
-                                    // toque (tablet): 1º toque mostra a prévia, 2º assiste; no controle o foco já selecionou
-                                    if (!showPreview || vm.focused?.url == c.url) play(c, index) else vm.setFocus(c, index)
-                                },
-                                onToggleFavorite = { vm.toggleFavorite(c) },
-                                onLongOk = { longPress(c, index) },
-                            )
+                }
+                Spacer(Modifier.width(12.dp))
+                LtLogo(compact = shortScreen)
+                Spacer(Modifier.width(if (shortScreen) 12.dp else 26.dp))
+                // sem navegação equivalente p/ Filmes/Séries nesta tela: título no espírito da aba ativa
+                Row(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Brush.horizontalGradient(listOf(LtViolet.copy(alpha = 0.5f), LtPink.copy(alpha = 0.35f))))
+                        .border(1.dp, Color(0x668B5CF6), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.LiveTv, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("TV AO VIVO", color = Color.White, fontSize = if (shortScreen) 13.sp else 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
+                }
+                Spacer(Modifier.weight(1f))
+                if (searchOpen || vm.query.isNotBlank()) {
+                    val searchInput = rememberTvTextInput()
+                    OutlinedTextField(
+                        value = vm.query,
+                        onValueChange = vm::updateQuery,
+                        readOnly = searchInput.readOnly,
+                        placeholder = { Text(if (searchInput.isTv && !searchInput.editing) "Buscar canais... (OK para digitar)" else "Buscar canais...", color = HugoColors.TextDim, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted) },
+                        singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { searchInput.editing = false; focusManager.moveFocus(FocusDirection.Down) }),
+                        shape = RoundedCornerShape(999.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = LtPink, unfocusedBorderColor = LtBorder,
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            focusedContainerColor = LtGlassPanel, unfocusedContainerColor = LtGlassPanel,
+                        ),
+                        modifier = Modifier.width(if (w >= 840.dp) 300.dp else 220.dp).heightIn(min = 44.dp).focusRequester(searchFocus).tvTextInput(searchInput),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    LtGlassFocus(onClick = { vm.updateQuery(""); searchOpen = false }, shape = CircleShape, modifier = Modifier.size(40.dp)) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Close, "Fechar busca", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                } else {
+                    LtGlassFocus(onClick = { searchOpen = true }, shape = RoundedCornerShape(999.dp), modifier = Modifier.width(if (w >= 840.dp) 280.dp else 200.dp).height(44.dp)) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(9.dp))
+                            Text("Buscar canais...", color = HugoColors.TextMuted, fontSize = 13.sp, maxLines = 1)
                         }
                     }
                 }
+                Spacer(Modifier.width(16.dp))
+                Clock(compact = shortScreen)
             }
 
-            // ---------- 3) prévia + EPG ----------
-            if (showPreview) PreviewPanel(
-                vm = vm,
-                previewAllowed = previewAllowed,
-                playerHolder = preview,
-                onWatch = { vm.focused?.let { play(it, vm.focusedIndex) } },
-                previewFocus = previewFocus,
-                onBackToList = { safeRequestFocus(focusTarget) },
-                compact = shortScreen || w < 840.dp,
-                modifier = Modifier.width(previewWidth).fillMaxHeight(),
-            )
+            Spacer(Modifier.height(if (shortScreen) 6.dp else 10.dp))
+
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (shortScreen) 8.dp else 12.dp)) {
+                // ---------- 1) categorias de vidro ----------
+                Column(
+                    Modifier.width(catWidth).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(LtGlassPanel)
+                        .border(1.dp, LtBorder, RoundedCornerShape(16.dp)).padding(8.dp)
+                ) {
+                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.LiveTv, null, tint = Color(0xFFA78BFA), modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("CATEGORIAS", color = HugoColors.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    }
+                    LazyColumn(
+                        state = catState,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                            .lazyFocusRestore(catState, catFocus) { liveCategoryLazyIndex(vm.filter, LiveFilters.FAV, LiveFilters.REC, LiveFilters.ALL, vm.categories.map { it.name }) },
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        fun catMod(f: String) = if (vm.filter == f) Modifier.focusRequester(catFocus) else Modifier
+                        item(key = LiveFilters.FAV) { LiveCategoryRow(Icons.Default.Star, "Favoritos", vm.favCount, vm.filter == LiveFilters.FAV && vm.query.isBlank(), { vm.focusFilter(LiveFilters.FAV) }, catMod(LiveFilters.FAV), shortScreen) { vm.selectFilter(LiveFilters.FAV) } }
+                        item(key = LiveFilters.REC) { LiveCategoryRow(Icons.Default.History, "Recentes", vm.recCount, vm.filter == LiveFilters.REC && vm.query.isBlank(), { vm.focusFilter(LiveFilters.REC) }, catMod(LiveFilters.REC), shortScreen) { vm.selectFilter(LiveFilters.REC) } }
+                        item(key = LiveFilters.ALL) { LiveCategoryRow(Icons.Default.GridView, "Todos", vm.allCount, vm.filter == LiveFilters.ALL && vm.query.isBlank(), { vm.focusFilter(LiveFilters.ALL) }, catMod(LiveFilters.ALL), shortScreen) { vm.selectFilter(LiveFilters.ALL) } }
+                        itemsIndexed(vm.categories, key = { i, c -> "g:$i:" + c.name }) { _, cat ->
+                            val locked = lockTick >= 0 && AdultLock.isAdultCategory(cat.name) && AdultLock.isLocked(context)
+                            if (locked) LiveCategoryRow(Icons.Default.Lock, cat.name, cat.count, false, { }, catMod(cat.name), shortScreen) { pinFor = cat.name }
+                            else LiveCategoryRow(ltCategoryIcon(cat.name), cat.name, cat.count, vm.filter == cat.name && vm.query.isBlank(), { vm.focusFilter(cat.name) }, catMod(cat.name), shortScreen) { vm.selectFilter(cat.name) }
+                        }
+                    }
+                    if (!shortScreen) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(LtGlass).border(1.dp, LtBorder, RoundedCornerShape(12.dp)).padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Default.Shield, null, tint = LtCyan, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    LiveTvCache.playlistName?.takeIf { LiveTvCache.playlistId == playlistId } ?: "TV ao Vivo",
+                                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text("${nf.format(vm.allCount)} canais", color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1)
+                            }
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(LtCyan))
+                        }
+                    }
+                }
+
+                // ---------- 2) canais ----------
+                Column(
+                    Modifier.weight(if (showPreview) 1f else 1.6f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(LtGlassPanel)
+                        .border(1.dp, LtBorder, RoundedCornerShape(16.dp)).padding(10.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("CANAIS", color = Color.White, fontSize = if (shortScreen) 15.sp else 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, lineHeight = 20.sp)
+                            Text(vm.playRequestTitle(), color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(
+                            if (vm.loading) "…" else "${nf.format(vm.total)} canais",
+                            color = Color(0xFFE2E8F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(LtGlass).border(1.dp, LtBorder, RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        when {
+                            vm.loading && vm.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = LtPink) }
+                            vm.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    when {
+                                        vm.query.isNotBlank() -> "Nenhum canal encontrado."
+                                        vm.filter == LiveFilters.FAV -> "Sem favoritos ainda.\nSegure OK (ou MENU) num canal para favoritar."
+                                        vm.filter == LiveFilters.REC -> "Os canais que você assistir aparecem aqui."
+                                        else -> "Nenhum canal."
+                                    },
+                                    color = HugoColors.TextMuted, textAlign = TextAlign.Center,
+                                )
+                            }
+                            else -> LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize().lazyFocusRestore(listState, focusTarget) { vm.focusedIndex }.onPreviewKeyEvent { ev ->
+                                    if (showPreview && vm.focused != null && liveDpadRight(ev.key.nativeKeyCode, ev.type == KeyEventType.KeyDown)) {
+                                        safeRequestFocus(previewFocus)
+                                    } else false
+                                },
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                itemsIndexed(vm.items, key = { _, c -> c.id }) { index, c ->
+                                    val mod = if (index == vm.focusedIndex) Modifier.focusRequester(focusTarget) else Modifier
+                                    LiveChannelRow(
+                                        number = index + 1,
+                                        channel = c,
+                                        now = vm.cachedEpg(c)?.now,
+                                        compact = shortScreen,
+                                        isFavorite = vm.favorites[c.url] == true,
+                                        selected = vm.focused?.url == c.url,
+                                        displayName = liveRowName(c, vm.scopeGroup()),
+                                        qualityTags = liveVariantTags(c, vm.scopeGroup()),
+                                        modifier = mod,
+                                        onFocused = { vm.setFocus(c, index); CrashLog.step("TV ao vivo: canal ${index + 1}") },
+                                        onClick = {
+                                            if (!showPreview || vm.focused?.url == c.url) play(c, index) else vm.setFocus(c, index)
+                                        },
+                                        onToggleFavorite = { vm.toggleFavorite(c) },
+                                        onLongOk = { longPress(c, index) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ---------- 3) prévia + EPG ----------
+                if (showPreview) PreviewPanel(
+                    vm = vm,
+                    previewAllowed = previewAllowed,
+                    playerHolder = preview,
+                    onWatch = { vm.focused?.let { play(it, vm.focusedIndex) } },
+                    previewFocus = previewFocus,
+                    onBackToList = { safeRequestFocus(focusTarget) },
+                    compact = shortScreen || w < 840.dp,
+                    modifier = Modifier.weight(1.5f).fillMaxHeight(),
+                )
+            }
+
+            // ---------- rodapé de dicas ----------
+            Row(
+                Modifier.fillMaxWidth().height(if (shortScreen) 24.dp else 30.dp).padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                LtHint("OK", "Assistir")
+                LtHint("←", "Voltar")
+                LtHint("★", "Segurar OK")
+                if (showPreview) LtHint("→", "Prévia")
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(LtViolet))
+                Text("HUGO PLAYER", color = HugoColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, maxLines = 1)
+            }
         }
-    }
     }
 }
 
-/** Chips do topo: categoria atual, total da lista, data e nome da playlist, por prioridade conforme a largura. */
 @Composable
-private fun HeaderStats(
-    playlistName: String?, total: Int, categoryLabel: String, categoryCount: Int, loading: Boolean,
-    nf: NumberFormat, compact: Boolean, modifier: Modifier,
-) {
-    val today = remember { java.text.SimpleDateFormat("EEE, dd/MM", Locale("pt", "BR")).format(java.util.Date()).replaceFirstChar { it.uppercase() } }
-    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterEnd) {
-        val items = buildList {
-            add(Triple(Icons.Default.Folder, categoryLabel, if (loading) "…" else nf.format(categoryCount)))
-            if (total > 0) add(Triple(Icons.Default.LiveTv, "Total", nf.format(total)))
-            add(Triple(Icons.Default.CalendarToday, today, null))
-            playlistName?.let { add(Triple(Icons.AutoMirrored.Filled.PlaylistPlay, it, null)) }
-        }
-        val fit = headerChipsThatFit(maxWidth.value, items.map { (_, label, value) -> label.length + (value?.length ?: 0) }, compact)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            // ordem na tela: playlist, data, total, categoria (a categoria, mais útil, fica sempre)
-            items.take(fit).asReversed().forEach { (icon, label, value) -> HeaderChip(icon, label, value, compact) }
-        }
-    }
-}
-
-@Composable
-private fun HeaderChip(icon: ImageVector, label: String, value: String?, compact: Boolean) {
-    Row(
-        Modifier.height(if (compact) 28.dp else 34.dp).background(HugoColors.Card, RoundedCornerShape(9.dp))
-            .border(1.dp, Color(0xFF2A3148), RoundedCornerShape(9.dp)).padding(horizontal = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = HugoColors.Accent, modifier = Modifier.size(if (compact) 13.dp else 15.dp))
+private fun LtHint(key: String, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            key, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Brush.horizontalGradient(listOf(LtViolet.copy(alpha = 0.75f), LtPink.copy(alpha = 0.65f)))).padding(horizontal = 7.dp, vertical = 3.dp),
+        )
         Spacer(Modifier.width(6.dp))
-        if (value != null) {
-            Text(value, color = Color.White, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Spacer(Modifier.width(4.dp))
-        }
-        Text(label, color = HugoColors.TextMuted, fontSize = if (compact) 10.sp else 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+        Text(label, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1)
     }
 }
 
 @Composable
-private fun Clock() {
+private fun Clock(compact: Boolean) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
-    Text(formatHm(now), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    val date = remember(now / 60_000) {
+        java.text.SimpleDateFormat("EEE, dd 'de' MMM", Locale("pt", "BR")).format(java.util.Date(now)).replaceFirstChar { it.lowercase() }
+    }
+    Column(horizontalAlignment = Alignment.End) {
+        Text(formatHm(now), color = Color.White, fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.Light, lineHeight = if (compact) 20.sp else 26.sp)
+        if (!compact) Text(date, color = HugoColors.TextMuted, fontSize = 10.sp, maxLines = 1)
+    }
 }
 
 @Composable
-private fun LiveCategoryRow(icon: ImageVector, name: String, count: Int, selected: Boolean, onFocused: () -> Unit, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    FocusSurface(
+private fun LiveCategoryRow(icon: ImageVector, name: String, count: Int, selected: Boolean, onFocused: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
+    LtGlassFocus(
         onClick = onClick,
         onFocused = onFocused,
         selected = selected,
-        selectedColor = HugoColors.Accent,
-        color = HugoColors.CardAlt,
-        focusedColor = Color(0xFF4C3A86),
-        focusScale = 1.02f,
-        shape = RoundedCornerShape(8.dp),
-        modifier = modifier.fillMaxWidth().height(44.dp),
-    ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (selected) Color.White else HugoColors.TextMuted, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text("$count", color = if (selected) Color.White else HugoColors.TextMuted, fontSize = 11.sp)
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.fillMaxWidth().height(if (compact) 40.dp else 46.dp),
+    ) { focused ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (selected || focused) Color.White else Color(0xFFC4B5FD), modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(name, color = Color.White, fontSize = if (compact) 13.sp else 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (selected || focused) Icon(Icons.Default.ChevronRight, null, tint = Color.White, modifier = Modifier.size(17.dp))
+            else Text("$count", color = HugoColors.TextDim, fontSize = 11.sp, maxLines = 1)
         }
     }
 }
@@ -695,60 +841,70 @@ private fun LiveChannelRow(
     onLongOk: () -> Unit = onToggleFavorite,
 ) {
     var longPressed by remember { mutableStateOf(false) }
-    FocusSurface(
+    LtGlassFocus(
         onClick = onClick,
         onFocused = onFocused,
-        color = if (selected) Color(0xFF1B1F33) else HugoColors.Card,
-        focusedColor = Color(0xFF2A2350),
-        focusScale = 1.0f,
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier.fillMaxWidth().height(if (compact) 54.dp else 62.dp).onPreviewKeyEvent { ev ->
-            val code = ev.key.nativeKeyCode
-            // segurar OK = qualidade (canal agrupado) ou favoritar; MENU / ★ = favoritar
-            val longOk = (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER) &&
-                ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 1
-            val menu = (code == AndroidKeyEvent.KEYCODE_MENU || code == AndroidKeyEvent.KEYCODE_BOOKMARK) && ev.type == KeyEventType.KeyUp
-            val ok = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER
-            when {
-                longOk -> { longPressed = true; onLongOk(); true }
-                menu -> { onToggleFavorite(); true }
-                // soltar o OK depois de segurar não pode abrir o canal
-                ok && ev.type == KeyEventType.KeyUp && longPressed -> { longPressed = false; true }
-                ok && ev.nativeKeyEvent.repeatCount > 0 -> true
-                else -> false
-            }
-        },
+        shape = RoundedCornerShape(13.dp),
+        modifier = modifier.fillMaxWidth().height(if (compact) 52.dp else 62.dp)
+            .then(if (selected) Modifier.border(1.dp, Color(0x668B5CF6), RoundedCornerShape(13.dp)) else Modifier)
+            .onPreviewKeyEvent { ev ->
+                val code = ev.key.nativeKeyCode
+                val longOk = (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER) &&
+                    ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 1
+                val menu = (code == AndroidKeyEvent.KEYCODE_MENU || code == AndroidKeyEvent.KEYCODE_BOOKMARK) && ev.type == KeyEventType.KeyUp
+                val ok = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER
+                when {
+                    longOk -> { longPressed = true; onLongOk(); true }
+                    menu -> { onToggleFavorite(); true }
+                    ok && ev.type == KeyEventType.KeyUp && longPressed -> { longPressed = false; true }
+                    ok && ev.nativeKeyEvent.repeatCount > 0 -> true
+                    else -> false
+                }
+            },
     ) { focused ->
-        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "$number", color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.width(44.dp),
+                fontWeight = FontWeight.Light, textAlign = TextAlign.End, modifier = Modifier.width(36.dp),
             )
             Spacer(Modifier.width(10.dp))
             ChannelLogo(channel.logo, channel.name, size = if (compact) 38.dp else 44.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    // selos pequenos das qualidades juntadas nesta linha
+                    Text(displayName, color = Color.White, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     qualityTags.forEach { t ->
                         Text(
                             t, color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.padding(start = 5.dp).border(1.dp, if (focused) Color.White else Color(0xFF3A4260), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                            modifier = Modifier.padding(start = 5.dp).border(1.dp, if (focused) Color(0x99FFFFFF) else Color(0x33FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
                         )
                     }
                 }
                 if (now != null) {
-                    Text(now.title, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(now.title, color = if (focused) Color(0xFFF5D0FE) else HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(3.dp))
-                    LinearProgressIndicator(
-                        progress = { now.progress() },
-                        color = HugoColors.Accent, trackColor = Color(0xFF2A3148),
-                        modifier = Modifier.fillMaxWidth(0.6f).height(2.dp),
-                    )
+                    LtGradientProgress(now.progress(), Modifier.fillMaxWidth(0.65f))
                 }
             }
-            if (isFavorite) Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            if (focused) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x40FFFFFF)).border(1.dp, Color(0x99FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                        }
+                        if (isFavorite) {
+                            Spacer(Modifier.width(5.dp))
+                            Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    Text("● AO VIVO", color = Color(0xFFFDA4AF), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
+                }
+            } else {
+                if (isFavorite) Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(7.dp).clip(CircleShape).background(LtCyan))
+            }
         }
     }
 }
@@ -769,10 +925,12 @@ private fun PreviewPanel(
     val c = vm.focused
     var videoHeight by remember { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf<String?>(null) }
-    // topo FIXO (prévia larga + cartão compacto); só a programação embaixo rola
+    var showGuide by remember { mutableStateOf(false) }
+    val guideFocus = remember { FocusRequester() }
+    val guideScope = rememberCoroutineScope()
     var backDown by remember { mutableStateOf(false) }
-    BoxWithConstraints(modifier.background(HugoColors.Panel).onPreviewKeyEvent { ev ->
-        // VOLTAR com foco na 3ª coluna: primeiro volta para a lista de canais (não sai da tela)
+    LaunchedEffect(c?.url) { showGuide = false }
+    BoxWithConstraints(modifier.onPreviewKeyEvent { ev ->
         if (ev.key.nativeKeyCode != AndroidKeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
         when (ev.type) {
             KeyEventType.KeyDown -> { backDown = onBackToList(); backDown }
@@ -780,137 +938,237 @@ private fun PreviewPanel(
             else -> false
         }
     }) {
-    val layout = previewLayout(maxWidth.value, maxHeight.value)
-    val short = layout.short
-    val pad = layout.pad.dp
-    Column(Modifier.fillMaxSize().padding(pad)) {
-        // prévia: ocupa a largura da coluna; tocar (ou OK com foco nela) abre em tela cheia
-        val previewSrc = remember { MutableInteractionSource() }
-        val previewFocused by previewSrc.collectIsFocusedAsState()
-        LaunchedEffect(previewFocused) { if (previewFocused) CrashLog.step("TV ao vivo: foco na prévia (vídeo=${previewAllowed})") }
-        Box(
-            Modifier.align(Alignment.CenterHorizontally).width(layout.boxWidth.dp).height(layout.boxHeight.dp)
-                .clip(RoundedCornerShape(12.dp)).background(Color.Black)
-                .border(2.dp, if (previewFocused) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
-                .focusRequester(previewFocus)
-                .onPreviewKeyEvent { ev ->
-                    // ESQUERDA na prévia volta para a linha do canal
-                    if (ev.type == KeyEventType.KeyDown && ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT) onBackToList() else false
+        val gap = if (compact) 7.dp else 10.dp
+        // reserva p/ AGORA + A SEGUIR + botões; o vídeo 16:9 encolhe (cortando) se a tela for baixa
+        val reserve = if (compact) 192.dp else 220.dp
+        val fullVideoH = maxWidth * 9f / 16f
+        val videoH = minOf(fullVideoH, (maxHeight - reserve).coerceAtLeast(96.dp))
+        Column(Modifier.fillMaxSize()) {
+            val previewSrc = remember { MutableInteractionSource() }
+            val previewFocused by previewSrc.collectIsFocusedAsState()
+            LaunchedEffect(previewFocused) { if (previewFocused) CrashLog.step("TV ao vivo: foco na prévia (vídeo=${previewAllowed})") }
+            Box(
+                Modifier.fillMaxWidth().height(videoH)
+                    .clip(RoundedCornerShape(16.dp)).background(Color.Black)
+                    .border(if (previewFocused) 2.dp else 1.dp, if (previewFocused) Color.White else LtBorder, RoundedCornerShape(16.dp))
+                    .focusRequester(previewFocus)
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT) onBackToList() else false
+                    }
+                    .clickable(interactionSource = previewSrc, indication = null, enabled = c != null) { onWatch() },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (previewAllowed && c != null) {
+                    Box(Modifier.requiredSize(maxWidth, fullVideoH).focusProperties { canFocus = false }) {
+                        LivePreview(c.url, playerHolder, onVideoHeight = { videoHeight = it }, onPlaying = { playing = it })
+                    }
+                } else if (c != null) {
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1E1040), Color(0xFF081426)))), contentAlignment = Alignment.Center) {
+                        ChannelLogo(c.logo, c.name, size = if (compact) 72.dp else 104.dp)
+                    }
+                } else {
+                    Icon(Icons.Default.LiveTv, null, tint = HugoColors.TextDim, modifier = Modifier.size(52.dp))
                 }
-                .clickable(interactionSource = previewSrc, indication = null, enabled = c != null) { onWatch() },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (previewAllowed && c != null) {
-                // vídeo sempre 16:9; se a caixa for mais baixa, corta um pouco em cima/embaixo (sem esticar)
-                Box(Modifier.requiredSize(layout.videoWidth.dp, layout.videoHeight.dp).focusProperties { canFocus = false }) {
-                    LivePreview(c.url, playerHolder, onVideoHeight = { videoHeight = it }, onPlaying = { playing = it })
-                }
-                Row(
-                    Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.VolumeOff, null, tint = HugoColors.TextMuted, modifier = Modifier.size(12.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Prévia", color = HugoColors.TextMuted, fontSize = 10.sp)
-                }
-                if (previewFocused) {
+                if (c != null) {
                     Row(
-                        Modifier.align(Alignment.BottomEnd).padding(8.dp).background(HugoColors.Accent, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+                        Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(999.dp)).background(Color(0xB3000000)).padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("OK tela cheia", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFEF4444)))
+                        Spacer(Modifier.width(6.dp))
+                        Text("AO VIVO", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    }
+                    val chips = qualityChips(c, videoHeight, playing)
+                    if (chips.isNotEmpty()) {
+                        Row(
+                            Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xB3000000)).padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(chips.joinToString(" · "), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.Default.SignalCellularAlt, null, tint = LtCyan, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                    if (previewAllowed) {
+                        Row(
+                            Modifier.align(Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(999.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Default.VolumeOff, null, tint = HugoColors.TextMuted, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Prévia", color = HugoColors.TextMuted, fontSize = 10.sp)
+                        }
+                    }
+                    if (previewFocused) {
+                        Row(
+                            Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(999.dp)).background(LtGradient).padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("OK tela cheia", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
-            } else if (c != null) {
-                ChannelLogo(c.logo, c.name, size = if (compact) 64.dp else 96.dp)
-            } else {
-                Icon(Icons.Default.LiveTv, null, tint = HugoColors.TextDim, modifier = Modifier.size(48.dp))
             }
-        }
-        LaunchedEffect(c?.url) { videoHeight = 0; playing = null }
-        Spacer(Modifier.height(pad))
-        if (c == null) {
-            Text("Escolha um canal", color = HugoColors.TextMuted)
-            return@Column
-        }
-        // cartão compacto: número, nome, selos e estrela numa linha
-        val chips = qualityChips(c, videoHeight, playing)
-        val fav = vm.favorites[c.url] == true
-        Row(
-            Modifier.fillMaxWidth().height(layout.cardHeight.dp).background(HugoColors.Card, RoundedCornerShape(10.dp)).padding(start = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("${vm.focusedIndex + 1}", color = HugoColors.Accent, fontSize = if (short) 13.sp else 15.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(8.dp))
-            Text(c.name, color = Color.White, fontSize = if (compact || short) 13.sp else 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            chips.take(3).forEach { Spacer(Modifier.width(4.dp)); Chip(it) }
-            IconButton(onClick = { vm.toggleFavorite(c) }, modifier = Modifier.size(if (short) 30.dp else 36.dp)) {
-                Icon(
-                    if (fav) Icons.Default.Star else Icons.Default.StarBorder, if (fav) "Remover dos favoritos" else "Favoritar",
-                    tint = if (fav) Color(0xFFFACC15) else HugoColors.TextMuted, modifier = Modifier.size(if (short) 18.dp else 20.dp),
+            LaunchedEffect(c?.url) { videoHeight = 0; playing = null }
+            Spacer(Modifier.height(gap))
+            if (c == null) {
+                Text("Escolha um canal", color = HugoColors.TextMuted)
+                return@Column
+            }
+            val nowMs = System.currentTimeMillis()
+            val nn = vm.cachedEpg(c)
+            val programs = remember(vm.guide, nn) { epgDisplayList(vm.guide, listOfNotNull(nn?.now, nn?.next), nowMs) }
+            val nowProg = nn?.now ?: programs.firstOrNull { it.isLive(nowMs) }
+            val nextProg = nn?.next ?: programs.firstOrNull { it.start > nowMs }
+            val fav = vm.favorites[c.url] == true
+
+            if (showGuide) {
+                // guia completo (mesma lista de antes), no lugar do AGORA/A SEGUIR
+                if (programs.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LtGlassPanel).border(1.dp, LtBorder, RoundedCornerShape(14.dp)).padding(14.dp)) {
+                        Text("Sem programação (EPG) para este canal.", color = HugoColors.TextDim, fontSize = 12.sp)
+                    }
+                } else {
+                    val epgState = rememberLazyListState()
+                    LaunchedEffect(c.url) { epgState.scrollToItem(0) }
+                    LazyColumn(
+                        state = epgState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        itemsIndexed(programs, key = { i, p -> "$i:${p.start}" }) { i, p ->
+                            EpgCard(p, live = p.isLive(nowMs), compact = compact, modifier = if (i == 0) Modifier.focusRequester(guideFocus) else Modifier)
+                        }
+                    }
+                }
+            } else {
+                // ---------- AGORA ----------
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(LtGlassPanel)
+                        .border(1.dp, LtBorder, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text(
+                                "AGORA", color = Color(0xFFC4B5FD), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x407C3AED)).padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                            Text(
+                                nowProg?.let { formatHm(it.start) } ?: formatHm(nowMs),
+                                color = Color.White, fontSize = if (compact) 21.sp else 27.sp, fontWeight = FontWeight.Light, maxLines = 1,
+                                lineHeight = if (compact) 23.sp else 29.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                nowProg?.title ?: c.name, color = Color.White,
+                                fontSize = if (compact) 16.sp else 20.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                nowProg?.desc?.takeIf { it.isNotBlank() }
+                                    ?: if (nowProg == null) "Sem programação (EPG) para este canal." else "${vm.focusedIndex + 1} · ${c.name}",
+                                color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (fav) {
+                            Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(7.dp))
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ChannelLogo(c.logo, c.name, size = 30.dp)
+                            Text("${vm.focusedIndex + 1}", color = HugoColors.TextDim, fontSize = 9.sp, maxLines = 1)
+                        }
+                    }
+                    if (nowProg != null) {
+                        Spacer(Modifier.height(5.dp))
+                        LtGradientProgress(nowProg.progress(), Modifier.fillMaxWidth(), thumb = true)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(formatHm(nowProg.start), color = HugoColors.TextMuted, fontSize = 10.sp)
+                            Text(formatHm(nowProg.stop), color = HugoColors.TextMuted, fontSize = 10.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(gap))
+                // ---------- A SEGUIR ----------
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LtGlassPanel)
+                        .border(1.dp, LtBorder, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.Schedule, null, tint = LtCyan, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("A SEGUIR", color = LtCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text(nextProg?.let { formatHm(it.start) } ?: "--:--", color = Color.White, fontSize = if (compact) 15.sp else 17.sp, fontWeight = FontWeight.Light, maxLines = 1)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(nextProg?.title ?: "Sem próximo programa no guia", color = Color.White, fontSize = if (compact) 13.sp else 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        nextProg?.desc?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Icon(Icons.Default.ChevronRight, null, tint = HugoColors.TextDim, modifier = Modifier.size(18.dp))
+                }
+            }
+            Spacer(Modifier.height(gap))
+            // ---------- ações ----------
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                LtGlassButton(Icons.Default.PlayArrow, "Assistir", primary = true, modifier = Modifier.weight(1.25f), height = if (compact) 40.dp else 46.dp, onClick = onWatch)
+                LtGlassButton(
+                    if (fav) Icons.Default.Star else Icons.Default.StarBorder,
+                    if (fav) "Favoritado" else "Favoritar",
+                    modifier = Modifier.weight(1f),
+                    iconTint = if (fav) Color(0xFFFACC15) else Color.White,
+                    height = if (compact) 40.dp else 46.dp,
+                    onClick = { vm.toggleFavorite(c) },
+                )
+                LtGlassButton(
+                    Icons.Default.CalendarToday, if (showGuide) "Agora" else "Guia",
+                    modifier = Modifier.weight(0.85f), height = if (compact) 40.dp else 46.dp,
+                    onClick = {
+                        showGuide = !showGuide
+                        if (showGuide) guideScope.launch { delay(90); runCatching { guideFocus.requestFocus() } }
+                    },
                 )
             }
         }
-        Spacer(Modifier.height(pad))
-
-        // programação: lista própria que rola sozinha (toque ou setas), sem mexer no topo
-        val now = System.currentTimeMillis()
-        val nn = vm.cachedEpg(c)
-        val programs = remember(vm.guide, nn) { epgDisplayList(vm.guide, listOfNotNull(nn?.now, nn?.next), now) }
-        if (programs.isEmpty()) {
-            Text("Sem programação (EPG) para este canal.", color = HugoColors.TextDim, fontSize = 12.sp)
-        } else {
-            val epgState = rememberLazyListState()
-            LaunchedEffect(c.url) { epgState.scrollToItem(0) }
-            LazyColumn(
-                state = epgState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                // chave por posição: EPG de painel às vezes repete o mesmo horário (chave duplicada derrubava o app)
-                itemsIndexed(programs, key = { i, p -> "$i:${p.start}" }) { _, p ->
-                    EpgCard(p, live = p.isLive(now), compact = compact || short)
-                }
-            }
-        }
-    }
     }
 }
 
 @Composable
-private fun EpgCard(p: EpgProgram, live: Boolean, compact: Boolean) {
-    // focável: no controle as setas descem pela programação (a lista rola, o topo fica)
-    FocusSurface(
+private fun EpgCard(p: EpgProgram, live: Boolean, compact: Boolean, modifier: Modifier = Modifier) {
+    LtGlassFocus(
         onClick = {},
         onFocused = { CrashLog.step("TV ao vivo: guia") },
-        color = if (live) Color(0xFF1F2A4A) else HugoColors.Card,
-        focusedColor = Color(0xFF2A2350),
-        focusScale = 1.0f,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = if (compact) 6.dp else 8.dp)) {
+        selected = live,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) { focused ->
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (live) {
                     Text(
-                        "AGORA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.background(HugoColors.Pink, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                        "AGORA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0x66FFFFFF)).padding(horizontal = 5.dp, vertical = 1.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(7.dp))
                 }
-                Text("${formatHm(p.start)} – ${formatHm(p.stop)}", color = if (live) Color(0xFFFACC15) else HugoColors.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(8.dp))
+                Text("${formatHm(p.start)} – ${formatHm(p.stop)}", color = if (live || focused) Color.White else Color(0xFFC4B5FD), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(9.dp))
                 Text(p.title, color = Color.White, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
             if (live) {
-                Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(progress = { p.progress() }, color = HugoColors.Accent, trackColor = Color(0xFF2A3148), modifier = Modifier.fillMaxWidth().height(3.dp))
+                Spacer(Modifier.height(5.dp))
+                LtGradientProgress(p.progress(), Modifier.fillMaxWidth())
             }
             p.desc?.let {
                 Spacer(Modifier.height(3.dp))
-                Text(it, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(it, color = if (live || focused) Color(0xFFE9D5FF) else HugoColors.TextMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -920,9 +1178,11 @@ private fun EpgCard(p: EpgProgram, live: Boolean, compact: Boolean) {
 private fun Chip(text: String, muted: Boolean = false) {
     Text(
         text, color = if (muted) HugoColors.TextMuted else Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.widthIn(max = 150.dp).border(1.dp, if (muted) Color(0xFF2A3148) else HugoColors.Accent, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = Modifier.widthIn(max = 150.dp).clip(RoundedCornerShape(999.dp)).background(LtGlass)
+            .border(1.dp, if (muted) LtBorder else Color(0x668B5CF6), RoundedCornerShape(999.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
+
 
 /**
  * Prévia muda do canal focado (TextureView: sem "buraco" de SurfaceView, nada de fantasma no Fire TV).

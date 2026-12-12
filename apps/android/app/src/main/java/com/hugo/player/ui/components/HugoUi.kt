@@ -3,6 +3,7 @@
 package com.hugo.player.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,17 +13,23 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import com.hugo.player.ui.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -34,61 +41,166 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 
+/**
+ * Sistema visual do Hugo Player (mockups aprovados, cor ORIGINAL violeta/rosa/ciano):
+ * fundo navy quase preto com brilho diagonal, painéis de vidro escuro translúcido
+ * com borda fina clara, cantos 16–20dp, tipografia grande e fina (Medium/SemiBold)
+ * e foco do D-pad em gradiente violeta→rosa com borda clara e leve escala.
+ */
 object HugoColors {
-    val Background = Color(0xFF0A0A1E)
-    val Panel = Color(0xFF14142E)
-    val Card = Color(0xFF171736)
-    val CardAlt = Color(0xFF22224A)
+    val Background = Color(0xFF07071A)
+    val Panel = Color(0xFF12122C)
+    val Card = Color(0xFF151533)
+    val CardAlt = Color(0xFF20204A)
+    /** vidro escuro translúcido dos painéis/tiles (sobre o backdrop) */
+    val Glass = Color(0xB31A1A38)
+    val GlassLight = Color(0xCC23234D)
+    val GlassBorder = Color(0x2EFFFFFF)
     val Accent = Color(0xFF8B5CF6)
+    val Violet = Color(0xFF7C3AED)
     val Pink = Color(0xFFEC4899)
     val Cyan = Color(0xFF06B6D4)
-    val TextMuted = Color(0xFF94A3B8)
-    val TextDim = Color(0xFF64748B)
+    val Gold = Color(0xFFF5C542)
+    val TextMuted = Color(0xFFA5B0C8)
+    val TextDim = Color(0xFF6E7A96)
 }
 
-/** Fundo Direção B na cor original: navy profundo com brilho violeta/rosa/ciano. */
+/** Gradiente de foco/seleção: violeta → rosa (o "aceso" dos mockups). */
+val HugoFocusGradient = Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFFDB2777)))
+
+/** Gradiente da marca: violeta → rosa → ciano. */
+val HugoBrandGradient = Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFFEC4899), Color(0xFF06B6D4)))
+
+/** Fundo base (brush simples, mantido para quem já usa). */
 val HugoBackdrop = Brush.linearGradient(
     listOf(Color(0xFF191238), Color(0xFF0A0A1E), Color(0xFF071826))
 )
-fun Modifier.hugoBackdrop(): Modifier = this.background(HugoBackdrop)
+
+/**
+ * Backdrop novo: diagonal navy quase preta + brilhos radiais sutis
+ * (violeta no canto superior direito, rosa/ciano no inferior direito)
+ * e um filete diagonal de luz, como nos mockups. Desenhado, não chapado.
+ */
+fun Modifier.hugoBackdrop(): Modifier = this.drawBehind {
+    drawRect(
+        Brush.linearGradient(
+            colors = listOf(Color(0xFF14102E), Color(0xFF08081C), Color(0xFF050A18)),
+            start = Offset(0f, 0f),
+            end = Offset(size.width, size.height),
+        )
+    )
+    // brilho violeta — canto superior direito
+    val violetCenter = Offset(size.width * 1.02f, -size.height * 0.12f)
+    val violetRadius = size.maxDimension * 0.62f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFF7C3AED).copy(alpha = 0.34f), Color.Transparent),
+            center = violetCenter, radius = violetRadius,
+        ),
+        radius = violetRadius, center = violetCenter,
+    )
+    // brilho rosa — canto inferior direito
+    val pinkCenter = Offset(size.width * 1.05f, size.height * 1.08f)
+    val pinkRadius = size.maxDimension * 0.55f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFFEC4899).copy(alpha = 0.20f), Color.Transparent),
+            center = pinkCenter, radius = pinkRadius,
+        ),
+        radius = pinkRadius, center = pinkCenter,
+    )
+    // brilho ciano — canto inferior esquerdo, bem sutil
+    val cyanCenter = Offset(-size.width * 0.08f, size.height * 1.05f)
+    val cyanRadius = size.maxDimension * 0.5f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFF06B6D4).copy(alpha = 0.13f), Color.Transparent),
+            center = cyanCenter, radius = cyanRadius,
+        ),
+        radius = cyanRadius, center = cyanCenter,
+    )
+    // filete diagonal de luz atravessando a tela (o corte dos mockups)
+    val sheen = Path().apply {
+        moveTo(size.width * 0.58f, 0f)
+        lineTo(size.width * 0.78f, 0f)
+        lineTo(size.width * 0.52f, size.height)
+        lineTo(size.width * 0.40f, size.height)
+        close()
+    }
+    drawPath(
+        sheen,
+        Brush.linearGradient(
+            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.045f), Color.Transparent),
+            start = Offset(size.width * 0.4f, 0f),
+            end = Offset(size.width * 0.8f, size.height),
+        ),
+    )
+}
+
+/** Caixa com o backdrop novo já aplicado. */
+@Composable
+fun HugoBackdropBox(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.hugoBackdrop(), content = content)
+}
 
 /**
  * Superfície clicável e focável por D-pad: escala e borda ao receber foco.
  * Funciona igual no toque (celular) e no controle remoto (TV).
+ * [gradient]/[focusedGradient]/[selectedGradient] substituem as cores chapadas
+ * pelo gradiente violeta→rosa quando informados.
  */
 @Composable
 fun FocusSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(10.dp),
-    color: Color = HugoColors.Card,
-    focusedColor: Color = HugoColors.CardAlt,
+    shape: RoundedCornerShape = RoundedCornerShape(14.dp),
+    color: Color = HugoColors.Glass,
+    focusedColor: Color = HugoColors.GlassLight,
     selected: Boolean = false,
     selectedColor: Color = HugoColors.Accent,
-    focusScale: Float = 1.04f,
+    focusScale: Float = 1.03f,
     onFocused: (() -> Unit)? = null,
     /** borda do foco (pôsteres usam mais grossa, para enxergar de longe na TV) */
     focusBorderWidth: Dp = 2.dp,
     focusBorderColor: Color = Color.White,
     /** segurar (toque) — opcional */
     onLongClick: (() -> Unit)? = null,
+    /** fundos em gradiente (opcionais; têm prioridade sobre as cores) */
+    gradient: Brush? = null,
+    focusedGradient: Brush? = null,
+    selectedGradient: Brush? = null,
+    /** borda fina quando sem foco */
+    borderColor: Color = HugoColors.GlassBorder,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (focused) focusScale else 1f, label = "focusScale")
+    val brush = when {
+        selected && focused -> selectedGradient ?: focusedGradient ?: gradient
+        selected -> selectedGradient ?: gradient
+        focused -> focusedGradient ?: gradient
+        else -> gradient
+    }
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
-            .background(
-                when {
-                    selected -> selectedColor
-                    focused -> focusedColor
-                    else -> color
-                }
+            .then(
+                if (brush != null) Modifier.background(brush)
+                else Modifier.background(
+                    when {
+                        selected -> selectedColor
+                        focused -> focusedColor
+                        else -> color
+                    }
+                )
             )
-            .border(focusBorderWidth, if (focused) focusBorderColor else Color(0x26FFFFFF), shape)
+            .border(
+                if (focused) focusBorderWidth else 1.dp,
+                if (focused) focusBorderColor else borderColor,
+                shape,
+            )
             .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
             .then(
                 if (onLongClick != null) Modifier.combinedClickable(interactionSource = interaction, indication = null, onLongClick = onLongClick, onClick = onClick)
@@ -96,6 +208,202 @@ fun FocusSurface(
             )
     ) {
         content(focused)
+    }
+}
+
+/** Painel de vidro escuro translúcido com borda fina clara (base das telas novas). */
+@Composable
+fun GlassPanel(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
+    contentPadding: PaddingValues = PaddingValues(20.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier
+            .clip(shape)
+            .background(HugoColors.Glass)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.055f), Color.Transparent, Color.Black.copy(alpha = 0.10f))
+                )
+            )
+            .border(1.dp, HugoColors.GlassBorder, shape)
+            .padding(contentPadding),
+        content = content,
+    )
+}
+
+/** Selo pequeno (VIP, 4K, DUB/LEG…): preenchido em gradiente ou só contorno. */
+@Composable
+fun HugoChip(
+    text: String,
+    filled: Boolean = false,
+    color: Color = HugoColors.Accent,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier
+            .clip(shape)
+            .then(if (filled) Modifier.background(HugoFocusGradient) else Modifier.background(color.copy(alpha = 0.10f)))
+            .border(1.dp, if (filled) Color.White.copy(alpha = 0.35f) else color.copy(alpha = 0.75f), shape)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (filled) Color.White else color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Botão-pílula focável: [primary] = gradiente violeta→rosa cheio;
+ * senão vidro escuro com borda fina (foco acende o gradiente).
+ */
+@Composable
+fun HugoPillButton(
+    label: String,
+    icon: ImageVector? = null,
+    primary: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    danger: Boolean = false,
+    loading: Boolean = false,
+    trailingChevron: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    FocusSurface(
+        onClick = { if (enabled && !loading) onClick() },
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = shape,
+        color = HugoColors.Glass,
+        gradient = when {
+            danger -> Brush.horizontalGradient(listOf(Color(0xFFB91C1C), Color(0xFFDC2626)))
+            primary -> HugoFocusGradient
+            else -> null
+        },
+        focusedGradient = if (danger) null else HugoFocusGradient,
+        focusedColor = Color(0xFFDC2626),
+        focusBorderWidth = 2.dp,
+        focusScale = 1.03f,
+        borderColor = if (primary || danger) Color.White.copy(alpha = 0.28f) else Color(0x40FFFFFF),
+    ) { focused ->
+        Row(
+            Modifier.align(Alignment.Center).padding(horizontal = 18.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when {
+                loading -> CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                icon != null -> Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            if (loading || icon != null) Spacer(Modifier.width(9.dp))
+            Text(
+                label,
+                color = if (enabled) Color.White else HugoColors.TextDim,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (trailingChevron) {
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Default.ChevronRight, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+/** Rodapé dos mockups: texto discreto à esquerda, teclas OK / VOLTAR à direita. */
+@Composable
+fun HugoFooterHint(modifier: Modifier = Modifier, left: String? = null) {
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!left.isNullOrBlank()) {
+                Text(
+                    left, color = HugoColors.TextDim, fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            KeyPill("OK", filled = true)
+            Spacer(Modifier.width(8.dp))
+            Text("selecionar", color = HugoColors.TextMuted, fontSize = 13.sp)
+            Spacer(Modifier.width(18.dp))
+            KeyPill("VOLTAR", filled = false)
+            Spacer(Modifier.width(8.dp))
+            Text("sair", color = HugoColors.TextMuted, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun KeyPill(text: String, filled: Boolean) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier
+            .clip(shape)
+            .then(if (filled) Modifier.background(HugoFocusGradient) else Modifier.background(Color.White.copy(alpha = 0.05f)))
+            .border(1.dp, Color.White.copy(alpha = if (filled) 0.35f else 0.22f), shape)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
+    }
+}
+
+/** Título de seção grande e fino, com subtítulo opcional e ação à direita. */
+@Composable
+fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, color = HugoColors.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+/** Breadcrumb simples ("Filmes › Título") no estilo do mockup de detalhe. */
+@Composable
+fun HugoBreadcrumb(parts: List<String>, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        parts.forEachIndexed { i, part ->
+            if (i > 0) {
+                Icon(Icons.Default.ChevronRight, null, tint = HugoColors.TextDim, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(2.dp))
+            }
+            Text(
+                part,
+                color = if (i == parts.lastIndex) Color.White else HugoColors.TextMuted,
+                fontSize = 16.sp,
+                fontWeight = if (i == parts.lastIndex) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (i < parts.lastIndex) Spacer(Modifier.width(6.dp))
+        }
     }
 }
 
@@ -126,10 +434,10 @@ fun ChannelLogo(url: String?, name: String, size: Dp, modifier: Modifier = Modif
 private fun Initials(name: String) {
     val initials = name.split(' ', '-', '|', '.').filter { it.isNotBlank() }.take(2)
         .joinToString("") { it.first().uppercase() }.ifBlank { "TV" }
-    Text(initials, color = HugoColors.TextMuted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    Text(initials, color = HugoColors.TextMuted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 }
 
-/** Card de pôster 2:3 para filmes e séries. */
+/** Card de pôster 2:3 para filmes e séries: vidro, borda fina, foco em gradiente. */
 @Composable
 fun PosterCard(
     title: String,
@@ -141,7 +449,15 @@ fun PosterCard(
     onFocused: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
-    FocusSurface(onClick = onClick, modifier = modifier, focusScale = 1.07f, onFocused = onFocused, focusBorderWidth = 3.dp, focusedColor = HugoColors.Accent.copy(alpha = 0.45f)) { focused ->
+    FocusSurface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        focusScale = 1.06f,
+        onFocused = onFocused,
+        focusBorderWidth = 2.dp,
+        focusedGradient = HugoFocusGradient,
+    ) { focused ->
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0xFF0F1220))) {
                 PosterPlaceholder(title)
@@ -161,27 +477,34 @@ fun PosterCard(
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Star, null, tint = Color(0xFFFACC15), modifier = Modifier.size(12.dp))
+                        Icon(Icons.Default.Star, null, tint = HugoColors.Gold, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(2.dp))
                         Text("%.1f".format(rating), color = Color.White, fontSize = 11.sp)
                     }
                 }
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(36.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA000000))))
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(32.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000))))
                 )
             }
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Column(Modifier.padding(horizontal = 9.dp, vertical = 7.dp)) {
                 Text(
                     title,
-                    color = if (focused) Color.White else Color(0xFFE2E8F0),
-                    fontSize = 12.sp,
+                    color = if (focused) Color.White else Color(0xFFE6EAF4),
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
+                    lineHeight = 16.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     minLines = 2,
                 )
-                subtitle?.let { Text(it, color = HugoColors.TextMuted, fontSize = 10.sp, maxLines = 1) }
+                subtitle?.let {
+                    Text(
+                        it,
+                        color = if (focused) Color.White.copy(alpha = 0.85f) else HugoColors.TextMuted,
+                        fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -190,47 +513,94 @@ fun PosterCard(
 @Composable
 private fun PosterPlaceholder(title: String) {
     Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1E2236), Color(0xFF0F1220)))),
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF241E4D), Color(0xFF0D0D24)))
+        ),
         contentAlignment = Alignment.Center
     ) {
+        // brilho diagonal discreto atrás do título
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.maxDimension * 0.7f
+            val c = Offset(size.width * 1.05f, -size.height * 0.05f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(HugoColors.Accent.copy(alpha = 0.30f), Color.Transparent),
+                    center = c, radius = r,
+                ),
+                radius = r, center = c,
+            )
+        }
         Text(
             title,
-            color = HugoColors.TextDim,
+            color = HugoColors.TextMuted,
             fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(8.dp)
+            modifier = Modifier.padding(10.dp)
         )
     }
 }
 
-/** Item de categoria da barra lateral. */
+/** Item de categoria da barra lateral: vidro escuro; selecionado acende o gradiente. */
 @Composable
 fun CategoryRow(name: String, count: Int?, selected: Boolean, accent: Color, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
         selected = selected,
-        selectedColor = accent,
-        color = HugoColors.CardAlt,
-        focusedColor = accent.copy(alpha = 0.55f),
+        selectedGradient = HugoFocusGradient,
+        color = Color.White.copy(alpha = 0.035f),
+        focusedGradient = if (selected) HugoFocusGradient else Brush.horizontalGradient(
+            listOf(HugoColors.Accent.copy(alpha = 0.42f), HugoColors.Pink.copy(alpha = 0.34f))
+        ),
         focusScale = 1.02f,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().height(50.dp)
-    ) {
+        shape = RoundedCornerShape(13.dp),
+        borderColor = Color.White.copy(alpha = 0.07f),
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+    ) { focused ->
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+            Modifier.fillMaxSize().padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(name, color = Color.White, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            count?.let { Text("$it", color = if (selected) Color.White else HugoColors.TextMuted, fontSize = 11.sp) }
+            // filete da cor da seção quando não está selecionado
+            Box(
+                Modifier.width(3.dp).height(22.dp).clip(RoundedCornerShape(2.dp))
+                    .background(if (selected || focused) Color.White.copy(alpha = 0.85f) else accent.copy(alpha = 0.75f))
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                name,
+                color = if (selected || focused) Color.White else Color(0xFFD6DCEC),
+                fontSize = 15.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            count?.let {
+                Text(
+                    "$it",
+                    color = if (selected || focused) Color.White.copy(alpha = 0.9f) else HugoColors.TextDim,
+                    fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                )
+            }
+            if (selected) {
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Default.ChevronRight, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
 
 @Composable
 fun EmptyState(message: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(message, color = HugoColors.TextMuted, fontSize = 14.sp, textAlign = TextAlign.Center)
+    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        GlassPanel(Modifier.widthIn(max = 520.dp), contentPadding = PaddingValues(horizontal = 28.dp, vertical = 24.dp)) {
+            Text(
+                message, color = HugoColors.TextMuted, fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
     }
 }

@@ -1,66 +1,218 @@
 package com.hugo.player.ui
 
-import com.hugo.player.ui.components.hugoBackdrop
-
-import com.hugo.player.ui.components.lazyFocusRestore
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
-import com.hugo.player.data.AppSettings
 import com.hugo.player.data.CatalogRepository
 import com.hugo.player.data.TmdbClient
 import com.hugo.player.data.WatchHistory
-import org.json.JSONObject
-import java.net.URL
 import com.hugo.player.data.db.ChannelEntity
 import com.hugo.player.player.PlaybackRequest
 import com.hugo.player.ui.components.FocusSurface
-import com.hugo.player.ui.components.HugoColors
-import com.hugo.player.ui.components.HugoIconButton
+import com.hugo.player.ui.components.HugoGradient
+import com.hugo.player.ui.components.HugoLogo
+import com.hugo.player.ui.components.hugoBackdrop
+import com.hugo.player.ui.components.lazyFocusRestore
 
-private val SeriesAccent = Color(0xFF06B6D4)
+// ── Direção B (mockup hugo-b-detalhe-serie): navy quase preto, vidro escuro,
+//    violeta → rosa no foco/ação principal, ciano nos detalhes. ──────────────
+private val Violet = Color(0xFF8B5CF6)
+private val Pink = Color(0xFFEC4899)
+private val Cyan = Color(0xFF22D3EE)
+private val Glass = Color(0xB312142E)
+private val GlassBorder = Color(0xFF8B5CF6).copy(alpha = 0.38f)
+private val Muted = Color(0xFFA7B0C4)
+private val Dim = Color(0xFF7C869E)
+private val Gold = Color(0xFFFBBF24)
+private val FocusGradient = Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFFC026D3), Pink))
 
 internal fun episodeTitle(ep: ChannelEntity): String = cleanEpisodeTitle(ep.name, ep.seriesName)
+
+/** Chip pequeno (não focável): DUB contorno ciano, LEG contorno neutro, como no mockup. */
+@Composable
+private fun TagChip(text: String, outline: Color = Cyan, fontSize: Int = 11) {
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        Modifier.clip(shape).background(Color(0x66070818)).border(1.dp, outline.copy(alpha = 0.75f), shape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(text, color = outline, fontSize = fontSize.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** Botão de vidro focável (D-pad): foco = gradiente violeta→rosa + borda clara. */
+@Composable
+private fun GlassButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconTint: Color = Color.White,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    height: Dp = 46.dp,
+    fontSize: Int = 15,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (focused && enabled) 1.04f else 1f, label = "glassBtnScale")
+    val shape = RoundedCornerShape(13.dp)
+    Row(
+        modifier
+            .height(height)
+            .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.45f }
+            .clip(shape)
+            .then(
+                when {
+                    focused && enabled -> Modifier.background(HugoGradient)
+                    active -> Modifier.background(Pink.copy(alpha = 0.28f))
+                    else -> Modifier.background(Glass)
+                }
+            )
+            .border(if (focused && enabled) 2.dp else 1.dp, if (focused && enabled) Color.White else if (active) Pink.copy(alpha = 0.7f) else GlassBorder, shape)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, tint = if (focused) Color.White else iconTint, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(label, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Botão grande em gradiente do painel direito: "Continuar E03" + título do episódio. */
+@Composable
+private fun ContinueButton(
+    label: String,
+    subtitle: String?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (focused && enabled) 1.03f else 1f, label = "continueScale")
+    val shape = RoundedCornerShape(15.dp)
+    Row(
+        modifier
+            .height(if (subtitle != null) 66.dp else 56.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.45f }
+            .clip(shape)
+            .background(FocusGradient)
+            .border(if (focused && enabled) 2.dp else 1.dp, if (focused && enabled) Color.White else Color.White.copy(alpha = 0.35f), shape)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let {
+                Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackChip(onBack: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier
+            .size(42.dp)
+            .clip(shape)
+            .then(if (focused) Modifier.background(HugoGradient) else Modifier.background(Glass))
+            .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else GlassBorder, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onBack),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun FooterHints() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFFA855F7))))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) { Text("OK", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.width(8.dp))
+        Text("selecionar", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.width(18.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp)).background(Glass).border(1.dp, GlassBorder, RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) { Text("VOLTAR", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.width(8.dp))
+        Text("sair", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.width(18.dp))
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp)).background(Glass).border(1.dp, GlassBorder, RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) { Text("▲ ▼", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.width(8.dp))
+        Text("navegar", color = Muted, fontSize = 12.sp)
+    }
+}
 
 @Composable
 fun SeriesDetailScreen(
@@ -138,124 +290,250 @@ fun SeriesDetailScreen(
     // foco: última linha de episódio focada (restauração manual, sem focusRestorer)
     var lastEp by rememberSaveable(selectedSeason) { mutableIntStateOf(0) }
     val playFocus = remember { FocusRequester() }
+    val favFocus = remember { FocusRequester() }
     var synopsisOpen by rememberSaveable { mutableStateOf(false) }
     val seasonList = selectedSeason?.let { bySeason[it] }.orEmpty()
     val firstUnwatched = seasonList.firstOrNull { WatchHistory.contentKey(playlistId, it.url) !in watched } ?: seasonList.firstOrNull()
     val episodeVisible = { runCatching { listState.layoutInfo.visibleItemsInfo.any { it.index == lastEp } }.getOrDefault(false) }
+    // "Continuar" quando já há progresso/assistido nesta temporada; senão "Assistir"
+    val continueTarget = firstUnwatched
+    val hasProgress = continueTarget != null && (
+        WatchHistory.contentKey(playlistId, continueTarget.url) in partial ||
+            seasonList.any { WatchHistory.contentKey(playlistId, it.url) in watched }
+        )
+    val continueLabel = continueTarget?.let {
+        val code = "E%02d".format(it.episode ?: (seasonList.indexOf(it) + 1))
+        if (hasProgress) "Continuar $code" else "Assistir $code"
+    } ?: "Assistir"
+    val continueSubtitle = continueTarget?.let { episodeTitle(it).ifBlank { null } }
+
+    fun toggleFav() {
+        isFav = WatchHistory.toggleFavorite(context, favKey)
+        if (isFav) WatchHistory.saveFavoriteMeta(context, favKey, seriesName, "", poster, playlistId)
+    }
 
     @Composable
-    fun Actions(modifier: Modifier = Modifier) {
-        val playSrc = remember { MutableInteractionSource() }
-        val favSrc = remember { MutableInteractionSource() }
-        val playFocused by playSrc.collectIsFocusedAsState()
-        val favFocused by favSrc.collectIsFocusedAsState()
-        // → vai para os episódios (o último focado, se estiver na tela)
-        val toEpisodes = if (!isWide) Modifier else Modifier.focusProperties { right = if (episodeVisible()) firstEpisodeFocus else FocusRequester.Default }
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = { firstUnwatched?.let { play(it) } },
-                enabled = firstUnwatched != null,
-                colors = ButtonDefaults.buttonColors(containerColor = SeriesAccent, contentColor = Color.White),
-                interactionSource = playSrc,
-                border = if (playFocused) BorderStroke(2.dp, Color.White) else null,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.focusRequester(playFocus).then(toEpisodes),
-            ) {
-                Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(firstUnwatched?.let { "Assistir T${it.season ?: 1} E${it.episode ?: 1}" } ?: "Assistir", fontSize = 13.sp, maxLines = 1)
-            }
-            Button(
-                onClick = {
-                    isFav = WatchHistory.toggleFavorite(context, favKey)
-                    if (isFav) WatchHistory.saveFavoriteMeta(context, favKey, seriesName, "", poster, playlistId)
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = if (isFav) Color(0xFFEC4899) else Color(0xFF2A2140), contentColor = Color.White),
-                interactionSource = favSrc,
-                border = if (favFocused) BorderStroke(2.dp, Color.White) else BorderStroke(1.dp, Color(0xFFEC4899)),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = toEpisodes,
-            ) {
-                Icon(if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(if (isFav) "Favorito" else "Favoritar", fontSize = 13.sp, maxLines = 1)
+    fun Poster(modifier: Modifier = Modifier) {
+        val shape = RoundedCornerShape(16.dp)
+        Box(
+            modifier.aspectRatio(2f / 3f).clip(shape)
+                .border(1.dp, Violet.copy(alpha = 0.65f), shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF1E1B3A), Color(0xFF0D0F24)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (poster != null) {
+                SubcomposeAsyncImage(model = poster, contentDescription = shownName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.Movie, null, tint = Violet.copy(alpha = 0.7f), modifier = Modifier.size(34.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text(shownName, color = Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 4)
+                }
             }
         }
     }
 
+    /** Coluna esquerda do mockup: pôster, título, ano/nota/temporadas, gêneros, chips, Favoritar. */
     @Composable
-    fun Info(posterWidth: androidx.compose.ui.unit.Dp) {
-        Row {
-            Box(Modifier.width(posterWidth).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(HugoColors.Card), contentAlignment = Alignment.Center) {
-                if (poster != null) SubcomposeAsyncImage(model = poster, contentDescription = shownName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Text(shownName, color = HugoColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+    fun LeftColumn(modifier: Modifier = Modifier) {
+        Column(modifier) {
+            Poster(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(16.dp))
+            Text(shownName, color = Color.White, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                info?.year?.let {
+                    Text(it, color = Muted, fontSize = 14.sp)
+                    Text("  •  ", color = Dim, fontSize = 14.sp)
+                }
+                info?.rating?.let {
+                    Icon(Icons.Default.Star, null, tint = Gold, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("  •  ", color = Dim, fontSize = 14.sp)
+                }
+                Text(
+                    when {
+                        episodes == null -> "Carregando…"
+                        bySeason.size == 1 -> "1 temporada"
+                        else -> "${bySeason.size} temporadas"
+                    },
+                    color = Muted, fontSize = 14.sp, maxLines = 1,
+                )
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(shownName, color = Color.White, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                info?.genres?.let { Text(it, color = HugoColors.Accent, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
-                Text(if (episodes == null) "Carregando..." else "${bySeason.size} temporada(s) · ${episodes!!.size} episódio(s)", color = HugoColors.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            info?.genres?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it.replace(", ", " • "), color = Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (twin != null) {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TagChip("DUB", outline = Cyan, fontSize = 12)
+                    TagChip("LEG", outline = Muted, fontSize = 12)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            GlassButton(
+                label = if (isFav) "Favorito" else "Favoritar",
+                icon = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                iconTint = Pink,
+                active = isFav,
+                onClick = { toggleFav() },
+                modifier = Modifier.focusRequester(favFocus).then(
+                    if (!isWide) Modifier else Modifier.focusProperties {
+                        right = if (episodeVisible()) firstEpisodeFocus else FocusRequester.Default
+                    }
+                ),
+            )
+            errorMsg?.let {
+                Spacer(Modifier.height(12.dp))
+                Text(it, color = Color(0xFFFCA5A5), fontSize = 13.sp, lineHeight = 18.sp)
             }
         }
-        // sinopse: 2 linhas; OK/toque abre inteira
-        FocusSurface(
-            onClick = { synopsisOpen = !synopsisOpen },
-            color = Color.Transparent, focusedColor = Color(0x22FFFFFF), focusScale = 1f, shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        ) { focused ->
-            Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                Text(info?.overview ?: "Sinopse não disponível.", color = HugoColors.TextMuted, fontSize = 15.sp, lineHeight = 21.sp, maxLines = if (synopsisOpen) 30 else 2, overflow = TextOverflow.Ellipsis)
-                if (info?.overview != null) Text(if (synopsisOpen) "mostrar menos" else "mais…", color = if (focused) Color.White else SeriesAccent, fontSize = 11.sp)
-            }
-        }
-        errorMsg?.let { Text(it, color = Color(0xFFFCA5A5), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
-        Spacer(Modifier.height(8.dp))
-        Actions()
     }
 
+    /** Painel SINOPSE de vidro (coluna direita do mockup; reusado nas larguras menores). */
     @Composable
-    fun Versions(leftToActions: Boolean) {
+    fun SynopsisPanel(modifier: Modifier = Modifier, showActions: Boolean = true, continueLeftToEpisodes: Boolean = true) {
+        val shape = RoundedCornerShape(18.dp)
+        Column(
+            modifier.clip(shape).background(Glass).border(1.dp, GlassBorder, shape)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+        ) {
+            Text("SINOPSE", color = Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.width(44.dp).height(2.dp).clip(RoundedCornerShape(50)).background(HugoGradient))
+            Spacer(Modifier.height(14.dp))
+            // sinopse: fechada mostra algumas linhas; OK/toque abre inteira
+            FocusSurface(
+                onClick = { synopsisOpen = !synopsisOpen },
+                color = Color.Transparent, focusedColor = Color(0x1AFFFFFF), focusScale = 1f,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) { focused ->
+                Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                    Text(
+                        info?.overview ?: "Sinopse não disponível.",
+                        color = Color(0xFFD5DAE8), fontSize = 15.sp, lineHeight = 22.sp,
+                        maxLines = if (synopsisOpen) 30 else 5, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (info?.overview != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(if (synopsisOpen) "mostrar menos" else "mais…", color = if (focused) Color.White else Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
+            // linhas de dados — só o que a lista/TMDB realmente fornece (sem Qualidade inventada)
+            val rows = listOfNotNull(
+                info?.genres?.let { "Gênero:" to it },
+                if (twin != null) "Áudio:" to "DUB / LEG" else null,
+                if (episodes != null && bySeason.isNotEmpty()) "Temporadas:" to "${bySeason.size}" else null,
+                if (seasonList.isNotEmpty()) "Episódios:" to "${seasonList.size} episódios" else null,
+            )
+            rows.forEach { (label, value) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = Dim, fontSize = 14.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
+            }
+            if (showActions) {
+                Spacer(Modifier.height(18.dp))
+                ContinueButton(
+                    label = continueLabel,
+                    subtitle = continueSubtitle,
+                    enabled = continueTarget != null,
+                    onClick = { continueTarget?.let { play(it) } },
+                    modifier = Modifier.fillMaxWidth().focusRequester(playFocus).then(
+                        if (!isWide || !continueLeftToEpisodes) Modifier else Modifier.focusProperties {
+                            left = if (episodeVisible()) firstEpisodeFocus else FocusRequester.Default
+                        }
+                    ),
+                )
+                Spacer(Modifier.height(12.dp))
+                GlassButton(
+                    label = if (isFav) "Na minha lista" else "Adicionar à lista",
+                    icon = if (isFav) Icons.Default.Check else Icons.Default.Add,
+                    iconTint = Cyan,
+                    active = isFav,
+                    height = 50.dp,
+                    fontSize = 16,
+                    onClick = { toggleFav() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    /** Versões dublada/legendada (pílulas; a ativa em gradiente). */
+    @Composable
+    fun Versions() {
         val t = twin ?: return
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Dublado" to t.dubName, "Legendado" to t.legName).forEach { (label, name) ->
                 val selected = activeName == name
-                FocusSurface(
-                    onClick = {
-                        if (!selected) {
-                            SeriesVersionPrefs.save(context, playlistId, t, name)
-                            selectedSeason = null; lastEp = 0
-                            activeName = name
+                val interaction = remember(name) { MutableInteractionSource() }
+                val focused by interaction.collectIsFocusedAsState()
+                val shape = RoundedCornerShape(50)
+                Row(
+                    Modifier.height(36.dp).clip(shape)
+                        .then(if (selected || focused) Modifier.background(HugoGradient) else Modifier.background(Glass))
+                        .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else GlassBorder, shape)
+                        .clickable(interactionSource = interaction, indication = null) {
+                            if (!selected) {
+                                SeriesVersionPrefs.save(context, playlistId, t, name)
+                                selectedSeason = null; lastEp = 0
+                                activeName = name
+                            }
                         }
-                    },
-                    selected = selected, selectedColor = SeriesAccent, color = HugoColors.CardAlt,
-                    focusedColor = SeriesAccent.copy(alpha = 0.55f), focusBorderWidth = 3.dp, focusScale = 1.04f,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.height(34.dp).then(if (leftToActions) Modifier.focusProperties { left = playFocus } else Modifier),
-                ) { _ ->
-                    Row(Modifier.fillMaxHeight().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                    }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
                 }
             }
         }
     }
 
+    /** Abas de temporada do mockup: barra de vidro, ativa em gradiente "Temporada N". */
     @Composable
     fun Seasons() {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+        val barShape = RoundedCornerShape(16.dp)
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(5.dp),
+            modifier = Modifier.clip(barShape).background(Glass).border(1.dp, GlassBorder, barShape),
+        ) {
             items(bySeason.keys.toList(), key = { it }) { season ->
                 val selected = season == selectedSeason
-                FocusSurface(onClick = { selectedSeason = season }, onFocused = { selectedSeason = season }, selected = selected, selectedColor = SeriesAccent, shape = RoundedCornerShape(50), focusScale = 1.06f, modifier = Modifier.height(34.dp)) { _ ->
-                    Row(Modifier.fillMaxHeight().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("T$season", color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                    }
+                val interaction = remember(season) { MutableInteractionSource() }
+                val focused by interaction.collectIsFocusedAsState()
+                val shape = RoundedCornerShape(12.dp)
+                Row(
+                    Modifier.height(44.dp).clip(shape)
+                        .then(if (selected) Modifier.background(FocusGradient) else if (focused) Modifier.background(Violet.copy(alpha = 0.35f)) else Modifier.background(Color.Transparent))
+                        .border(if (focused) 2.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
+                        .clickable(interactionSource = interaction, indication = null) { selectedSeason = season }
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Temporada $season",
+                        color = if (selected || focused) Color.White else Muted,
+                        fontSize = 16.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
                 }
             }
         }
     }
 
     @Composable
-    fun EpisodeRow(index: Int, ep: ChannelEntity, leftToActions: Boolean, plotLines: Int = 2) {
+    fun EpisodeRow(index: Int, ep: ChannelEntity, thumbW: Dp, plotLines: Int, sideFocus: Boolean) {
         val m = meta[ep.url]
         val epKey = WatchHistory.contentKey(playlistId, ep.url)
         val isWatched = epKey in watched
@@ -263,102 +541,314 @@ fun SeriesDetailScreen(
         val number = ep.episode ?: (index + 1)
         // título útil: o do provedor sem o nome da série; se não sobrar nada, "Episódio N"
         val title = episodeTitle(ep).ifBlank { "Episódio $number" }
-        val header = listOfNotNull("T${ep.season ?: 1} · E$number", formatEpisodeDuration(m?.durationSecs), if (isWatched) "Assistido" else frac?.let { "${(it * 100).toInt()}%" }).joinToString(" · ")
-        FocusSurface(
-            onClick = { play(ep) },
-            onFocused = { lastEp = index },
-            focusScale = 1.01f, focusBorderWidth = 3.dp, shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 78.dp)
+        val code = "E%02d".format(number)
+        val interaction = remember(ep.id, index) { MutableInteractionSource() }
+        val focused by interaction.collectIsFocusedAsState()
+        val shape = RoundedCornerShape(16.dp)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = thumbW * 9f / 16f + 24.dp)
+                .clip(shape)
+                .then(if (focused) Modifier.background(FocusGradient) else Modifier.background(Glass))
+                .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else GlassBorder, shape)
+                .onFocusChanged { if (it.isFocused) lastEp = index }
                 .then(if (index == lastEp) Modifier.focusRequester(firstEpisodeFocus) else Modifier)
-                .then(if (leftToActions) Modifier.focusProperties { left = playFocus } else Modifier),
-        ) { focused ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0F1220)), contentAlignment = Alignment.Center) {
-                    val thumb = ep.logo?.takeIf { it.isNotBlank() } ?: poster
-                    if (!thumb.isNullOrBlank()) SubcomposeAsyncImage(model = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    Icon(Icons.Default.PlayCircle, null, tint = Color.White.copy(alpha = if (focused) 1f else 0.7f), modifier = Modifier.size(20.dp))
-                    if (isWatched) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(16.dp).background(Color(0xFF16A34A), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Check, "Assistido", tint = Color.White, modifier = Modifier.size(12.dp))
-                    }
-                    if (frac != null && !isWatched) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
-                        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(SeriesAccent))
+                .then(
+                    if (sideFocus) Modifier.focusProperties { left = favFocus; right = playFocus }
+                    else Modifier
+                )
+                .clickable(interactionSource = interaction, indication = null) { play(ep) }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // miniatura 16:9 (ou placeholder em gradiente) com o código no canto
+            Box(
+                Modifier.width(thumbW).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF2A1B4E), Color(0xFF101A33)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                val thumb = ep.logo?.takeIf { it.isNotBlank() } ?: poster
+                if (!thumb.isNullOrBlank()) {
+                    SubcomposeAsyncImage(model = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(Icons.Default.Movie, null, tint = Violet.copy(alpha = 0.65f), modifier = Modifier.size(26.dp))
+                }
+                Box(
+                    Modifier.align(Alignment.BottomStart).padding(6.dp)
+                        .clip(RoundedCornerShape(5.dp)).background(Color(0xAA070818))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                ) {
+                    Text(code, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                if (frac != null && !isWatched) {
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
+                        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(Violet, Pink))))
                     }
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(header, color = if (focused) SeriesAccent else HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1)
-                    m?.plot?.let { Text(it, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = plotLines, overflow = TextOverflow.Ellipsis) }
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(code, color = if (focused) Color.White.copy(alpha = 0.9f) else Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(title, color = Color.White, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val sub = listOfNotNull(
+                    formatEpisodeDuration(m?.durationSecs),
+                    if (isWatched) "Assistido" else frac?.let { "${(it * 100).toInt()}% assistido" },
+                ).joinToString("  •  ")
+                if (sub.isNotBlank()) {
+                    Text(sub, color = if (focused) Color.White.copy(alpha = 0.85f) else Dim, fontSize = 13.sp, maxLines = 1)
                 }
-                if (focused) Icon(Icons.Default.PlayArrow, null, tint = Color.White)
+                m?.plot?.let {
+                    Spacer(Modifier.height(3.dp))
+                    Text(it, color = if (focused) Color.White.copy(alpha = 0.85f) else Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = plotLines, overflow = TextOverflow.Ellipsis)
+                }
+                if (frac != null && !isWatched) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))) {
+                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(Violet, Pink))))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("${(frac * 100).toInt()}%", color = if (focused) Color.White else Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (twin != null) {
+                Spacer(Modifier.width(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    TagChip("DUB", outline = if (focused) Color.White else Cyan)
+                    TagChip("LEG", outline = if (focused) Color.White.copy(alpha = 0.8f) else Muted)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            when {
+                focused -> Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))
+                        .border(2.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+                isWatched -> Box(
+                    Modifier.size(30.dp).clip(CircleShape).background(Cyan),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Check, "Assistido", tint = Color(0xFF06202B), modifier = Modifier.size(18.dp))
+                }
+                else -> Spacer(Modifier.width(18.dp))
+            }
+        }
+    }
+
+    /** Coluna central: versões + temporadas + lista de episódios. */
+    @Composable
+    fun CenterColumn(modifier: Modifier, thumbW: Dp, plotLines: Int, sideFocus: Boolean) {
+        Column(modifier) {
+            when {
+                episodes == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = Violet)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Carregando episódios…", color = Dim, fontSize = 14.sp)
+                    }
+                }
+                episodes!!.isEmpty() -> Text("Nenhum episódio encontrado.", color = Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp))
+                else -> {
+                    if (twin != null) {
+                        Versions()
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    Seasons()
+                    Spacer(Modifier.height(12.dp))
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize().lazyFocusRestore(listState, firstEpisodeFocus) { lastEp },
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp, start = 2.dp, end = 2.dp, top = 2.dp),
+                    ) {
+                        itemsIndexed(seasonEps, key = { i, it -> "${it.id}-$i" }) { index, ep ->
+                            EpisodeRow(index, ep, thumbW, plotLines, sideFocus)
+                        }
+                    }
+                }
             }
         }
     }
 
     Box(Modifier.fillMaxSize().hugoBackdrop()) {
-        if (poster != null) SubcomposeAsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.12f)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(HugoColors.Background, Color(0xCC07080F), Color(0x9907080F)))))
+        if (poster != null) {
+            SubcomposeAsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.12f)
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.linearGradient(listOf(Color(0xE6070818), Color(0xCC0A0A1E), Color(0xB31B0F33)))
+            )
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    listOf(Violet.copy(alpha = 0.16f), Color.Transparent),
+                    center = androidx.compose.ui.geometry.Offset(1700f, 950f), radius = 1150f,
+                )
+            )
+        )
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 600.dp
+            val threeCol = maxWidth >= 760.dp
+            val twoCol = !threeCol && maxWidth >= 600.dp
             val plotLines = if (maxHeight < 480.dp) 1 else 2
-            SideEffect { isWide = wide }
-            if (wide) {
-                // duas colunas: info à esquerda (rola sozinha), temporadas + episódios com a altura toda à direita
-                val leftWidth = (maxWidth * 0.36f).coerceIn(260.dp, 400.dp)
-                val posterWidth = if (maxHeight >= 520.dp) 170.dp else 110.dp
-                Row(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
-                    Column(Modifier.width(leftWidth).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                        HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack, label = "Voltar")
-                        Spacer(Modifier.height(10.dp))
-                        Info(posterWidth)
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    Spacer(Modifier.width(18.dp))
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        when {
-                            episodes == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = SeriesAccent) }
-                            episodes!!.isEmpty() -> Text("Nenhum episódio encontrado.", color = HugoColors.TextMuted, modifier = Modifier.padding(top = 12.dp))
-                            else -> {
-                                Versions(leftToActions = true)
-                                Seasons()
-                                Spacer(Modifier.height(6.dp))
-                                LazyColumn(
-                                    state = listState,
-                                    modifier = Modifier.fillMaxSize().lazyFocusRestore(listState, firstEpisodeFocus) { lastEp },
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    contentPadding = PaddingValues(bottom = 16.dp),
+            SideEffect { isWide = maxWidth >= 600.dp }
+            val pad = if (maxWidth >= 1100.dp) 36.dp else 24.dp
+
+            Column(Modifier.fillMaxSize()) {
+                // breadcrumb: voltar + logo + SÉRIES › Título
+                Row(
+                    Modifier.fillMaxWidth().padding(start = pad, end = pad, top = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BackChip(onBack)
+                    Spacer(Modifier.width(16.dp))
+                    HugoLogo(markSize = 34.dp, textSize = 19.sp)
+                    Spacer(Modifier.width(22.dp))
+                    Text("SÉRIES", color = Dim, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, maxLines = 1)
+                    Text("  ›  ", color = Dim, fontSize = 15.sp)
+                    Text(shownName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(16.dp))
+
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        threeCol -> {
+                            // 3 colunas do mockup: info | temporadas+episódios | sinopse
+                            val leftW = (maxWidth * 0.205f).coerceIn(168.dp, 248.dp)
+                            val rightW = (maxWidth * 0.265f).coerceIn(218.dp, 330.dp)
+                            val thumbW = if (maxWidth >= 1150.dp) 148.dp else 112.dp
+                            Row(Modifier.fillMaxSize().padding(horizontal = pad)) {
+                                LeftColumn(
+                                    Modifier.width(leftW).fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()).padding(bottom = 16.dp)
+                                )
+                                Spacer(Modifier.width(22.dp))
+                                CenterColumn(Modifier.weight(1f).fillMaxHeight(), thumbW, plotLines, sideFocus = true)
+                                Spacer(Modifier.width(22.dp))
+                                Column(
+                                    Modifier.width(rightW).fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()).padding(bottom = 16.dp)
                                 ) {
-                                    itemsIndexed(seasonEps, key = { i, it -> "${it.id}-$i" }) { index, ep -> EpisodeRow(index, ep, leftToActions = true, plotLines = plotLines) }
+                                    SynopsisPanel(Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                        twoCol -> {
+                            // largura média: info+sinopse à esquerda, episódios à direita
+                            val leftW = (maxWidth * 0.38f).coerceIn(250.dp, 340.dp)
+                            Row(Modifier.fillMaxSize().padding(horizontal = pad)) {
+                                Column(
+                                    Modifier.width(leftW).fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()).padding(bottom = 16.dp)
+                                ) {
+                                    LeftColumn(Modifier.fillMaxWidth())
+                                    Spacer(Modifier.height(16.dp))
+                                    SynopsisPanel(Modifier.fillMaxWidth(), continueLeftToEpisodes = false)
+                                }
+                                Spacer(Modifier.width(20.dp))
+                                CenterColumn(Modifier.weight(1f).fillMaxHeight(), 104.dp, plotLines, sideFocus = false)
+                            }
+                        }
+                        else -> {
+                            // celular em pé: uma coluna só, o topo rola junto
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize().lazyFocusRestore(listState, firstEpisodeFocus) { lastEp + 2 },
+                                contentPadding = PaddingValues(horizontal = 16.dp, bottom = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                item(key = "__info") {
+                                    Column {
+                                        Row {
+                                            Poster(Modifier.width(112.dp))
+                                            Spacer(Modifier.width(14.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(shownName, color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                                Spacer(Modifier.height(6.dp))
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    info?.year?.let {
+                                                        Text(it, color = Muted, fontSize = 13.sp)
+                                                        Text("  •  ", color = Dim, fontSize = 13.sp)
+                                                    }
+                                                    info?.rating?.let {
+                                                        Icon(Icons.Default.Star, null, tint = Gold, modifier = Modifier.size(15.dp))
+                                                        Spacer(Modifier.width(3.dp))
+                                                        Text(it, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                                        Text("  •  ", color = Dim, fontSize = 13.sp)
+                                                    }
+                                                    Text(
+                                                        if (episodes == null) "Carregando…" else "${bySeason.size} temporada(s) · ${episodes!!.size} episódio(s)",
+                                                        color = Muted, fontSize = 13.sp, maxLines = 1,
+                                                    )
+                                                }
+                                                info?.genres?.let {
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(it.replace(", ", " • "), color = Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                if (twin != null) {
+                                                    Spacer(Modifier.height(8.dp))
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                                        TagChip("DUB", outline = Cyan)
+                                                        TagChip("LEG", outline = Muted)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.height(14.dp))
+                                        ContinueButton(
+                                            label = continueLabel,
+                                            subtitle = continueSubtitle,
+                                            enabled = continueTarget != null,
+                                            onClick = { continueTarget?.let { play(it) } },
+                                            modifier = Modifier.fillMaxWidth().focusRequester(playFocus),
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        GlassButton(
+                                            label = if (isFav) "Favorito" else "Favoritar",
+                                            icon = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                            iconTint = Pink,
+                                            active = isFav,
+                                            height = 50.dp,
+                                            onClick = { toggleFav() },
+                                            modifier = Modifier.fillMaxWidth().focusRequester(favFocus),
+                                        )
+                                        errorMsg?.let {
+                                            Spacer(Modifier.height(10.dp))
+                                            Text(it, color = Color(0xFFFCA5A5), fontSize = 13.sp)
+                                        }
+                                        Spacer(Modifier.height(14.dp))
+                                        SynopsisPanel(Modifier.fillMaxWidth(), showActions = false)
+                                    }
+                                }
+                                item(key = "__seasons") {
+                                    when {
+                                        episodes == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(color = Violet)
+                                        }
+                                        episodes!!.isEmpty() -> Text("Nenhum episódio encontrado.", color = Muted, fontSize = 15.sp)
+                                        else -> Column {
+                                            if (twin != null) {
+                                                Versions()
+                                                Spacer(Modifier.height(10.dp))
+                                            }
+                                            Seasons()
+                                        }
+                                    }
+                                }
+                                itemsIndexed(seasonEps, key = { i, it -> "${it.id}-$i" }) { index, ep ->
+                                    EpisodeRow(index, ep, thumbW = 104.dp, plotLines = 2, sideFocus = false)
                                 }
                             }
                         }
                     }
                 }
-            } else {
-                // celular em pé: uma coluna só, o topo rola junto
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().lazyFocusRestore(listState, firstEpisodeFocus) { lastEp + 2 },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    item(key = "__info") {
-                        Column {
-                            HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack, label = "Voltar")
-                            Spacer(Modifier.height(10.dp))
-                            Info(96.dp)
-                        }
-                    }
-                    item(key = "__seasons") {
-                        when {
-                            episodes == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = SeriesAccent) }
-                            episodes!!.isEmpty() -> Text("Nenhum episódio encontrado.", color = HugoColors.TextMuted)
-                            else -> Column { Versions(leftToActions = false); Seasons() }
-                        }
-                    }
-                    itemsIndexed(seasonEps, key = { i, it -> "${it.id}-$i" }) { index, ep -> EpisodeRow(index, ep, leftToActions = false) }
-                }
+                FooterHints()
             }
         }
     }
