@@ -89,6 +89,7 @@ class CatalogRepository(context: Context) {
     suspend fun clearLocalCatalog() = withContext(Dispatchers.IO) {
         db.clearAllTables()
         genPrefs.edit().clear().commit()
+        ProviderMemory.clearAll(appContext)
         twinsReady.clear()
         dedupReady.clear()
     }
@@ -198,8 +199,12 @@ class CatalogRepository(context: Context) {
         val fresh = dao.hasChannels(cur)
         val target = if (fresh) playlistId + "\u0001g" + System.currentTimeMillis() else cur
         try {
-            syncInto(playlistId, target, playlistUrl, onProgress, onFraction, onFirstBatch)
-            if (target != cur) {
+            val wrote = syncInto(playlistId, target, playlistUrl, onProgress, onFraction, onFirstBatch)
+            if (!wrote) {
+                // 304: a lista do provedor não mudou; a atual fica e só a validade renova
+                // (quem chama marca a sincronização). O alvo vazio é limpo em segundo plano.
+                if (target != cur) cleanupOld(playlistId, emptySet())
+            } else if (target != cur) {
                 onProgress("Finalizando...")
                 // troca instantânea: só o ponteiro (commit síncrono antes de seguir)
                 genPrefs.edit().putString(playlistId, target).commit()
@@ -218,6 +223,7 @@ class CatalogRepository(context: Context) {
         onFraction(1f)
     }
 
+    /** true = gravou lista nova no alvo; false = provedor respondeu 304 (sem mudança, manter a atual). */
     private suspend fun syncInto(
         playlistId: String,
         target: String,
@@ -225,7 +231,7 @@ class CatalogRepository(context: Context) {
         onProgress: (String) -> Unit,
         onFraction: (Float?) -> Unit,
         onFirstBatch: () -> Unit,
-    ) {
+    ): Boolean {
         // Xtream: primeiro direto do aparelho pela player_api (o provedor costuma bloquear
         // o IP da VPS; do aparelho ele responde e a lista vem organizada, sem M3U gigante).
         // Se o direto falhar (403/erro/vazio), cai no fluxo de sempre: servidor -> M3U local
@@ -233,14 +239,23 @@ class CatalogRepository(context: Context) {
         // responde baixando o M3U completo nem pedindo ao servidor nesta tentativa (só
         // pioraria o limite); a lista antiga fica intacta e o usuário tenta depois.
         if (XtreamGroups.apiUrl(playlistUrl, "x") != null) {
-            val directTotal = syncXtreamDirect(playlistId, target, playlistUrl, onProgress, onFraction, onFirstBatch)
-            if (directTotal != null) {
-                saveAccountLocal(playlistId, playlistUrl)
-                onProgress("Pronto! $directTotal itens")
-                return
+            // bloqueio recente (403/451 no direto): não martela o provedor de novo;
+            // vai direto ao servidor -> M3U local (VPN/relay) até o prazo vencer
+            if (ProviderMemory.directBlocked(appContext, playlistId, playlistUrl)) {
+                android.util.Log.i("Hugo", "lista direta pulada: bloqueio recente neste provedor")
+                onProgress("Tentando pelo servidor...")
+                onFraction(null)
+            } else {
+                val directTotal = syncXtreamDirect(playlistId, target, playlistUrl, onProgress, onFraction, onFirstBatch)
+                if (directTotal != null) {
+                    ProviderMemory.clearDirectBlock(appContext, playlistId, playlistUrl)
+                    saveAccountLocal(playlistId, playlistUrl)
+                    onProgress("Pronto! $directTotal itens")
+                    return true
+                }
+                onProgress("Não deu para ler a lista direto do aparelho. Tentando pelo servidor...")
+                onFraction(null)
             }
-            onProgress("Não deu para ler a lista direto do aparelho. Tentando pelo servidor...")
-            onFraction(null)
         }
 
         // Servidor (VPS). Download local só em 403/bloqueio.
@@ -264,7 +279,7 @@ class CatalogRepository(context: Context) {
                 val headerTotal = conn.getHeaderField("X-Hugo-Total")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
                 val total = parseServerJson(conn.inputStream, target, onProgress, onFraction, headerTotal, onFirstBatch, accountId = playlistId)
                 onProgress("Pronto! $total itens")
-                return
+                return true
             }
 
             val err = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -297,8 +312,13 @@ class CatalogRepository(context: Context) {
 
         onProgress("O provedor bloqueou nosso servidor. Baixando a lista direto no aparelho — pode demorar mais...")
         val total = importM3uFullyLocal(target, playlistUrl, onProgress, onFraction)
+        if (total == null) {
+            onProgress("A lista não mudou desde a última atualização.")
+            return false
+        }
         saveAccountLocal(playlistId, playlistUrl)
         onProgress("Pronto! $total itens")
+        return true
     }
 
     /**
@@ -393,6 +413,9 @@ class CatalogRepository(context: Context) {
         } catch (e: Exception) {
             // só tipo/código/classe no log — nunca URL nem credencial
             val code = (e as? XtreamDirect.HttpException)?.code
+            if (code != null && ProviderMemory.isBlockCode(code)) {
+                ProviderMemory.markDirectBlocked(appContext, playlistId, playlistUrl)
+            }
             android.util.Log.w("Hugo", "lista direta falhou (${e.javaClass.simpleName}${code?.let { " HTTP $it" } ?: ""}, $total itens lidos); caindo no servidor/M3U")
             return null
         }
@@ -752,20 +775,28 @@ class CatalogRepository(context: Context) {
             .header("x-hugo-relay", r.key)
             // o link (com usuário/senha) vai num cabeçalho, nunca na URL
             .header("x-hugo-target", android.util.Base64.encodeToString(target.toByteArray(), android.util.Base64.NO_WRAP))
-            .header("x-hugo-ua", "VLC/3.0.20 LibVLC/3.0.20")
+            .header("x-hugo-ua", AppSettings.userAgent)
             .header("Accept-Encoding", "gzip")
             .build()
 
+    /** Total importado, ou null se o provedor respondeu 304 (lista igual à já guardada). */
     private suspend fun importM3uFullyLocal(
         playlistId: String,
         playlistUrl: String,
         onProgress: (String) -> Unit,
         onFraction: (Float?) -> Unit,
-    ): Int {
+    ): Int? {
         val tmp = java.io.File.createTempFile("hugo_m3u_", ".m3u")
         var viaRelay: Relay? = null
+        // download condicional: só com lista atual guardada (304 sem lista = tela vazia)
+        val sourceId = realId(playlistId)
+        val validators = if (dao.hasChannels(k(sourceId))) {
+            ProviderMemory.m3uValidators(appContext, sourceId, playlistUrl)
+        } else null
+        var unchanged = false
+        var downloadedValidators: ProviderMemory.Validators? = null
         try {
-            fun download(req: okhttp3.Request) {
+            fun download(req: okhttp3.Request, conditional: Boolean = false) {
                 // DNS seguro (SecureNet): se a operadora bloquear o endereço, resolve pelo Cloudflare/Google
                 val call = com.hugo.player.net.SecureNet.client.newBuilder()
                     .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
@@ -783,7 +814,13 @@ class CatalogRepository(context: Context) {
                 }
                 try {
                     val code = resp.code
+                    if (code == 304 && conditional) {
+                        // sem mudança desde a última vez: mantém a lista guardada
+                        unchanged = true
+                        return
+                    }
                     if (code !in 200..299) throw ProviderHttpException(code)
+                    downloadedValidators = ProviderMemory.Validators(resp.header("ETag"), resp.header("Last-Modified"))
                     val len = conn.contentLengthLong
                     if (len > maxClientM3uBytes && conn.contentEncoding.isNullOrBlank()) throw Exception("lista muito grande (${len / 1_000_000} MB)")
                     var written = 0L
@@ -820,19 +857,21 @@ class CatalogRepository(context: Context) {
                 // tem que ser lista de verdade (provedor que bloqueia costuma mandar a página "Welcome to nginx")
                 if (!looksLikeM3u(tmp)) throw NotAListException()
             }
-            fun direct() = okhttp3.Request.Builder().url(playlistUrl)
-                .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
-                .header("Accept", "*/*")
-                // pede compactado e descompacta aqui (assim o contador mostra o que passa de verdade pela internet)
-                .header("Accept-Encoding", "gzip")
-                .build()
-            val sourceId = realId(playlistId)
+            fun direct(): okhttp3.Request {
+                val b = okhttp3.Request.Builder().url(playlistUrl)
+                    .header("User-Agent", AppSettings.userAgent)
+                    .header("Accept", "*/*")
+                    // pede compactado e descompacta aqui (assim o contador mostra o que passa de verdade pela internet)
+                    .header("Accept-Encoding", "gzip")
+                ProviderMemory.conditionalHeaders(validators).forEach { (k, v) -> b.header(k, v) }
+                return b.build()
+            }
             val vpn = com.hugo.player.vpn.VpnManager
             // fonte já conhecida como "só com IP do país": liga a VPN antes (evita o 403 de novo)
             if (vpn.ensureForSource(sourceId)) onProgress("VPN ${vpn.activeCountry.value} ligada")
             try {
                 try {
-                    download(direct())
+                    download(direct(), conditional = validators != null)
                 } catch (e: ProviderHttpException) {
                     // 403/451 = bloqueio por país/IP: com uma config WireGuard importada, liga a VPN e tenta 1x de novo
                     // sem config importada: baixa a do servidor sozinha (licença/teste ativo)
@@ -842,7 +881,7 @@ class CatalogRepository(context: Context) {
                     if (!vpn.ensureConnected()) throw e
                     onProgress("VPN ${vpn.activeCountry.value} ligada. Baixando de novo...")
                     try {
-                        download(direct())
+                        download(direct(), conditional = validators != null)
                     } catch (retry: Exception) {
                         android.util.Log.d("HugoVpn", "nova tentativa com VPN falhou: ${retry.javaClass.simpleName} ${retry.message}")
                         throw e
@@ -863,6 +902,10 @@ class CatalogRepository(context: Context) {
                 }
                 if (!ok) throw if (e is NotAListException) Exception("o provedor bloqueou esta internet (respondeu uma página em vez da lista)") else e
             }
+            if (unchanged) {
+                android.util.Log.i("Hugo", "M3U sem mudança (304): lista guardada mantida")
+                return null
+            }
             // o banco ocupa ~1,5x o arquivo da lista: sem espaço o SQLite falha no meio
             val free = appContext.getDatabasePath(HugoDatabase.FILE_NAME).parentFile?.usableSpace ?: Long.MAX_VALUE
             if (free < tmp.length() * 3 / 2 + 30_000_000L) throw Exception("pouco espaço livre no aparelho para guardar esta lista (${free / 1_000_000} MB livres)")
@@ -873,7 +916,15 @@ class CatalogRepository(context: Context) {
             }
             onProgress("Organizando... 0%")
             onFraction(0.85f)
-            return importM3uFullyLocalStreaming(playlistId, tmp, onProgress, onFraction, groups)
+            val total = importM3uFullyLocalStreaming(playlistId, tmp, onProgress, onFraction, groups)
+            // validadores só depois de importar: se falhar no meio, o próximo download é completo.
+            // Via relay não guarda (ETag pode ser do relay, não do provedor).
+            if (viaRelay == null) {
+                downloadedValidators?.let {
+                    ProviderMemory.saveM3uValidators(appContext, sourceId, playlistUrl, it.etag, it.lastModified)
+                }
+            }
+            return total
         } finally {
             tmp.delete()
         }
@@ -891,7 +942,7 @@ class CatalogRepository(context: Context) {
         fun request(url: String, relay: Relay?): okhttp3.Request =
             if (relay != null) relayRequest(relay, url)
             else okhttp3.Request.Builder().url(url)
-                .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20").header("Accept", "*/*").header("Accept-Encoding", "gzip").build()
+                .header("User-Agent", AppSettings.userAgent).header("Accept", "*/*").header("Accept-Encoding", "gzip").build()
         fun <T> read(url: String, parse: (JsonReader) -> T): T? {
             val routes = if (viaRelay != null) listOf<Relay?>(viaRelay, null) else listOf<Relay?>(null) + relays
             for (r in routes) {

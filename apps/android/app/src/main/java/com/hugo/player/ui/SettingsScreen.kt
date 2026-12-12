@@ -315,7 +315,9 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                             }
                         }
                         Spacer(Modifier.height(16.dp))
-                        Label("User-Agent")
+                        Label("User-Agent (lista, EPG e player)")
+                        Text("Um só para tudo: é o mesmo na leitura da lista, no EPG e ao tocar o canal.", color = HugoColors.TextMuted, fontSize = 12.sp)
+                        Spacer(Modifier.height(6.dp))
                         val uaInput = rememberTvTextInput()
                         if (!uaInput.isTv) {
                             // celular: campo sem teclado tela-cheia (HugoTextField)

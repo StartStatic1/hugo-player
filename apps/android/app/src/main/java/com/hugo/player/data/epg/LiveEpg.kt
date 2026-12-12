@@ -10,6 +10,7 @@ import com.hugo.player.data.CatalogRepository
 import com.hugo.player.data.DeviceIdentity
 import com.hugo.player.data.HugoApi
 import com.hugo.player.data.PlaylistRepository
+import com.hugo.player.data.ProviderMemory
 import com.hugo.player.data.db.ChannelEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -58,8 +59,25 @@ object LiveEpg {
     private class Entry(val value: EpgNowNext?, val at: Long)
 
     private val cache = ConcurrentHashMap<String, Entry>()
-    /** playlists em que o EPG é baixado no aparelho (VPS bloqueada) */
+    /** playlists em que o EPG é baixado no aparelho (VPS bloqueada); persiste 6h entre aberturas */
     private val deviceMode = ConcurrentHashMap<String, Boolean>()
+    @Volatile private var appCtx: Context? = null
+    /** invalidate() sem contexto: o cache em disco desta playlist é apagado no próximo uso */
+    private val diskInvalidated = ConcurrentHashMap.newKeySet<String>()
+
+    private fun isDeviceMode(context: Context, playlistId: String): Boolean {
+        appCtx = context.applicationContext
+        if (deviceMode[playlistId] == true) return true
+        val persisted = ProviderMemory.epgDeviceMode(context, playlistId)
+        if (persisted) deviceMode[playlistId] = true
+        return persisted
+    }
+
+    private fun setDeviceMode(context: Context, playlistId: String) {
+        appCtx = context.applicationContext
+        deviceMode[playlistId] = true
+        ProviderMemory.markEpgDeviceMode(context, playlistId)
+    }
     /** playlists sem EPG nenhum (não pergunta de novo por um tempo) */
     private val unavailable = ConcurrentHashMap<String, Long>()
     private val deviceEpg = ConcurrentHashMap<String, DeviceEpg>()
@@ -71,6 +89,11 @@ object LiveEpg {
     fun invalidate(playlistId: String) {
         cache.keys.removeAll { it.startsWith("$playlistId|") }
         deviceMode.remove(playlistId)
+        diskInvalidated.add(playlistId)
+        appCtx?.let { ctx ->
+            ProviderMemory.clearEpgDeviceMode(ctx, playlistId)
+            runCatching { epgFile(ctx, playlistId).delete() }
+        }
         unavailable.remove(playlistId)
         deviceEpg.remove(playlistId)
         deviceFailAt.remove(playlistId)
@@ -108,15 +131,16 @@ object LiveEpg {
             if (fresh(e)) e?.value?.let { out[c.url] = refreshNow(it) } else missing.add(c)
         }
         if (missing.isEmpty()) return out
+        val devMode = isDeviceMode(context, playlistId)
         // fonte direta conhecida sem rede (link próprio ou xmltv.php do Xtream): ela vai primeiro
-        val directSrc = if (deviceMode[playlistId] == true) null else localDeviceSource(playlistId)
+        val directSrc = if (devMode) null else localDeviceSource(playlistId)
         unavailable[playlistId]?.let {
             // "sem EPG" recente só bloqueia o backend; o direto ainda pode responder
-            if (System.currentTimeMillis() - it < ENTRY_TTL_MS && directSrc == null && deviceMode[playlistId] != true) return out
+            if (System.currentTimeMillis() - it < ENTRY_TTL_MS && directSrc == null && !devMode) return out
         }
         try {
             val fetched = when {
-                deviceMode[playlistId] == true ->
+                devMode ->
                     deviceNowNext(context, playlistId, missing) ?: emptyMap()
                 directSrc != null -> {
                     val direct = deviceNowNext(context, playlistId, missing, directSrc)
@@ -166,7 +190,7 @@ object LiveEpg {
     } catch (e: ApiException) {
         if (shouldFallBack(e)) {
             Log.i(TAG, "VPS sem acesso ao EPG (${e.apiError}); baixando no aparelho")
-            deviceMode[playlistId] = true
+            setDeviceMode(context, playlistId)
             deviceNowNext(context, playlistId, channels) ?: emptyMap()
         } else throw e
     }
@@ -182,7 +206,7 @@ object LiveEpg {
             }
         }
         return try {
-            if (deviceMode[playlistId] == true) {
+            if (isDeviceMode(context, playlistId)) {
                 listOfNotNull(nn.now, nn.next)
             } else {
                 val id = DeviceIdentity.get(context)
@@ -289,7 +313,21 @@ object LiveEpg {
     }
 
     private suspend fun loadDevice(context: Context, playlistId: String, knownSrc: String? = null): DeviceEpg? = deviceLock.withLock {
+        appCtx = context.applicationContext
         deviceEpg[playlistId]?.let { if (System.currentTimeMillis() - it.loadedAt < DEVICE_TTL_MS) return@withLock it }
+        // disco (reabriu o app): programas já parseados, mesmo TTL de 6h, sem rebaixar o XMLTV.
+        // A fonte é conferida por impressão digital (hash), nunca guardada em claro.
+        if (diskInvalidated.remove(playlistId)) {
+            withContext(Dispatchers.IO) { runCatching { epgFile(context, playlistId).delete() } }
+        } else {
+            val srcKnown = knownSrc ?: localDeviceSource(playlistId)
+            val fromDisk = withContext(Dispatchers.IO) { readDisk(context, playlistId, srcKnown) }
+            if (fromDisk != null) {
+                deviceEpg.clear()
+                deviceEpg[playlistId] = fromDisk
+                return@withLock fromDisk
+            }
+        }
         deviceFailAt[playlistId]?.let { if (System.currentTimeMillis() - it < DEVICE_FAIL_COOLDOWN_MS) return@withLock null }
         val src = knownSrc ?: deviceSource(context, playlistId) ?: return@withLock null
         val keys = CatalogRepository.get(context).liveEpgKeys(playlistId)
@@ -306,7 +344,101 @@ object LiveEpg {
         deviceFailAt.remove(playlistId)
         deviceEpg.clear() // só uma lista de EPG na memória
         deviceEpg[playlistId] = parsed
+        withContext(Dispatchers.IO) { writeDisk(context, playlistId, src, parsed) }
         parsed
+    }
+
+    // ---------------- cache do EPG em disco ----------------
+    // Só programas parseados + mapas de casamento, gzip, TTL de 6h (o mesmo da memória).
+    // Nenhuma credencial: a fonte entra só como hash, para não reusar EPG de outra fonte.
+
+    private fun epgFile(context: Context, playlistId: String): java.io.File {
+        val name = sha256(playlistId)
+        return java.io.File(java.io.File(context.applicationContext.cacheDir, "epg"), "$name.json.gz")
+    }
+
+    private fun sha256(s: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun writeDisk(context: Context, playlistId: String, src: String, epg: DeviceEpg) {
+        val file = epgFile(context, playlistId)
+        val tmp = java.io.File(file.parentFile, file.name + ".tmp")
+        try {
+            file.parentFile?.mkdirs()
+            val programmes = JSONObject()
+            for ((ch, list) in epg.programmes) {
+                val arr = JSONArray()
+                for (pr in list) {
+                    arr.put(JSONArray().put(pr.title).put(pr.start).put(pr.stop).put(pr.desc ?: JSONObject.NULL))
+                }
+                programmes.put(ch, arr)
+            }
+            val root = JSONObject()
+                .put("v", 1)
+                .put("loadedAt", epg.loadedAt)
+                .put("src", sha256(src))
+                .put("programmes", programmes)
+                .put("idsLower", JSONObject(epg.idsLower))
+                .put("byName", JSONObject(epg.byName))
+            java.util.zip.GZIPOutputStream(tmp.outputStream().buffered(), 64 * 1024).use { gz ->
+                gz.write(root.toString().toByteArray(Charsets.UTF_8))
+            }
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
+        } catch (e: Throwable) {
+            // cache em disco é otimização: falhar aqui nunca quebra o EPG em memória
+            if (e is OutOfMemoryError) System.gc()
+            Log.w(TAG, "EPG em disco não gravou: ${e.javaClass.simpleName}")
+            runCatching { tmp.delete() }
+        }
+    }
+
+    private fun readDisk(context: Context, playlistId: String, srcKnown: String?): DeviceEpg? {
+        val file = epgFile(context, playlistId)
+        if (!file.isFile) return null
+        return try {
+            val text = GZIPInputStream(file.inputStream().buffered(), 64 * 1024)
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val root = JSONObject(text)
+            if (root.optInt("v") != 1) return null
+            val loadedAt = root.optLong("loadedAt", 0L)
+            val age = System.currentTimeMillis() - loadedAt
+            if (age < 0 || age >= DEVICE_TTL_MS) return null
+            if (srcKnown != null && root.optString("src") != sha256(srcKnown)) {
+                runCatching { file.delete() } // fonte mudou: não reusa
+                return null
+            }
+            val programmes = HashMap<String, List<EpgProgram>>()
+            val progObj = root.optJSONObject("programmes") ?: return null
+            for (ch in progObj.keys()) {
+                val arr = progObj.optJSONArray(ch) ?: continue
+                val list = ArrayList<EpgProgram>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val a = arr.optJSONArray(i) ?: continue
+                    val start = a.optLong(1); val stop = a.optLong(2)
+                    if (stop <= start) continue
+                    list.add(EpgProgram(a.optString(0, "Sem título"), start, stop, a.optString(3).takeIf { it.isNotEmpty() && it != "null" }))
+                }
+                if (list.isNotEmpty()) programmes[ch] = list.sortedBy { it.start }
+            }
+            if (programmes.isEmpty()) return null
+            fun strMap(o: JSONObject?): Map<String, String> {
+                if (o == null) return emptyMap()
+                val out = HashMap<String, String>()
+                for (k in o.keys()) o.optString(k).takeIf { it.isNotEmpty() }?.let { out[k] = it }
+                return out
+            }
+            Log.i(TAG, "EPG do disco: ${programmes.size} canais (sem rebaixar)")
+            DeviceEpg(loadedAt, programmes, strMap(root.optJSONObject("idsLower")), strMap(root.optJSONObject("byName")))
+        } catch (e: Throwable) {
+            if (e is OutOfMemoryError) System.gc()
+            Log.w(TAG, "EPG em disco ilegível, baixando de novo: ${e.javaClass.simpleName}")
+            runCatching { file.delete() }
+            null
+        }
     }
 
     /**
@@ -356,7 +488,7 @@ object LiveEpg {
             // DNS seguro (o host do EPG costuma ser o mesmo do provedor bloqueado pela operadora)
             resp = com.hugo.player.net.SecureNet.client.newBuilder()
                 .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS).readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
-                .newCall(okhttp3.Request.Builder().url(src).header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20").header("Accept", "*/*").build())
+                .newCall(okhttp3.Request.Builder().url(src).header("User-Agent", AppSettings.userAgent).header("Accept", "*/*").build())
                 .execute()
             if (resp.code !in 200..299) {
                 // 429: não repete o XMLTV (pesado) na hora; quem chama cai no backend,

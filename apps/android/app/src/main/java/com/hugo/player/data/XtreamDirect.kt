@@ -118,7 +118,7 @@ object XtreamDirect {
             attempt++
             val resp = client.newCall(
                 okhttp3.Request.Builder().url(url)
-                    .header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+                    .header("User-Agent", AppSettings.userAgent)
                     .header("Accept", "*/*")
                     .header("Accept-Encoding", "gzip")
                     .build()

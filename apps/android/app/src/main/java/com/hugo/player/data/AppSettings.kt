@@ -34,7 +34,7 @@ object AppSettings {
         get() = if (isReady) prefs.getInt("catalogTtlHours", DEFAULT_CATALOG_TTL_HOURS) else DEFAULT_CATALOG_TTL_HOURS
         set(v) { prefs.edit().putInt("catalogTtlHours", v).apply() }
 
-    /** User-Agent usado pelo player (lido também por playerUserAgent()). */
+    /** User-Agent único: vale para lista, EPG e player (o provedor vê sempre o mesmo). */
     var userAgent: String
         get() = (if (isReady) prefs.getString("userAgent", null) else null)?.takeIf { it.isNotBlank() } ?: StreamTypes.DEFAULT_USER_AGENT
         set(v) { prefs.edit().putString("userAgent", v.trim()).apply() }

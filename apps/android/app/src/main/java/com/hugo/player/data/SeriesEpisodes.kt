@@ -47,6 +47,13 @@ object SeriesEpisodes {
                     staleCache = loaded // vencido: só usa se direto e servidor falharem
                 }
             }
+            // bloqueio recente do direto (403/451): não martela; servidor/cache vencido resolvem
+            if (ProviderMemory.directBlocked(context, playlistId, playlistUrl)) {
+                val fromServer = loadFromServer(context, playlistId, name, seriesId, local)
+                if (fromServer.error == null && fromServer.episodes.isNotEmpty()) return fromServer
+                if (staleCache != null) return staleCache
+                return fromServer
+            }
             try {
                 val parsed = withContext(Dispatchers.IO) {
                     XtreamDirect.fetch(playlistUrl, "get_series_info", "series_id=${HugoApi.enc(seriesId)}") { r ->
@@ -54,6 +61,7 @@ object SeriesEpisodes {
                     }
                 }
                 if (parsed.rows.isNotEmpty()) {
+                    ProviderMemory.clearDirectBlock(context, playlistId, playlistUrl)
                     withContext(Dispatchers.IO) { writeCache(context, playlistId, seriesId, parsed) }
                     android.util.Log.i("Hugo", "episódios direto do aparelho: ${parsed.rows.size}")
                     return buildLoaded(parsed.rows, creds, playlistId, name, parsed.cover)
@@ -64,6 +72,9 @@ object SeriesEpisodes {
             } catch (e: Exception) {
                 // 429 aqui já esperou/tentou no XtreamDirect; o servidor é outra rota (1 pedido)
                 val code = (e as? XtreamDirect.HttpException)?.code
+                if (code != null && ProviderMemory.isBlockCode(code)) {
+                    ProviderMemory.markDirectBlocked(context, playlistId, playlistUrl)
+                }
                 android.util.Log.w("Hugo", "episódios direto falhou (${e.javaClass.simpleName}${code?.let { " HTTP $it" } ?: ""}); tentando o servidor")
             }
         }
