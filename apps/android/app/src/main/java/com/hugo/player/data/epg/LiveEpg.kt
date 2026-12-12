@@ -338,11 +338,10 @@ object LiveEpg {
             val p = it.split("=", limit = 2); if (p.size == 2) p[0].lowercase() to URLDecoder.decode(p[1], "UTF-8") else null
         }.toMap()
         val base = u.path.substringAfterLast('/').lowercase()
-        if (base !in setOf("get.php", "player_api.php", "xmltv.php")) return null
         val user = q["username"]; val pass = q["password"]
         // prefixo do caminho igual ao da player_api (painel em /iptv/get.php -> /iptv/xmltv.php)
         val prefix = if (u.path.endsWith(".php", true)) u.path.substringBeforeLast('/') else ""
-        if (user.isNullOrBlank() || pass.isNullOrBlank()) null
+        if (base !in setOf("get.php", "player_api.php", "xmltv.php") || user.isNullOrBlank() || pass.isNullOrBlank()) null
         else "${u.protocol}://${u.authority}$prefix/xmltv.php?username=${HugoApi.enc(user)}&password=${HugoApi.enc(pass)}"
     } catch (_: Exception) { null }
 
