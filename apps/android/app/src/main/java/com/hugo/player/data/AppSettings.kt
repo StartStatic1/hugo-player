@@ -73,6 +73,15 @@ object AppSettings {
         get() = if (isReady) prefs.getString("lastPlaylistName", null) else null
         set(v) { prefs.edit().putString("lastPlaylistName", v).apply() }
 
+    /** Link próprio de EPG (XMLTV) por playlist, persistido: vale mesmo reabrindo direto na lista. */
+    fun epgLink(playlistId: String): String? =
+        if (isReady) prefs.getString("epgLink_$playlistId", null)?.takeIf { it.isNotBlank() } else null
+
+    fun setEpgLink(playlistId: String, url: String?) {
+        if (!isReady) return
+        prefs.edit().apply { if (url.isNullOrBlank()) remove("epgLink_$playlistId") else putString("epgLink_$playlistId", url) }.apply()
+    }
+
     var lastPlaylistUrl: String?
         get() = if (isReady) prefs.getString("lastPlaylistUrl", null) else null
         set(v) { prefs.edit().putString("lastPlaylistUrl", v).apply() }

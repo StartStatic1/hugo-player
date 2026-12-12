@@ -342,20 +342,20 @@ fun TrackPickerDialog(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 500.dp // celular paisagem; TV mantém respiro maior
-        val sheetWidth = minOf(if (compact) 300.dp else 356.dp, maxWidth * 0.46f)
+        val sheetWidth = minOf(if (compact) 292.dp else 340.dp, maxWidth * 0.42f)
         // área fora da folha: toque fecha e é consumido (não pausa o vídeo por baixo)
         Box(
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize().background(Color(0x73000000))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
         )
         Column(
             Modifier
                 .align(Alignment.CenterEnd)
+                .padding(end = if (compact) 24.dp else 28.dp, top = if (compact) 10.dp else 18.dp, bottom = if (compact) 10.dp else 18.dp)
                 .fillMaxHeight()
                 .width(sheetWidth)
-                .padding(end = if (compact) 10.dp else 18.dp, top = if (compact) 10.dp else 18.dp, bottom = if (compact) 10.dp else 18.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xF20B0B22))
+                .background(Color(0xFF0B0B22))
                 .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp))
                 // toque dentro da folha não fecha nem atravessa para o player
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})

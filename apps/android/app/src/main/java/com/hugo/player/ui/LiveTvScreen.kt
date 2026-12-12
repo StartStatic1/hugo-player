@@ -669,7 +669,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
 
                 // ---------- 2) canais ----------
                 Column(
-                    Modifier.weight(if (showPreview) 1f else 1.6f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(LtGlassPanel)
+                    Modifier.weight(if (showPreview) 1.15f else 1.6f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(LtGlassPanel)
                         .border(1.dp, LtBorder, RoundedCornerShape(16.dp)).padding(10.dp)
                 ) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -752,7 +752,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                     previewFocus = previewFocus,
                     onBackToList = { safeRequestFocus(focusTarget) },
                     compact = shortScreen || w < 840.dp,
-                    modifier = Modifier.weight(1.5f).fillMaxHeight(),
+                    modifier = Modifier.weight(1.3f).fillMaxHeight(),
                 )
             }
         }
@@ -832,34 +832,36 @@ private fun LiveChannelRow(
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "$number", color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 13.sp,
-                fontWeight = FontWeight.Light, textAlign = TextAlign.End, modifier = Modifier.width(36.dp),
+                fontWeight = FontWeight.Light, textAlign = TextAlign.End, modifier = Modifier.width(28.dp),
             )
             Spacer(Modifier.width(10.dp))
-            ChannelLogo(channel.logo, channel.name, size = if (compact) 38.dp else 44.dp)
+            ChannelLogo(channel.logo, channel.name, size = if (compact) 36.dp else 42.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(displayName, color = Color.White, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    qualityTags.forEach { t ->
-                        Text(
-                            t, color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            modifier = Modifier.padding(start = 5.dp).border(1.dp, if (focused) Color(0x99FFFFFF) else Color(0x33FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-                        )
+                // nome com prioridade total: selo de qualidade não rouba espaço do nome
+                Text(displayName, color = Color.White, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (now != null || qualityTags.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        qualityTags.forEach { t ->
+                            Text(
+                                t, color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                modifier = Modifier.padding(end = 5.dp).border(1.dp, if (focused) Color(0x99FFFFFF) else Color(0x33FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                            )
+                        }
+                        if (now != null) {
+                            Text(now.title, color = if (focused) Color(0xFFF5D0FE) else HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        }
                     }
                 }
                 if (now != null) {
-                    Text(now.title, color = if (focused) Color(0xFFF5D0FE) else HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(3.dp))
                     LtGradientProgress(now.progress(), Modifier.fillMaxWidth(0.65f))
                 }
             }
             Spacer(Modifier.width(8.dp))
             if (selected && !focused) {
-                // tocando na prévia, mas o foco do D-pad está em outra coluna/canal
-                Text(
-                    "PRÉVIA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(LtPink).padding(horizontal = 7.dp, vertical = 3.dp),
-                )
+                // canal tocando na prévia (foco em outro lugar): só o pontinho, sem nome
+                Box(Modifier.size(8.dp).clip(CircleShape).background(LtPink))
                 Spacer(Modifier.width(8.dp))
             }
             if (focused) {

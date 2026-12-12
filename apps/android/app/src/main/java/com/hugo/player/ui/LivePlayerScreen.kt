@@ -1010,20 +1010,20 @@ private fun LpSectionTitle(text: String) {
 @Composable
 private fun LpChip(label: String, selected: Boolean, compact: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     LpGlassFocus(
-        onClick = onClick, selected = selected, shape = RoundedCornerShape(11.dp),
-        modifier = modifier.height(if (compact) 40.dp else 44.dp),
+        onClick = onClick, selected = selected, shape = RoundedCornerShape(999.dp),
+        modifier = modifier.height(if (compact) 34.dp else 38.dp),
     ) { focused ->
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 14.dp),
+            Modifier.fillMaxSize().padding(horizontal = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             if (selected) {
-                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
+                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
             }
             Text(
-                label, color = Color.White, fontSize = 14.sp,
+                label, color = Color.White, fontSize = 13.sp,
                 fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -1044,7 +1044,7 @@ private fun LpMenuRow(
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = if (focused) Color.White else LpCyan, modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(10.dp))
-            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             value?.let {
                 Text(it, color = if (focused) Color.White else Color(0xFFC4B5FD), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
             }
@@ -1177,8 +1177,9 @@ private fun InfoBanner(
         Column(Modifier.fillMaxWidth()) {
             if (showControls) popover?.let { pop ->
                 val cardW = when (pop) {
-                    LpPopover.QUALITY -> (qualityOptions.size * 96 + 26).dp
-                        .coerceAtMost(barW).coerceAtLeast(minOf(230.dp, barW))
+                    // aba de qualidade compacta: largura só do conteúdo (pílulas), sem mínimo grande
+                    LpPopover.QUALITY -> (qualityOptions.sumOf { it.length * 8 + 40 } + (qualityOptions.size - 1).coerceAtLeast(0) * 6 + 16).dp
+                        .coerceAtMost(barW)
                     LpPopover.MENU -> minOf(if (compact) 520.dp else 470.dp, barW)
                     LpPopover.AUDIO, LpPopover.SUBTITLES -> minOf(540.dp, barW)
                 }
@@ -1202,7 +1203,6 @@ private fun InfoBanner(
                     ) {
                         when (pop) {
                             LpPopover.QUALITY -> {
-                                LpSectionTitle("QUALIDADE")
                                 Row(
                                     Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1210,7 +1210,7 @@ private fun InfoBanner(
                                     qualityOptions.forEachIndexed { i, l ->
                                         LpChip(
                                             l, selected = i == qualitySelected, compact = compact,
-                                            modifier = Modifier.widthIn(min = 76.dp)
+                                            modifier = Modifier.widthIn(min = 56.dp)
                                                 .then(if (i == qualitySelected) Modifier.focusRequester(popoverFocus) else Modifier),
                                         ) { onQualityPick(i) }
                                     }

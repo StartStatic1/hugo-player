@@ -64,14 +64,15 @@ object PlaylistRepository {
      * (guardar null derrubava a lista de playlists com NullPointerException).
      */
     private val epgLinks = java.util.concurrent.ConcurrentHashMap<String, String>()
-    fun epgUrlFor(playlistId: String): String? = epgLinks[playlistId]
+    fun epgUrlFor(playlistId: String): String? = epgLinks[playlistId] ?: AppSettings.epgLink(playlistId)
 
     /** Último link da playlist conhecido nesta sessão (ver parse); null = ainda não visto/desbloqueado. */
     private val urls = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun urlFor(playlistId: String): String? = urls[playlistId]
-    internal fun rememberEpgLink(playlistId: String, epgUrl: String?) {
+    internal fun rememberEpgLink(playlistId: String, epgUrl: String?, clearPersisted: Boolean = false) {
         val v = epgUrl?.trim()?.takeIf { it.isNotEmpty() }
         if (v == null) epgLinks.remove(playlistId) else epgLinks[playlistId] = v
+        if (v != null || clearPersisted) AppSettings.setEpgLink(playlistId, v)
     }
 
     /** Aceita vazio (= automático) ou http(s)://host... */
@@ -104,7 +105,7 @@ object PlaylistRepository {
         val body = JSONObject().put("name", name).put("epgUrl", epgUrl.trim())
         HugoApi.patch("/playlists/${HugoApi.enc(playlistId)}", body.toString(), deviceId, deviceKey, pinHeader(playlistId, pin))
         pin?.let { rememberPin(playlistId, it) }
-        rememberEpgLink(playlistId, epgUrl)
+        rememberEpgLink(playlistId, epgUrl, clearPersisted = true)
         com.hugo.player.data.epg.LiveEpg.invalidate(playlistId)
     }
 

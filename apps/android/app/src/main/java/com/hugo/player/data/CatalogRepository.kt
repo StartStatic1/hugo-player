@@ -975,12 +975,16 @@ class CatalogRepository(context: Context) {
             while (reader.readLine().also { line = it } != null) {
                 processedBytes += (line?.length?.toLong() ?: 0L) + 1L
                 val t = line!!.trim()
-                if (t.startsWith("#EXTINF", ignoreCase = true)) {
+                if (t.startsWith("#EXTM3U", ignoreCase = true)) {
+                    Regex("""(?:url-tvg|x-tvg-url)\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE).find(t)
+                        ?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+                        ?.let { PlaylistRepository.rememberEpgLink(realId(playlistId), it) }
+                } else if (t.startsWith("#EXTINF", ignoreCase = true)) {
                     pendingName = extractExtinfName(t)
                     pendingGroup = RX_GROUP.find(t)?.groupValues?.get(1)?.trim()?.ifBlank { "Outros" } ?: "Outros"
                     pendingLogo = RX_LOGO.find(t)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
                     pendingTvgId = RX_TVGID.find(t)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
-                    pendingTvgName = if (groups != null) RX_TVGNAME.find(t)?.groupValues?.get(1)?.trim() else null
+                    pendingTvgName = RX_TVGNAME.find(t)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
                 } else if (t.isNotEmpty() && !t.startsWith("#")) {
                     // o tipo sai do group-title original + URL (a categoria da API, ex. "Canais ⫸ Novelas 24h", confundiria)
                     val type = classifyType(pendingName, pendingGroup, t)
@@ -1005,7 +1009,7 @@ class CatalogRepository(context: Context) {
                             id = 0L, name = pendingName, url = t, logo = pendingLogo,
                             group = pendingGroup, type = type, playlistId = playlistId,
                             seriesName = seriesName, season = season, episode = episode,
-                            epgId = if (type == "live") pendingTvgId else null,
+                            epgId = if (type == "live") (pendingTvgId ?: pendingTvgName) else null,
                         )
                     )
                     val ck = "$type\t$pendingGroup"

@@ -118,11 +118,29 @@ object LiveEpg {
             val fetched = when {
                 deviceMode[playlistId] == true ->
                     deviceNowNext(context, playlistId, missing) ?: emptyMap()
-                directSrc != null ->
-                    // null = direto falhou (download/parse/vazio): reserva é o backend.
-                    // Mapa vazio com download bom = esses canais não têm EPG na fonte direta;
-                    // não chama o backend à toa a cada expiração de entrada.
-                    deviceNowNext(context, playlistId, missing, directSrc) ?: remoteWithDeviceFallback(context, playlistId, missing)
+                directSrc != null -> {
+                    val direct = deviceNowNext(context, playlistId, missing, directSrc)
+                    when {
+                        direct == null -> remoteWithDeviceFallback(context, playlistId, missing)
+                        direct.size >= missing.size -> direct
+                        else -> {
+                            // direto casou só parte (ou nada): o backend pode ter a fonte
+                            // completa (XML salvo no site, cache dele) — completa por ele.
+                            // Se a VPS estiver bloqueada, marca e não insiste por 15 min.
+                            val rest = missing.filter { it.url !in direct }
+                            val blockedRecently = unavailable[playlistId]
+                                ?.let { System.currentTimeMillis() - it < ENTRY_TTL_MS } == true
+                            if (blockedRecently) direct else try {
+                                direct + remoteNowNext(context, playlistId, rest)
+                            } catch (e: ApiException) {
+                                if (shouldFallBack(e)) unavailable[playlistId] = System.currentTimeMillis()
+                                direct
+                            } catch (e: Exception) {
+                                direct
+                            }
+                        }
+                    }
+                }
                 else -> remoteWithDeviceFallback(context, playlistId, missing)
             }
             val t = System.currentTimeMillis()
@@ -319,6 +337,8 @@ object LiveEpg {
         val q = (u.query ?: "").split("&").mapNotNull {
             val p = it.split("=", limit = 2); if (p.size == 2) p[0].lowercase() to URLDecoder.decode(p[1], "UTF-8") else null
         }.toMap()
+        val base = u.path.substringAfterLast('/').lowercase()
+        if (base !in setOf("get.php", "player_api.php", "xmltv.php")) return null
         val user = q["username"]; val pass = q["password"]
         // prefixo do caminho igual ao da player_api (painel em /iptv/get.php -> /iptv/xmltv.php)
         val prefix = if (u.path.endsWith(".php", true)) u.path.substringBeforeLast('/') else ""
@@ -368,6 +388,7 @@ object LiveEpg {
         val kept = HashSet<String>()
         val idsLower = HashMap<String, String>()
         val byName = HashMap<String, String>()
+        val nameKeysById = HashMap<String, List<String>>()
         val programmes = HashMap<String, ArrayList<EpgProgram>>()
         var count = 0
 
@@ -410,7 +431,7 @@ object LiveEpg {
                                 if (accept) {
                                     kept.add(id)
                                     idsLower.putIfAbsent(id.lowercase(), id)
-                                    nameKeys.forEach { if (it.isNotEmpty()) byName.putIfAbsent(it, id) }
+                                    nameKeysById[id] = nameKeys.filter { it.isNotEmpty() }
                                 }
                             }
                             chId = null
@@ -434,6 +455,9 @@ object LiveEpg {
             Log.w(TAG, "XMLTV parcial ($count programas): ${e.message}")
         }
         programmes.values.forEach { it.sortBy { x -> x.start } }
+        // display-name duplicado: quem tem programas na janela ganha o casamento
+        for ((id, keys) in nameKeysById) if (!programmes[id].isNullOrEmpty()) keys.forEach { byName.putIfAbsent(it, id) }
+        for ((id, keys) in nameKeysById) keys.forEach { byName.putIfAbsent(it, id) }
         Log.i(TAG, "EPG no aparelho: ${kept.size} canais, $count programas")
         return DeviceEpg(System.currentTimeMillis(), programmes, idsLower, byName)
     }
@@ -461,8 +485,10 @@ object LiveEpg {
     private val nonAlnum = Regex("[^a-z0-9\\u0600-\\u06ff]+")
 
     /** Igual ao epgNameKey do backend: sem acento, minúsculo, sem tags de qualidade. */
+    private val countryPrefix = Regex("^[^a-z0-9]*[a-z]{2,3}\\s*[|:]\\s*")
+
     fun epgNameKey(name: String): String {
         val n = marks.replace(Normalizer.normalize(name, Normalizer.Form.NFD), "").lowercase().trim()
-        return nonAlnum.replace(quality.replace(brackets.replace(n, " "), " "), "")
+        return nonAlnum.replace(quality.replace(brackets.replace(countryPrefix.replace(n, ""), " "), " "), "")
     }
 }

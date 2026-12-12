@@ -30,6 +30,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hugo.player.data.DeviceIdentity
+import com.hugo.player.data.HugoApi
+import com.hugo.player.data.LicenseGuard
+import org.json.JSONObject
 import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
 import com.hugo.player.ui.components.HugoIconButton
@@ -66,7 +69,50 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
         registered = null
         registered = DeviceIdentity.ensureRegistered(context)
     }
-    LaunchedEffect(Unit) { register() }
+    var busyPlan by remember { mutableStateOf<String?>(null) }
+    var verifying by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val (openQr, qrDialog) = rememberQrLinkOpener()
+
+    fun enter() {
+        DeviceIdentity.setActivationDone(context)
+        LicenseGuard.requestRecheck()
+        onActivated(identity.deviceId, identity.deviceKey)
+    }
+
+    // já pagou (aqui ou no site)? entra direto, sem precisar do Continuar
+    suspend fun checkPaid(manual: Boolean) {
+        if (verifying) return
+        verifying = true
+        try {
+            val body = HugoApi.get("/devices/status", identity.deviceId, identity.deviceKey, readTimeoutMs = 20_000)
+            val snap = LicenseGuard.Snapshot.fromStatus(body, System.currentTimeMillis())
+            LicenseGuard.save(context, snap)
+            when {
+                snap.active && snap.plan != "trial" -> enter()
+                manual && snap.active -> notice = "Teste grátis ativo: toque em Continuar para entrar."
+                manual -> notice = "Pagamento ainda não confirmado. Se já pagou, aguarde um instante e verifique de novo."
+            }
+        } catch (e: Exception) {
+            if (manual) notice = "Não foi possível verificar agora. Confira a internet e tente de novo."
+        } finally { verifying = false }
+    }
+
+    fun buy(plan: String) {
+        if (busyPlan != null) return
+        busyPlan = plan; notice = null
+        scope.launch {
+            try {
+                val resp = HugoApi.post("/payments/checkout", "{\"plan\":\"$plan\"}", identity.deviceId, identity.deviceKey)
+                val url = JSONObject(resp).optString("checkoutUrl").takeIf { it.isNotBlank() } ?: error("sem checkoutUrl")
+                openQr(QrLink(url, "Pagamento", "Aponte a câmera do celular para pagar. Depois toque em \"Já paguei\".", HugoColors.Accent), true)
+            } catch (e: Exception) {
+                notice = "Não foi possível abrir o pagamento agora. Tente de novo ou fale com o suporte."
+            } finally { busyPlan = null }
+        }
+    }
+
+    LaunchedEffect(Unit) { register(); checkPaid(manual = false) }
     LaunchedEffect(registered) { if (registered == true) runCatching { continueFocus.requestFocus() } }
 
     BoxWithConstraints(Modifier.fillMaxSize().hugoBackdrop()) {
@@ -171,37 +217,55 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
                 Text("Pix ou cartão · ativa na hora", color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = 1)
                 Spacer(Modifier.height(if (compact) 6.dp else 14.dp))
                 // mesmos planos/preços da tela de planos e da renovação (Ajustes)
-                PlanRow("6 meses", "R$ 29,90", highlight = false, compact = compact)
+                PlanRow("6 meses", "R$ 29,90", highlight = false, compact = compact, busy = busyPlan == "semiannual") { buy("semiannual") }
                 Spacer(Modifier.height(if (compact) 5.dp else 10.dp))
-                PlanRow("1 ano", "R$ 44,90", highlight = true, compact = compact)
+                PlanRow("1 ano", "R$ 44,90", highlight = true, compact = compact, busy = busyPlan == "annual") { buy("annual") }
                 Spacer(Modifier.height(if (compact) 5.dp else 10.dp))
-                PlanRow("Vitalício", "R$ 119,90", highlight = false, compact = compact)
+                PlanRow("Vitalício", "R$ 119,90", highlight = false, compact = compact, busy = busyPlan == "lifetime") { buy("lifetime") }
                 Spacer(Modifier.height(if (compact) 5.dp else 10.dp))
                 Text(
-                    "Para ativar um plano, use o ID e a Key no site do Hugo Player.",
-                    color = HugoColors.TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    notice ?: "Toque num plano para pagar (Pix ou cartão). Também dá pelo site com o ID e a Key.",
+                    color = if (notice != null) Color(0xFFFBBF24) else HugoColors.TextDim,
+                    fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(if (compact) 7.dp else 16.dp))
                 // só segue com o registro confirmado pelo servidor; teste recusado/vencido cai na tela de planos (LicenseGate)
                 val trialDenied = registered == true && DeviceIdentity.isTrialDenied(context)
-                Button(
-                    onClick = {
-                        if (registered != true) return@Button
-                        DeviceIdentity.setActivationDone(context)
-                        com.hugo.player.data.LicenseGuard.requestRecheck()
-                        onActivated(identity.deviceId, identity.deviceKey)
-                    },
-                    enabled = registered == true,
-                    colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(if (compact) 44.dp else 54.dp).focusRequester(continueFocus)
-                ) {
-                    Text(
-                        when { registered == null -> "Registrando..."; registered == false -> "Conecte-se para continuar"; trialDenied -> "Ver planos"; else -> "Continuar" },
-                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { if (registered == true) enter() },
+                        enabled = registered == true,
+                        colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(if (compact) 42.dp else 54.dp).focusRequester(continueFocus)
+                    ) {
+                        Text(
+                            when { registered == null -> "Registrando..."; registered == false -> "Sem conexão"; trialDenied -> "Continuar"; else -> "Continuar" },
+                            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(18.dp))
+                    }
+                    FocusSurface(
+                        onClick = { scope.launch { checkPaid(manual = true) } },
+                        modifier = Modifier.weight(1f).height(if (compact) 42.dp else 54.dp),
+                        color = Color.White.copy(alpha = 0.08f),
+                        focusedColor = HugoColors.Accent.copy(alpha = 0.45f),
+                        focusBorderColor = Color.White,
+                        focusScale = 1.01f,
+                        shape = RoundedCornerShape(12.dp),
+                    ) { _ ->
+                        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            if (verifying) {
+                                CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
+                                Spacer(Modifier.width(7.dp))
+                            }
+                            Text(
+                                if (verifying) "Verificando…" else "Já paguei · verificar",
+                                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
                 val (openSupport, supportDialog) = rememberSupportWhatsapp()
@@ -219,6 +283,7 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
                     }
                 }
                 supportDialog()
+                qrDialog()
             }
         }
     }
@@ -261,12 +326,19 @@ private fun CopyRow(label: String, value: String, compact: Boolean, valueColor: 
 
 /** Linha de plano do template: nome à esquerda, preço grande à direita; o anual acende em rosa. */
 @Composable
-private fun PlanRow(name: String, price: String, highlight: Boolean, compact: Boolean) {
+private fun PlanRow(name: String, price: String, highlight: Boolean, compact: Boolean, busy: Boolean = false, onClick: () -> Unit = {}) {
+    FocusSurface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(if (compact) 42.dp else 62.dp),
+        color = if (highlight) HugoColors.Pink else HugoColors.Card,
+        focusedColor = if (highlight) HugoColors.Pink else HugoColors.Accent.copy(alpha = 0.45f),
+        focusBorderWidth = 2.dp,
+        focusBorderColor = Color.White,
+        focusScale = 1.01f,
+        shape = RoundedCornerShape(14.dp),
+    ) { _ ->
     Row(
-        Modifier.fillMaxWidth().height(if (compact) 46.dp else 62.dp)
-            .background(if (highlight) HugoColors.Pink else HugoColors.Card, RoundedCornerShape(14.dp))
-            .border(1.dp, if (highlight) Color.White.copy(alpha = 0.65f) else Color(0xFF1F2638), RoundedCornerShape(14.dp))
-            .padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -281,5 +353,10 @@ private fun PlanRow(name: String, price: String, highlight: Boolean, compact: Bo
             Spacer(Modifier.width(10.dp))
         }
         Text(price, color = Color.White, fontSize = if (compact) 18.sp else 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        if (busy) {
+            Spacer(Modifier.width(10.dp))
+            CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+        }
+    }
     }
 }

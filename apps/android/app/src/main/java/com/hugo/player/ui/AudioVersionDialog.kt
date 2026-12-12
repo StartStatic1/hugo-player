@@ -61,7 +61,7 @@ private fun SideSheet(title: String, question: String, onDismiss: () -> Unit, co
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compact = maxHeight < 500.dp // celular paisagem; TV mantém respiro maior
-            val sheetWidth = minOf(if (compact) 300.dp else 356.dp, maxWidth * 0.46f)
+            val sheetWidth = minOf(if (compact) 292.dp else 340.dp, maxWidth * 0.42f)
             Box(
                 Modifier.fillMaxSize()
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
@@ -73,7 +73,7 @@ private fun SideSheet(title: String, question: String, onDismiss: () -> Unit, co
                     .width(sheetWidth)
                     .padding(end = if (compact) 10.dp else 18.dp, top = if (compact) 10.dp else 18.dp, bottom = if (compact) 10.dp else 18.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xF20B0B22))
+                    .background(Color(0xFF0B0B22))
                     .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                     .padding(horizontal = if (compact) 14.dp else 18.dp, vertical = if (compact) 12.dp else 16.dp)

@@ -38,6 +38,9 @@ class LiveTvTest {
         assertEquals("espn", LiveEpg.epgNameKey("ESPN [FHD]"))
         assertEquals("record", LiveEpg.epgNameKey("Récord (BR)"))
         assertEquals("sportv2", LiveEpg.epgNameKey("SporTV 2 4K"))
+        assertEquals("globo", LiveEpg.epgNameKey("BR | GLOBO FHD"))
+        assertEquals("telecinepipoca", LiveEpg.epgNameKey("✨ Telecine Pipoca FHD"))
+        assertEquals("telecinepipoca", LiveEpg.epgNameKey("Telecine Pipoca"))
         assertEquals(LiveEpg.epgNameKey("HBO Family H265"), LiveEpg.epgNameKey("hbo family"))
     }
 
