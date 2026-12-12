@@ -224,13 +224,14 @@ fun FocusSurface(
 fun HugoCompactDialog(
     onDismissRequest: () -> Unit,
     maxWidth: Dp = 400.dp,
+    dismissOnClickOutside: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // janela própria sem decor: o imePadding empurra o popup para ACIMA do teclado
     // do celular (antes o teclado cobria campos e botões); na TV o ime é zero.
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = dismissOnClickOutside),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Column(

@@ -9,6 +9,7 @@ import com.hugo.player.data.MovieDedup
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
 import com.hugo.player.ui.components.SearchInputDialog
+import com.hugo.player.ui.components.SearchOpenButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.app.Application
@@ -435,30 +436,19 @@ private fun RowScope.BrowseSearchPill(vm: BrowseViewModel, type: BrowseType, foc
     LaunchedEffect(vm.query) { if (vm.query.isEmpty() && text.isNotEmpty()) text = "" }
     val searchInput = rememberTvTextInput()
     if (!searchInput.isTv) {
-        // Celular: a pílula é só botão — tocar abre o popup de busca. Campo
+        // Celular: botão de Buscar — tocar abre o popup de busca. Campo
         // editável embutido nesta tela (grade pesada) congelava ao focar/abrir
         // o teclado (ANR, app fechava sem o teclado subir).
         var searchOpen by remember { mutableStateOf(false) }
-        Row(
-            Modifier.weight(1f).widthIn(max = 540.dp).height(50.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.035f))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { searchOpen = true }
-                .padding(start = 16.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted)
-            Text(
-                text.ifEmpty { "Buscar em ${type.title}" },
-                color = if (text.isEmpty()) HugoColors.TextDim else Color.White,
-                fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 10.dp, end = 4.dp),
-            )
-            if (text.isNotEmpty()) IconButton(onClick = { text = ""; vm.updateQuery("") }) {
-                Icon(Icons.Default.Clear, "Limpar busca", tint = HugoColors.TextMuted)
-            }
-        }
+        // sem área de campo desenhada: botão claro de Buscar (termo + limpar
+        // quando há busca ativa), alinhado à direita do topo
+        Spacer(Modifier.weight(1f))
+        SearchOpenButton(
+            query = text,
+            onOpen = { searchOpen = true },
+            onClear = { text = ""; vm.updateQuery("") },
+            height = 48.dp,
+        )
         if (searchOpen) SearchInputDialog(
             title = "Buscar em ${type.title}",
             hint = "Buscar em ${type.title}",

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
 import com.hugo.player.ui.components.SearchInputDialog
+import com.hugo.player.ui.components.SearchOpenButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.material3.LocalTextStyle
@@ -503,6 +504,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
     LaunchedEffect(playlistId) { vm.bind(playlistId); CrashLog.step("TV ao vivo: abriu") }
     val nf = remember { NumberFormat.getIntegerInstance(Locale("pt", "BR")) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val headerTvInput = rememberTvTextInput()
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searchOpen) { if (searchOpen) { kotlinx.coroutines.delay(60); runCatching { searchFocus.requestFocus() } } }
     var pinFor by remember { mutableStateOf<String?>(null) }
@@ -611,7 +613,10 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                 Spacer(Modifier.width(12.dp))
                 LtLogo(compact = shortScreen)
                 Spacer(Modifier.weight(1f))
-                if (searchOpen || vm.query.isNotBlank()) {
+                if (!headerTvInput.isTv) {
+                    // Celular: botão de Buscar direto (um toque abre o popup)
+                    LiveSearchPill(vm, w, focusManager, searchFocus)
+                } else if (searchOpen || vm.query.isNotBlank()) {
                     LiveSearchPill(vm, w, focusManager, searchFocus)
                     Spacer(Modifier.width(8.dp))
                     LtGlassFocus(onClick = { vm.updateQuery(""); searchOpen = false }, shape = CircleShape, modifier = Modifier.size(40.dp)) {
@@ -877,29 +882,17 @@ private fun LiveSearchPill(vm: LiveTvViewModel, w: androidx.compose.ui.unit.Dp, 
     LaunchedEffect(vm.query) { if (vm.query.isEmpty() && text.isNotEmpty()) text = "" }
     val searchInput = rememberTvTextInput()
     if (!searchInput.isTv) {
-        // Celular: pílula é só botão e abre o popup de busca — campo editável
+        // Celular: botão de Buscar abre o popup de busca — campo editável
         // embutido na tela com prévia tocando congelava ao focar (ANR).
         var searchOpen by remember { mutableStateOf(false) }
-        Row(
-            Modifier.width(if (w >= 840.dp) 300.dp else 220.dp).height(44.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(LtGlassPanel)
-                .border(1.dp, LtBorder, RoundedCornerShape(999.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { searchOpen = true }
-                .padding(start = 14.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted, modifier = Modifier.size(18.dp))
-            Text(
-                text.ifEmpty { "Buscar canais..." },
-                color = if (text.isEmpty()) HugoColors.TextDim else Color.White,
-                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 8.dp, end = 4.dp),
-            )
-            if (text.isNotEmpty()) IconButton(onClick = { text = ""; vm.updateQuery("") }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.Close, "Limpar busca", tint = HugoColors.TextMuted, modifier = Modifier.size(16.dp))
-            }
-        }
+        // sem área de campo desenhada: botão claro de Buscar (termo + limpar
+        // quando há busca ativa)
+        SearchOpenButton(
+            query = text,
+            onOpen = { searchOpen = true },
+            onClear = { text = ""; vm.updateQuery("") },
+            height = 44.dp,
+        )
         if (searchOpen) SearchInputDialog(
             title = "Buscar canais",
             hint = "Buscar canais...",
