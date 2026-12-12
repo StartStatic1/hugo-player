@@ -1,5 +1,14 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.*
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.focusRequester
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -83,103 +92,113 @@ fun MovieDetailScreen(
     }
 
     val poster = info?.poster ?: movie.logo
+    val progressKey = key
+    val resumeMs = remember(movie.url) { WatchHistory.getProgress(context, progressKey) }
+    val playFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { playFocus.requestFocus() } }
+    val lower = movie.name.lowercase()
+    val tags = buildList {
+        if (Regex("\\b(dub|dublado)\\b").containsMatchIn(lower)) add("DUB")
+        if (Regex("\\b(leg|legendado)\\b").containsMatchIn(lower)) add("LEG")
+        if (movie.group.lowercase().contains("leg")) add("LEG")
+        if (movie.group.lowercase().contains("dub")) add("DUB")
+    }.distinct()
+    val quality = when {
+        Regex("\\b(4k|uhd|2160p)\\b").containsMatchIn(lower) -> "4K"
+        Regex("\\b(fhd|1080p)\\b").containsMatchIn(lower) -> "FHD"
+        Regex("\\b(hd|720p)\\b").containsMatchIn(lower) -> "HD"
+        else -> null
+    }
+    fun play() = onPlay(PlaybackRequest(url = movie.url, title = movie.name, subtitle = "Filme", isLive = false, playlistId = movie.playlistId, logo = movie.logo))
 
-    Box(Modifier.fillMaxSize().background(HugoColors.Background)) {
-        poster?.let { p ->
-            SubcomposeAsyncImage(model = p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.18f)
+    NovoBackground(Modifier.fillMaxSize(), purple = true) {
+        (info?.backdrop ?: poster)?.let { p ->
+            SubcomposeAsyncImage(model = p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.16f)
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xCC07080F), HugoColors.Background))))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF0140B2E), Color(0xB0140B2E), Color(0x60140B2E)))))
 
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-            HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack, label = "Voltar")
-            Spacer(Modifier.height(12.dp))
-
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 700.dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 40.dp else 18.dp, vertical = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NovoButton(null, Icons.AutoMirrored.Filled.ArrowBack, onBack, height = 38.dp)
+                Spacer(Modifier.width(14.dp))
+                Text("Filmes", color = Novo.Muted, fontSize = 13.sp, fontWeight = Novo.Light)
+                Text("  ›  ", color = Novo.Dim, fontSize = 13.sp)
+                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                NovoClock(size = 18)
+            }
+            Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth()) {
                 Box(
-                    Modifier.width(160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(HugoColors.Card),
+                    Modifier.width(if (wide) 250.dp else 130.dp).aspectRatio(2f / 3f)
+                        .shadow(24.dp, RoundedCornerShape(18.dp), ambientColor = Novo.Pink, spotColor = Novo.Violet)
+                        .clip(RoundedCornerShape(18.dp)).background(Novo.Glass)
+                        .border(2.dp, Brush.linearGradient(listOf(Novo.Violet, Novo.Pink, Novo.Sky)), RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (poster != null) {
-                        SubcomposeAsyncImage(model = poster, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    } else {
-                        Text(title, color = HugoColors.TextDim, fontSize = 12.sp, modifier = Modifier.padding(10.dp))
-                    }
+                    if (poster != null) SubcomposeAsyncImage(model = poster, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else Text(title, color = Novo.Dim, fontSize = 12.sp, modifier = Modifier.padding(10.dp))
                 }
-                Spacer(Modifier.width(18.dp))
+                Spacer(Modifier.width(if (wide) 32.dp else 14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        (info?.year ?: year)?.let { Text(it, color = HugoColors.TextMuted, fontSize = 13.sp) }
-                        info?.rating?.let {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Star, null, tint = Color(0xFFFBBF24), modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(3.dp))
-                                Text(it, color = Color(0xFFFBBF24), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        (info?.genres ?: movie.group.takeIf { it.isNotBlank() && it != "Outros" })?.let {
-                            Text(it, color = HugoColors.Accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    if (loading) {
-                        CircularProgressIndicator(Modifier.size(20.dp), color = HugoColors.Accent, strokeWidth = 2.dp)
-                    } else {
-                        Text(
-                            info?.overview ?: "Sinopse não encontrada.",
-                            color = HugoColors.TextMuted,
-                            fontSize = 13.sp,
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    NovoTag("FILME", Novo.Pink)
+                    Spacer(Modifier.height(8.dp))
+                    Text(title, color = Color.White, fontSize = if (wide) 40.sp else 24.sp, fontWeight = Novo.Title, lineHeight = if (wide) 44.sp else 28.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(12.dp))
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (info?.year ?: year)?.let { NovoChip(it) }
+                        info?.rating?.let { NovoChip(it, color = Novo.Gold, icon = Icons.Default.Star) }
+                        info?.runtime?.let { NovoChip("${it / 60}h ${it % 60}min".removePrefix("0h ")) }
+                        (info?.genres ?: movie.group.takeIf { it.isNotBlank() && it != "Outros" })?.split(", ")?.take(3)?.forEach { NovoChip(it, color = Novo.Text) }
+                        tags.forEach { NovoTag(it, if (it == "DUB") Novo.Sky else Novo.Pink) }
                     }
                     Spacer(Modifier.height(14.dp))
-                    val playSrc = remember { MutableInteractionSource() }
-                    val favSrc = remember { MutableInteractionSource() }
-                    val playFocused by playSrc.collectIsFocusedAsState()
-                    val favFocused by favSrc.collectIsFocusedAsState()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                onPlay(PlaybackRequest(url = movie.url, title = movie.name, subtitle = "Filme", isLive = false, playlistId = movie.playlistId, logo = movie.logo))
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent, contentColor = Color.White),
-                            interactionSource = playSrc,
-                            border = if (playFocused) BorderStroke(2.dp, Color.White) else null,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
-                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Assistir", fontSize = 13.sp)
-                        }
-                        Button(
-                            onClick = {
-                                isFav = WatchHistory.toggleFavorite(context, key)
-                                if (isFav) WatchHistory.saveFavoriteMeta(context, key, movie.name, movie.url, movie.logo, movie.playlistId)
-                            },
-                            // legível sem foco: texto branco + contorno rosa
-                            colors = ButtonDefaults.buttonColors(containerColor = if (isFav) Color(0xFFEC4899) else Color(0xFF2A2140), contentColor = Color.White),
-                            interactionSource = favSrc,
-                            border = if (favFocused) BorderStroke(2.dp, Color.White) else BorderStroke(1.dp, Color(0xFFEC4899)),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
-                            Icon(if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (isFav) "Favorito" else "Favoritar", fontSize = 13.sp)
-                        }
+                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Novo.Pink, strokeWidth = 2.dp)
+                    else Text(info?.overview ?: "Sinopse não encontrada.", color = Novo.Text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = Novo.Light, lineHeight = 21.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(18.dp))
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        NovoPrimaryButton(if (resumeMs > 15_000) "Continuar (${resumeMs / 60_000} min)" else "Assistir", Icons.Default.PlayArrow, { play() }, Modifier.focusRequester(playFocus).widthIn(min = 170.dp), height = 52.dp)
+                        NovoButton("Trailer", Icons.Outlined.Movie, {
+                            val q = java.net.URLEncoder.encode("$title ${info?.year ?: year ?: ""} trailer", "UTF-8")
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=$q")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                .onFailure { Toast.makeText(context, "Nenhum app para abrir o trailer", Toast.LENGTH_SHORT).show() }
+                        }, height = 52.dp)
+                        NovoButton(if (isFav) "Favorito" else "Favoritar", if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, {
+                            isFav = WatchHistory.toggleFavorite(context, key)
+                            if (isFav) WatchHistory.saveFavoriteMeta(context, key, movie.name, movie.url, movie.logo, movie.playlistId)
+                        }, height = 52.dp, active = isFav, glow = Novo.Pink)
+                        if (resumeMs > 15_000) NovoButton("Do início", Icons.Outlined.Replay, {
+                            WatchHistory.removeProgress(context, progressKey); play()
+                        }, height = 52.dp)
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    // qualidade / áudio / legendas
+                    Row(Modifier.glass(RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Column { Text("Qualidade", color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light); Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("4K", "FHD", "HD").forEach { q -> NovoTag(q, if (q == quality) Novo.Violet else Novo.Dim, filled = q == quality) } } }
+                        Column { Text("Áudio", color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light); Text(if ("DUB" in tags) "Português" else if ("LEG" in tags) "Original" else "Do arquivo", color = Novo.Text, fontSize = 12.sp, fontWeight = Novo.Regular) }
+                        Column { Text("Legendas", color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light); Text(if ("LEG" in tags) "Português" else "Opcional", color = Novo.Text, fontSize = 12.sp, fontWeight = Novo.Regular) }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        info?.releaseDate?.let { InfoPair("Lançamento", it) }
+                        info?.country?.let { InfoPair("País", it) }
+                        info?.director?.let { InfoPair("Direção", it) }
+                        info?.cast?.let { InfoPair("Elenco", it) }
                     }
                 }
             }
 
             if (similar.isNotEmpty()) {
-                Spacer(Modifier.height(20.dp))
-                Text("Semelhantes", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(24.dp))
+                Text("Semelhantes", color = Color.White, fontSize = 16.sp, fontWeight = Novo.Title)
                 Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
                     itemsIndexed(similar, key = { i, s -> "$i:${s.id}" }) { _, s ->
-                        // cartão focável: no controle remoto a seleção aparece e a tela desce até a fileira
-                        FocusSurface(
+                        GlassCard(
                             onClick = {
                                 scope.launch {
                                     val found = runCatching {
@@ -189,23 +208,14 @@ fun MovieDetailScreen(
                                     else Toast.makeText(context, "\"${s.title}\" não está na sua lista", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            modifier = Modifier.width(110.dp),
-                            color = Color.Transparent,
-                            focusedColor = HugoColors.Accent.copy(alpha = 0.35f),
-                            focusScale = 1.06f,
-                            focusBorderWidth = 3.dp,
+                            modifier = Modifier.width(116.dp), glow = Novo.Pink, glowBrush = Novo.Accent, focusScale = 1.06f, shape = RoundedCornerShape(14.dp),
                         ) { focused ->
-                            Column(Modifier.fillMaxWidth().padding(3.dp)) {
-                                Box(
-                                    Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(HugoColors.Card),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    s.poster?.let {
-                                        SubcomposeAsyncImage(model = it, contentDescription = s.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    }
+                            Column(Modifier.fillMaxWidth().padding(4.dp)) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Novo.Glass)) {
+                                    s.poster?.let { SubcomposeAsyncImage(model = it, contentDescription = s.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                Text(s.title, color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(s.title, color = if (focused) Color.White else Novo.Muted, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -213,5 +223,14 @@ fun MovieDetailScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
+        }
+    }
+}
+
+@Composable
+private fun InfoPair(label: String, value: String) {
+    Column {
+        Text(label, color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light)
+        Text(value, color = Novo.Text, fontSize = 12.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp))
     }
 }

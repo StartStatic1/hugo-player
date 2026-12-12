@@ -13,6 +13,15 @@ object TmdbClient {
         val rating: String?,
         val year: String?,
         val poster: String?,
+        // visual novo (detalhes do TMDB que já vêm na resposta; opcionais)
+        val runtime: Int? = null,
+        val country: String? = null,
+        val releaseDate: String? = null,
+        val backdrop: String? = null,
+        val director: String? = null,
+        val cast: String? = null,
+        val seasons: Int? = null,
+        val episodes: Int? = null,
     )
 
     data class Similar(
@@ -59,6 +68,10 @@ object TmdbClient {
             rating = r.optDouble("vote_average", 0.0).takeIf { it > 0 }?.let { "%.1f".format(it) },
             year = r.optString("release_date").take(4).takeIf { it.length == 4 },
             poster = r.optString("poster_path").takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w500$it" },
+            runtime = d?.optInt("runtime", 0)?.takeIf { it > 0 },
+            country = d?.optJSONArray("production_countries")?.let { c -> (0 until minOf(c.length(), 2)).joinToString(", ") { c.getJSONObject(it).optString("name") } }?.takeIf { it.isNotBlank() },
+            releaseDate = r.optString("release_date").takeIf { it.length == 10 }?.split("-")?.reversed()?.joinToString("/"),
+            backdrop = r.optString("backdrop_path").takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w1280$it" },
         )
     }
 
@@ -78,6 +91,10 @@ object TmdbClient {
             rating = r.optDouble("vote_average", 0.0).takeIf { it > 0 }?.let { "%.1f".format(it) },
             year = r.optString("first_air_date").take(4).takeIf { it.length == 4 },
             poster = r.optString("poster_path").takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w500$it" },
+            seasons = d?.optInt("number_of_seasons", 0)?.takeIf { it > 0 },
+            episodes = d?.optInt("number_of_episodes", 0)?.takeIf { it > 0 },
+            director = d?.optJSONArray("created_by")?.let { c -> (0 until minOf(c.length(), 2)).joinToString(", ") { c.getJSONObject(it).optString("name") } }?.takeIf { it.isNotBlank() },
+            backdrop = r.optString("backdrop_path").takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w1280$it" },
         )
     }
 
