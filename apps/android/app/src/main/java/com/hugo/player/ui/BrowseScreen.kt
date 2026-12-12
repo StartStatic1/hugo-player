@@ -8,7 +8,9 @@ import com.hugo.player.data.MovieDedup
 
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
-import com.hugo.player.ui.components.NoExtractEditText
+import com.hugo.player.ui.components.SearchInputDialog
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -434,29 +435,42 @@ private fun RowScope.BrowseSearchPill(vm: BrowseViewModel, type: BrowseType, foc
     LaunchedEffect(vm.query) { if (vm.query.isEmpty() && text.isNotEmpty()) text = "" }
     val searchInput = rememberTvTextInput()
     if (!searchInput.isTv) {
-        var searchFocused by remember { mutableStateOf(false) }
+        // Celular: a pílula é só botão — tocar abre o popup de busca. Campo
+        // editável embutido nesta tela (grade pesada) congelava ao focar/abrir
+        // o teclado (ANR, app fechava sem o teclado subir).
+        var searchOpen by remember { mutableStateOf(false) }
         Row(
             Modifier.weight(1f).widthIn(max = 540.dp).height(50.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = if (searchFocused) 0.05f else 0.035f))
-                .border(1.dp, if (searchFocused) HugoColors.Pink else Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-                .onFocusChanged { searchFocused = it.hasFocus }
+                .background(Color.White.copy(alpha = 0.035f))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { searchOpen = true }
                 .padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted)
-            NoExtractEditText(
-                value = text, onChange = { text = it },
-                hint = "Buscar em ${type.title}", hintColor = HugoColors.TextDim,
-                imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH,
-                onImeAction = { vm.updateQuery(text); focusManager.clearFocus(); runCatching { gridFocus.requestFocus() } },
-                startPaddingDp = 10, endPaddingDp = 4,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+            Text(
+                text.ifEmpty { "Buscar em ${type.title}" },
+                color = if (text.isEmpty()) HugoColors.TextDim else Color.White,
+                fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 10.dp, end = 4.dp),
             )
             if (text.isNotEmpty()) IconButton(onClick = { text = ""; vm.updateQuery("") }) {
                 Icon(Icons.Default.Clear, "Limpar busca", tint = HugoColors.TextMuted)
             }
         }
+        if (searchOpen) SearchInputDialog(
+            title = "Buscar em ${type.title}",
+            hint = "Buscar em ${type.title}",
+            text = text,
+            onChange = { text = it },
+            onSearch = {
+                vm.updateQuery(text); searchOpen = false
+                focusManager.clearFocus(); runCatching { gridFocus.requestFocus() }
+            },
+            onClear = { text = ""; vm.updateQuery("") },
+            onDismiss = { vm.updateQuery(text); searchOpen = false },
+        )
     } else OutlinedTextField(
         value = text,
         onValueChange = { text = it },

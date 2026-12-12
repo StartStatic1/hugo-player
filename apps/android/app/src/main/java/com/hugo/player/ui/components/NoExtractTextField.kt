@@ -44,6 +44,7 @@ fun NoExtractEditText(
     endPaddingDp: Int = 14,
     topPaddingDp: Int = 0,
     bottomPaddingDp: Int = 0,
+    autoFocus: Boolean = false,
 ) {
     val currentOnChange by rememberUpdatedState(onChange)
     val currentOnImeAction by rememberUpdatedState(onImeAction)
@@ -105,6 +106,15 @@ fun NoExtractEditText(
                 tag = value
                 setText(value)
                 setSelection(value.length)
+                if (autoFocus) {
+                    // popup de busca: já abre com o teclado embaixo, sem 2º toque
+                    post {
+                        requestFocus()
+                        val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                            as? android.view.inputmethod.InputMethodManager
+                        imm?.showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
             }
         },
         update = { edit ->
