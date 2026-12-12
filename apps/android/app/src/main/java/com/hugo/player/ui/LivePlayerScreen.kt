@@ -718,10 +718,10 @@ private fun LiveError(msg: String, onRetry: () -> Unit, onNext: () -> Unit, modi
     val focus = remember { FocusRequester() }
     LaunchedEffect(msg) { delay(80); runCatching { focus.requestFocus() } }
     Column(
-        modifier.widthIn(max = 520.dp).background(Color(0xFF12141C), RoundedCornerShape(14.dp)).padding(20.dp),
+        modifier.widthIn(max = 480.dp).glass(RoundedCornerShape(20.dp), fill = Color(0xE60B1230)).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(msg, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+        Text(msg, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent), modifier = Modifier.focusRequester(focus)) {
