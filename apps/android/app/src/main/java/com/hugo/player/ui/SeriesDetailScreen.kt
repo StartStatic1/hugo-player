@@ -1,5 +1,10 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.*
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
+
 import com.hugo.player.ui.components.lazyFocusRestore
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.verticalScroll
@@ -56,7 +61,7 @@ import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
 import com.hugo.player.ui.components.HugoIconButton
 
-private val SeriesAccent = Color(0xFF06B6D4)
+private val SeriesAccent = Color(0xFF8B5CF6) // visual novo: roxo
 
 internal fun episodeTitle(ep: ChannelEntity): String = cleanEpisodeTitle(ep.name, ep.seriesName)
 
@@ -245,7 +250,7 @@ fun SeriesDetailScreen(
                 val selected = season == selectedSeason
                 FocusSurface(onClick = { selectedSeason = season }, onFocused = { selectedSeason = season }, selected = selected, selectedColor = SeriesAccent, shape = RoundedCornerShape(50), focusScale = 1.06f, modifier = Modifier.height(34.dp)) { _ ->
                     Row(Modifier.fillMaxHeight().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("T$season", color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        Text("Temporada $season", color = Color.White, fontSize = 13.sp, fontWeight = if (selected) Novo.Title else Novo.Light)
                     }
                 }
             }
@@ -265,8 +270,9 @@ fun SeriesDetailScreen(
         FocusSurface(
             onClick = { play(ep) },
             onFocused = { lastEp = index },
-            focusScale = 1.01f, focusBorderWidth = 3.dp, shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            focusScale = 1.01f, focusBorderWidth = 2.dp, shape = RoundedCornerShape(14.dp),
+            color = Color(0x12FFFFFF), focusedColor = Color(0x408B5CF6), focusBorderColor = Novo.Pink,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)
                 .then(if (index == lastEp) Modifier.focusRequester(firstEpisodeFocus) else Modifier)
                 .then(if (leftToActions) Modifier.focusProperties { left = playFocus } else Modifier),
         ) { focused ->
@@ -284,53 +290,115 @@ fun SeriesDetailScreen(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(header, color = if (focused) SeriesAccent else HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1)
+                    Text(title, color = Color.White, fontSize = 14.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(header, color = if (focused) Color.White else Novo.Muted, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1)
+                        twin?.let { t -> Spacer(Modifier.width(6.dp)); NovoTag(if (activeName == t.legName) "LEG" else "DUB", Novo.Sky) }
+                    }
+                    if (frac != null && !isWatched) NovoProgress(frac, Modifier.fillMaxWidth(0.6f).padding(top = 3.dp), height = 2.dp)
                     m?.plot?.let { Text(it, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = plotLines, overflow = TextOverflow.Ellipsis) }
                 }
-                if (focused) Icon(Icons.Default.PlayArrow, null, tint = Color.White)
+                if (focused) Box(Modifier.size(38.dp).clip(RoundedCornerShape(50)).background(Novo.Accent), contentAlignment = Alignment.Center) { Icon(Icons.Default.PlayArrow, "Assistir", tint = Color.White) }
             }
         }
     }
 
-    Box(Modifier.fillMaxSize().background(HugoColors.Background)) {
-        if (poster != null) SubcomposeAsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.12f)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(HugoColors.Background, Color(0xCC07080F), Color(0x9907080F)))))
+    NovoBackground(Modifier.fillMaxSize(), purple = true) {
+        if (poster != null) SubcomposeAsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.10f)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF0140B2E), Color(0xC0140B2E), Color(0x90140B2E)))))
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 600.dp
             val plotLines = if (maxHeight < 480.dp) 1 else 2
             SideEffect { isWide = wide }
             if (wide) {
-                // duas colunas: info à esquerda (rola sozinha), temporadas + episódios com a altura toda à direita
-                val leftWidth = (maxWidth * 0.36f).coerceIn(260.dp, 400.dp)
-                val posterWidth = if (maxHeight >= 520.dp) 130.dp else 92.dp
-                Row(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
-                    Column(Modifier.width(leftWidth).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                        HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack, label = "Voltar")
-                        Spacer(Modifier.height(10.dp))
-                        Info(posterWidth)
+                // visual novo: pôster + dados (esquerda) · temporadas + episódios (centro) · sinopse + ações (direita)
+                val posterW = if (maxHeight >= 520.dp) 180.dp else 110.dp
+                val epCount = episodes?.size ?: 0
+                val lowerName = shownName.lowercase()
+                val quality = when { Regex("\\b(4k|uhd)\\b").containsMatchIn(lowerName) -> "4K"; Regex("\\bfhd\\b").containsMatchIn(lowerName) -> "Full HD"; else -> "HD / do arquivo" }
+                val leftW = (maxWidth * 0.24f).coerceIn(200.dp, 300.dp)
+                Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                    Column(Modifier.width(leftW).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            NovoButton(null, Icons.AutoMirrored.Filled.ArrowBack, onBack, height = 38.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Séries  ›  ", color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light)
+                            Text(shownName, color = Color.White, fontSize = 12.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Box(
+                            Modifier.width(posterW).aspectRatio(2f / 3f).shadow(20.dp, RoundedCornerShape(16.dp), ambientColor = Novo.Violet, spotColor = Novo.Pink)
+                                .clip(RoundedCornerShape(16.dp)).background(Novo.Glass)
+                                .border(2.dp, Brush.linearGradient(listOf(Novo.Violet, Novo.Pink)), RoundedCornerShape(16.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (poster != null) SubcomposeAsyncImage(model = poster, contentDescription = shownName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            else Text(shownName, color = Novo.Dim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+                        }
                         Spacer(Modifier.height(12.dp))
+                        NovoTag("SÉRIE", Novo.Violet)
+                        Spacer(Modifier.height(6.dp))
+                        Text(shownName, color = Color.White, fontSize = 22.sp, fontWeight = Novo.Title, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(8.dp))
+                        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            info?.year?.let { NovoChip(it) }
+                            info?.rating?.let { NovoChip(it, color = Novo.Gold, icon = Icons.Default.Star) }
+                            if (bySeason.isNotEmpty()) NovoChip("${bySeason.size} temporada" + if (bySeason.size > 1) "s" else "")
+                            info?.genres?.split(", ")?.take(3)?.forEach { NovoChip(it, color = Novo.Text) }
+                            twin?.let { t -> NovoTag(if (activeName == t.legName) "LEG" else "DUB", Novo.Sky) }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Versions(leftToActions = false)
+                        errorMsg?.let { Text(it, color = Color(0xFFFCA5A5), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
                     }
                     Spacer(Modifier.width(18.dp))
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         when {
                             episodes == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = SeriesAccent) }
-                            episodes!!.isEmpty() -> Text("Nenhum episódio encontrado.", color = HugoColors.TextMuted, modifier = Modifier.padding(top = 12.dp))
+                            episodes!!.isEmpty() -> Text("Nenhum episódio encontrado.", color = Novo.Muted, modifier = Modifier.padding(top = 12.dp))
                             else -> {
-                                Versions(leftToActions = true)
                                 Seasons()
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(8.dp))
                                 LazyColumn(
                                     state = listState,
                                     modifier = Modifier.fillMaxSize().lazyFocusRestore(listState, firstEpisodeFocus) { lastEp },
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    contentPadding = PaddingValues(bottom = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(bottom = 16.dp, top = 4.dp, start = 4.dp, end = 4.dp),
                                 ) {
-                                    itemsIndexed(seasonEps, key = { i, it -> "${it.id}-$i" }) { index, ep -> EpisodeRow(index, ep, leftToActions = true, plotLines = plotLines) }
+                                    itemsIndexed(seasonEps, key = { i, it -> "${it.id}-$i" }) { index, ep -> EpisodeRow(index, ep, leftToActions = false, plotLines = plotLines) }
                                 }
                             }
                         }
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    Column(Modifier.width(270.dp).fillMaxHeight().glass(RoundedCornerShape(20.dp)).padding(16.dp).verticalScroll(rememberScrollState())) {
+                        Text("Sinopse", color = Color.White, fontSize = 14.sp, fontWeight = Novo.Title)
+                        Spacer(Modifier.height(6.dp))
+                        Text(info?.overview ?: "Sinopse não disponível.", color = Novo.Text.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = Novo.Light, lineHeight = 18.sp, maxLines = 9, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(12.dp))
+                        listOf(
+                            "Gênero" to (info?.genres ?: "—"),
+                            "Áudio" to (twin?.let { t -> if (activeName == t.legName) "Original (legendado)" else "Português (dublado)" } ?: "Do arquivo"),
+                            "Qualidade" to quality,
+                            "Episódios" to (if (epCount > 0) "$epCount" else (info?.episodes?.toString() ?: "—")),
+                        ).forEach { (k, v) ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                Text(k, color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, modifier = Modifier.width(80.dp))
+                                Text(v, color = Novo.Text, fontSize = 12.sp, fontWeight = Novo.Regular, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        NovoPrimaryButton(
+                            firstUnwatched?.let { "Continuar T${it.season ?: 1} E%02d".format(it.episode ?: 1) } ?: "Assistir", Icons.Default.PlayArrow,
+                            { firstUnwatched?.let { play(it) } }, Modifier.fillMaxWidth().focusRequester(playFocus), enabled = firstUnwatched != null,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        NovoButton(if (isFav) "✓ Na sua lista" else "+ Adicionar à lista", null, {
+                            isFav = WatchHistory.toggleFavorite(context, favKey)
+                            if (isFav) WatchHistory.saveFavoriteMeta(context, favKey, seriesName, "", poster, playlistId)
+                        }, Modifier.fillMaxWidth(), active = isFav, glow = Novo.Pink)
                     }
                 }
             } else {
