@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import androidx.compose.ui.graphics.Brush
+
 import androidx.compose.runtime.rememberCoroutineScope
 
 import com.hugo.player.data.LiveQuality
@@ -105,6 +107,7 @@ import com.hugo.player.player.StreamTypes
 import com.hugo.player.ui.components.ChannelLogo
 import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
+import com.hugo.player.ui.components.*
 import com.hugo.player.ui.components.HugoIconButton
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -362,7 +365,7 @@ class LiveTvViewModel(app: Application) : AndroidViewModel(app) {
 
 @kotlin.OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: () -> Unit) {
+fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: () -> Unit, onNavigate: (String) -> Unit = {}) {
     val context = LocalContext.current
     val vm: LiveTvViewModel = viewModel()
     LaunchedEffect(playlistId) { vm.bind(playlistId); CrashLog.step("TV ao vivo: abriu") }
@@ -389,6 +392,10 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
     val previewAllowed = remember { livePreviewAllowed(context) }
     val preview = remember { mutableStateOf<ExoPlayer?>(null) }
     var initialFocusDone by remember { mutableStateOf(false) }
+    // visual novo: aba GUIA (grade de EPG) na mesma tela; VOLTAR na grade volta para a lista
+    var guideMode by rememberSaveable { mutableStateOf(false) }
+    val guideFocus = remember { FocusRequester() }
+    androidx.activity.compose.BackHandler(enabled = guideMode) { guideMode = false }
 
     // volta do player / troca de lista: rola até o canal focado e devolve o foco
     LaunchedEffect(vm.listToken, vm.loading) {
@@ -455,7 +462,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HugoColors.Background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Novo.BgDeep, Novo.Bg)))) {
     // Tamanhos por largura: TV/tablet = 3 colunas cheias; celular deitado = 3 colunas compactas;
     // tela estreita (< 600dp) = categorias + canais (sem prévia).
     val w = maxWidth
@@ -464,9 +471,23 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
     val catWidth = when { w >= 1000.dp -> 210.dp; w >= 840.dp -> 190.dp; w >= 600.dp -> 160.dp; else -> 130.dp }
     val previewWidth = when { w >= 1000.dp -> 380.dp; w >= 840.dp -> 320.dp; else -> 260.dp }
     Column(Modifier.fillMaxSize()) {
+        // ---------- abas (visual novo) ----------
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (shortScreen) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            NovoLogo(markSize = 30.dp, textSize = 18)
+            Spacer(Modifier.width(18.dp))
+            NovoTabs(guideMode) { t ->
+                when (t) {
+                    "live" -> guideMode = false
+                    "guide" -> guideMode = true
+                    else -> { preview.value?.let { it.stop(); it.clearMediaItems() }; onNavigate(t) }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            NovoClock(showDate = !shortScreen, size = 18)
+        }
         // ---------- topo ----------
         Row(
-            Modifier.fillMaxWidth().background(HugoColors.Panel).padding(horizontal = if (shortScreen) 10.dp else 16.dp, vertical = if (shortScreen) 4.dp else 8.dp),
+            Modifier.fillMaxWidth().background(Color(0x140B1230)).padding(horizontal = if (shortScreen) 10.dp else 16.dp, vertical = if (shortScreen) 4.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
@@ -518,12 +539,25 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
             Clock()
         }
 
-        Row(Modifier.fillMaxSize()) {
+        if (guideMode) Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, top = 6.dp)) {
+                EpgGrid(vm, guideFocus, onPlay = { c, i -> play(c, i) }, modifier = Modifier.weight(1f).fillMaxWidth())
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    NovoKeyHint("◀▲▼▶", "navegar"); NovoKeyHint("OK", "selecionar"); NovoKeyHint("VOLTAR", "lista"); NovoKeyHint("HOJE", formatHm(System.currentTimeMillis()))
+                }
+            }
+            if (showPreview) PreviewPanel(
+                vm = vm, previewAllowed = previewAllowed, playerHolder = preview,
+                onWatch = { vm.focused?.let { play(it, vm.focusedIndex) } }, previewFocus = previewFocus,
+                onBackToList = { safeRequestFocus(guideFocus) }, compact = shortScreen || w < 840.dp,
+                modifier = Modifier.width(previewWidth).fillMaxHeight(),
+            )
+        } else Row(Modifier.fillMaxSize()) {
             // ---------- 1) categorias ----------
             LazyColumn(
                 state = catState,
                 // volta para a categoria selecionada (sem focusRestorer: crash no Fire TV)
-                modifier = Modifier.width(catWidth).fillMaxHeight().background(HugoColors.Panel)
+                modifier = Modifier.width(catWidth).fillMaxHeight().background(Color(0x1A0B1230))
                     .lazyFocusRestore(catState, catFocus) { liveCategoryLazyIndex(vm.filter, LiveFilters.FAV, LiveFilters.REC, LiveFilters.ALL, vm.categories.map { it.name }) },
                 contentPadding = PaddingValues(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -541,7 +575,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
             }
 
             // ---------- 2) canais ----------
-            Box(Modifier.weight(1f).fillMaxHeight().background(HugoColors.Background)) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
                 when {
                     vm.loading && vm.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HugoColors.Accent) }
                     vm.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -696,10 +730,11 @@ private fun LiveChannelRow(
     FocusSurface(
         onClick = onClick,
         onFocused = onFocused,
-        color = if (selected) Color(0xFF1B1F33) else HugoColors.Card,
-        focusedColor = Color(0xFF2A2350),
+        color = if (selected) Color(0x263B82F6) else Color(0x12FFFFFF),
+        focusedColor = Color(0x553B82F6),
+        focusBorderColor = Novo.Sky,
         focusScale = 1.0f,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = modifier.fillMaxWidth().height(if (compact) 54.dp else 62.dp).onPreviewKeyEvent { ev ->
             val code = ev.key.nativeKeyCode
             // segurar OK = qualidade (canal agrupado) ou favoritar; MENU / ★ = favoritar
@@ -769,7 +804,7 @@ private fun PreviewPanel(
     var playing by remember { mutableStateOf<String?>(null) }
     // topo FIXO (prévia larga + cartão compacto); só a programação embaixo rola
     var backDown by remember { mutableStateOf(false) }
-    BoxWithConstraints(modifier.background(HugoColors.Panel).onPreviewKeyEvent { ev ->
+    BoxWithConstraints(modifier.background(Color(0x220B1230)).onPreviewKeyEvent { ev ->
         // VOLTAR com foco na 3ª coluna: primeiro volta para a lista de canais (não sai da tela)
         if (ev.key.nativeKeyCode != AndroidKeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
         when (ev.type) {
@@ -1028,3 +1063,125 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, onVideoHe
 
 /** Pede foco sem derrubar o app se o alvo ainda não estiver na tela (FocusRequester não ligado). */
 private fun safeRequestFocus(r: FocusRequester): Boolean = runCatching { r.requestFocus() }.isSuccess
+
+/** Abas do topo no visual novo: TV AO VIVO · GUIA · FILMES · SÉRIES · AJUSTES. */
+@Composable
+private fun NovoTabs(guide: Boolean, onTab: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf("live" to "TV AO VIVO", "guide" to "GUIA", "movies" to "FILMES", "series" to "SÉRIES", "settings" to "AJUSTES").forEach { (key, label) ->
+            val active = (key == "guide" && guide) || (key == "live" && !guide)
+            GlassCard(
+                onClick = { onTab(key) }, selected = active, glow = if (active) Novo.Violet else Novo.Blue,
+                shape = RoundedCornerShape(50), focusScale = 1.05f, modifier = Modifier.height(34.dp),
+                fill = if (active) Color(0x338B5CF6) else Color(0x0AFFFFFF),
+            ) { focused ->
+                Box(Modifier.fillMaxHeight().padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (active || focused) Color.White else Novo.Muted, fontSize = 12.sp, fontWeight = if (active) Novo.Title else Novo.Regular, letterSpacing = 0.8.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Guia (EPG) em grade: coluna de canais + linha do tempo em blocos de 30 min (2 h na tela), linha vermelha = agora.
+ * Foco num programa = prévia do canal no painel da direita; OK = assistir. Só busca a programação das linhas visíveis.
+ */
+@Composable
+private fun EpgGrid(vm: LiveTvViewModel, firstFocus: FocusRequester, onPlay: (ChannelEntity, Int) -> Unit, modifier: Modifier) {
+    val context = LocalContext.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
+    val slot = 30 * 60_000L
+    val winStart = remember(now / slot) { (now / slot) * slot }
+    val winEnd = winStart + 4 * slot
+    val guides = remember { mutableStateMapOf<String, List<EpgProgram>>() }
+    val listState = rememberLazyListState()
+    LaunchedEffect(listState, vm.items) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }.collect { idx ->
+            delay(300)
+            val visible = idx.mapNotNull { vm.items.getOrNull(it) }
+            if ((idx.lastOrNull() ?: 0) >= vm.items.size - 15) vm.loadMore()
+            val nn = runCatching { LiveEpg.nowNext(context, vm.playlistId, visible) }.getOrDefault(emptyMap())
+            for (c in visible) {
+                if (guides.containsKey(c.url)) continue
+                val fallback = listOfNotNull(nn[c.url]?.now, nn[c.url]?.next)
+                guides[c.url] = fallback
+                val full = runCatching { LiveEpg.guide(context, vm.playlistId, c, limit = 8) }.getOrDefault(emptyList())
+                if (full.isNotEmpty()) guides[c.url] = full
+            }
+        }
+    }
+    LaunchedEffect(vm.items.isNotEmpty()) {
+        if (vm.items.isEmpty()) return@LaunchedEffect
+        listState.scrollToItem((vm.focusedIndex - 2).coerceAtLeast(0))
+        delay(120); safeRequestFocus(firstFocus)
+    }
+    BoxWithConstraints(modifier) {
+        val chanW = if (maxWidth > 700.dp) 210.dp else 150.dp
+        val lineW = maxWidth - chanW - 12.dp
+        val dpPerMs = lineW.value / (winEnd - winStart).toFloat()
+        Column(Modifier.fillMaxSize()) {
+            // régua de horários
+            Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Canais", color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, modifier = Modifier.width(chanW).padding(start = 12.dp))
+                Box(Modifier.width(lineW).fillMaxHeight()) {
+                    for (k in 0 until 4) {
+                        Text(formatHm(winStart + k * slot), color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, modifier = Modifier.offset(x = (k * slot * dpPerMs).dp).align(Alignment.CenterStart).padding(start = 4.dp))
+                    }
+                    val nx = ((now - winStart) * dpPerMs).dp
+                    Text(formatHm(now), color = Color.White, fontSize = 10.sp, fontWeight = Novo.Title, modifier = Modifier.offset(x = (nx - 18.dp).coerceAtLeast(0.dp)).align(Alignment.BottomStart).clip(RoundedCornerShape(5.dp)).background(Novo.Live).padding(horizontal = 4.dp))
+                }
+            }
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                itemsIndexed(vm.items, key = { _, c -> c.id }) { index, c ->
+                    Row(Modifier.fillMaxWidth().height(68.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.width(chanW).fillMaxHeight().padding(end = 6.dp).glass(RoundedCornerShape(14.dp)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${index + 1}", color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, modifier = Modifier.width(26.dp))
+                            ChannelLogo(c.logo, c.name, size = 38.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(liveRowName(c, vm.scopeGroup()), color = if (vm.focused?.url == c.url) Color.White else Novo.Text, fontSize = 13.sp, fontWeight = Novo.Regular, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(Modifier.width(lineW).fillMaxHeight()) {
+                            val progs = guides[c.url].orEmpty().filter { it.stop > winStart && it.start < winEnd }.distinctBy { it.start }
+                            if (progs.isEmpty()) {
+                                EpgBlock(
+                                    title = if (guides.containsKey(c.url)) "Sem programação" else "Carregando…", time = null, progress = null, live = false,
+                                    modifier = Modifier.width(lineW).fillMaxHeight().then(if (index == vm.focusedIndex) Modifier.focusRequester(firstFocus) else Modifier),
+                                    onFocused = { vm.setFocus(c, index) }, onClick = { onPlay(c, index) },
+                                )
+                            } else {
+                                var assigned = false
+                                progs.forEach { p ->
+                                    val s0 = maxOf(p.start, winStart); val e0 = minOf(p.stop, winEnd)
+                                    val live = p.isLive(now)
+                                    val req = index == vm.focusedIndex && !assigned && (live || p == progs.first())
+                                    if (req) assigned = true
+                                    EpgBlock(
+                                        title = p.title, time = "${formatHm(p.start)} – ${formatHm(p.stop)}", progress = if (live) p.progress(now) else null, live = live,
+                                        modifier = Modifier.offset(x = ((s0 - winStart) * dpPerMs).dp).width((((e0 - s0) * dpPerMs).dp - 4.dp).coerceAtLeast(24.dp)).fillMaxHeight()
+                                            .then(if (req) Modifier.focusRequester(firstFocus) else Modifier),
+                                        onFocused = { vm.setFocus(c, index) }, onClick = { onPlay(c, index) },
+                                    )
+                                }
+                            }
+                            // linha vermelha do horário atual
+                            Box(Modifier.offset(x = ((now - winStart) * dpPerMs).dp).width(2.dp).fillMaxHeight().background(Novo.Live))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpgBlock(title: String, time: String?, progress: Float?, live: Boolean, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
+    GlassCard(onClick = onClick, onFocused = onFocused, modifier = modifier, shape = RoundedCornerShape(12.dp), glow = Novo.Blue, focusScale = 1.0f, selected = false, fill = if (live) Color(0x223B82F6) else Color(0x10FFFFFF)) { focused ->
+        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(title, color = if (focused || live) Color.White else Novo.Text, fontSize = 13.sp, fontWeight = if (live) Novo.Regular else Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (time != null) Text(time, color = Novo.Muted, fontSize = 10.sp, fontWeight = Novo.Light, maxLines = 1)
+            if (progress != null) NovoProgress(progress, Modifier.fillMaxWidth(), height = 2.dp)
+        }
+    }
+}

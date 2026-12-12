@@ -157,7 +157,8 @@ private fun AppNavigationContent() {
         composable("live/{playlistId}") { backStack ->
             val playlistId = backStack.arguments?.getString("playlistId") ?: ""
             // TV ao vivo sempre no formato novo (o layout se ajusta à largura: TV, tablet ou celular deitado)
-            LiveTvScreen(playlistId, onPlay = { req -> LiveSession.current = req; nav.navigate("livePlay") }, onBack = { nav.popBackStack() })
+            LiveTvScreen(playlistId, onPlay = { req -> LiveSession.current = req; nav.navigate("livePlay") }, onBack = { nav.popBackStack() },
+                onNavigate = { r -> when (r) { "movies" -> nav.navigate("movies/$playlistId"); "series" -> nav.navigate("series/$playlistId"); "settings" -> nav.navigate("settings") } })
         }
         composable("movies/{playlistId}") { backStack ->
             val playlistId = backStack.arguments?.getString("playlistId") ?: ""
