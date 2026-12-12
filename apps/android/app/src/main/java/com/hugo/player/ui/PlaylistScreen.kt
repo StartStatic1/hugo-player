@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import androidx.compose.ui.draw.shadow
+
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
 import android.text.format.DateUtils
@@ -296,12 +298,13 @@ fun PlaylistScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(HugoColors.Background).padding(horizontal = 28.dp, vertical = 20.dp)) {
+    com.hugo.player.ui.components.NovoBackground(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
         // Topo
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HugoLogo()
+            com.hugo.player.ui.components.NovoLogo(markSize = 36.dp, textSize = 22)
             Spacer(Modifier.width(18.dp))
-            Text("Playlists", color = HugoColors.TextMuted, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Text("Minhas listas", color = HugoColors.TextMuted, fontSize = 16.sp, fontWeight = FontWeight.Light)
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 14.dp)) {
                 Text("ID ${identity.deviceId}", color = HugoColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
@@ -368,6 +371,7 @@ fun PlaylistScreen(
             )
         }
     }
+    }
 
     // ---------- Diálogos ----------
     expiredConfirm?.let { (action, url) ->
@@ -375,7 +379,7 @@ fun PlaylistScreen(
         val expiredLabel = ListExpiry.get(context, pl.id)?.label ?: "Esta lista venceu"
         AlertDialog(
             onDismissRequest = { expiredConfirm = null },
-            containerColor = HugoColors.Card,
+            containerColor = Color(0xF20D1434), shape = RoundedCornerShape(22.dp), tonalElevation = 0.dp,
             title = { Text("Lista vencida", color = Color.White) },
             text = { Text("$expiredLabel. O provedor pode já ter cortado o acesso. Abrir mesmo assim?", color = HugoColors.TextMuted) },
             confirmButton = {
@@ -414,7 +418,7 @@ fun PlaylistScreen(
         var busy by remember(pl.id) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!busy) renameTarget = null },
-            containerColor = HugoColors.Card,
+            containerColor = Color(0xF20D1434), shape = RoundedCornerShape(22.dp), tonalElevation = 0.dp,
             title = { Text("Editar playlist", color = Color.White) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -463,7 +467,7 @@ fun PlaylistScreen(
         var busy by remember(pl.id) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!busy) deleteTarget = null },
-            containerColor = HugoColors.Card,
+            containerColor = Color(0xF20D1434), shape = RoundedCornerShape(22.dp), tonalElevation = 0.dp,
             title = { Text("Excluir playlist?", color = Color.White) },
             text = {
                 Column {
@@ -511,7 +515,7 @@ fun PlaylistScreen(
         var busy by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { if (!busy) showAdd = false },
-            containerColor = HugoColors.Card,
+            containerColor = Color(0xF20D1434), shape = RoundedCornerShape(22.dp), tonalElevation = 0.dp,
             title = { Text("Adicionar playlist", color = Color.White) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -616,10 +620,11 @@ private fun PlaylistCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .height(176.dp)
+            .height(170.dp)
             .onFocusChanged { hasFocus = it.hasFocus }
-            .background(if (hasFocus) HugoColors.CardAlt else HugoColors.Card, shape)
-            .border(2.dp, if (hasFocus) HugoColors.Accent else Color(0xFF1F2638), shape)
+            .then(if (hasFocus) Modifier.shadow(18.dp, shape, ambientColor = Color(0xFF8B5CF6), spotColor = Color(0xFF8B5CF6)) else Modifier)
+            .background(Brush.verticalGradient(if (hasFocus) listOf(Color(0x448B5CF6), Color(0x1A3B82F6)) else listOf(Color(0x1CFFFFFF), Color(0x0DFFFFFF))), shape)
+            .border(if (hasFocus) 2.dp else 1.dp, if (hasFocus) Color(0xFFC4B5FD) else Color(0x26FFFFFF), shape)
             .pointerInput(playlist.id, busy) { detectTapGestures { if (!busy) onOpen() } }
             .padding(18.dp)
     ) {
@@ -627,7 +632,7 @@ private fun PlaylistCard(
             InitialAvatar(playlist.name, 56.dp, brush = brush, icon = if (playlist.isProtected) Icons.Default.Lock else null)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(playlist.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(playlist.name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Text(summaryLine(summary, playlist), color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // vencimento da conta do provedor (só Xtream; relido quando a lista é atualizada)
@@ -699,7 +704,7 @@ private fun summaryLine(s: PlaylistRepository.LocalSummary?, pl: RemotePlaylist)
 @Composable
 private fun EmptyPlaylists(deviceId: String, deviceKey: String, onAdd: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(HugoColors.Card, RoundedCornerShape(18.dp)).padding(36.dp),
+        Modifier.fillMaxWidth().background(Color(0x14FFFFFF), RoundedCornerShape(22.dp)).border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(22.dp)).padding(30.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("Nenhuma playlist ainda", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -733,9 +738,12 @@ fun HugoTextField(
         keyboardOptions = KeyboardOptions(keyboardType = if (isPin) KeyboardType.NumberPassword else keyboardType),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-            focusedBorderColor = HugoColors.Accent, unfocusedBorderColor = Color(0xFF334155),
-            focusedLabelColor = HugoColors.Accent, unfocusedLabelColor = HugoColors.TextMuted, cursorColor = HugoColors.Accent,
+            focusedBorderColor = Color(0xFFC4B5FD), unfocusedBorderColor = Color(0x33FFFFFF),
+            focusedLabelColor = Color(0xFFC4B5FD), unfocusedLabelColor = HugoColors.TextMuted, cursorColor = HugoColors.Accent,
+            focusedContainerColor = Color(0x14FFFFFF), unfocusedContainerColor = Color(0x0AFFFFFF),
         ),
+        shape = RoundedCornerShape(14.dp),
+        textStyle = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 14.sp),
         modifier = modifier.fillMaxWidth().tvTextInput(tv)
     )
 }
@@ -748,7 +756,7 @@ fun PinDialog(title: String, message: String, onDismiss: () -> Unit, onConfirm: 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = HugoColors.Card,
+        containerColor = Color(0xF20D1434), shape = RoundedCornerShape(22.dp), tonalElevation = 0.dp,
         title = { Text(title, color = Color.White) },
         text = {
             Column {
