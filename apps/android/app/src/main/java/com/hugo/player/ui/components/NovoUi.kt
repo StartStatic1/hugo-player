@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -249,4 +250,37 @@ fun NovoKeyHint(key: String, label: String) {
 object NovoSearch {
     @Volatile var pending = false
     fun consume(): Boolean = pending.also { pending = false }
+}
+
+/** Pop-up do visual novo: painel de vidro compacto, lateral (direita) em tela larga e centralizado no celular em pé. */
+@Composable
+fun NovoSidePanel(onDismiss: () -> Unit, width: Dp = 380.dp, content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        BoxWithConstraints(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)) {
+            val wide = maxWidth >= 600.dp
+            val mw = maxWidth; val mh = maxHeight
+            Box(Modifier.fillMaxSize().padding(if (wide) 16.dp else 12.dp), contentAlignment = if (wide) Alignment.CenterEnd else Alignment.Center) {
+                Column(
+                    Modifier.width(if (wide) width else mw - 24.dp).heightIn(max = mh - 32.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xF2111A42), Color(0xF20A1030))))
+                        .border(1.dp, Novo.GlassBorder, RoundedCornerShape(22.dp))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                        .padding(16.dp),
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
+/** Item compacto de pop-up: selecionado com check, foco com brilho. */
+@Composable
+fun NovoOption(label: String, selected: Boolean, modifier: Modifier = Modifier, muted: Boolean = false, onClick: () -> Unit) {
+    GlassCard(onClick = onClick, modifier = modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(12.dp), glow = Novo.Violet, glowBrush = Novo.Accent, selected = selected, focusScale = 1.02f) { focused ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = if (muted && !focused) Novo.Muted else Color.White, fontSize = 13.sp, fontWeight = if (selected) Novo.Title else Novo.Regular, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (selected) Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = Novo.Pink, modifier = Modifier.size(18.dp))
+        }
+    }
 }

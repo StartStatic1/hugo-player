@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,14 +36,15 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 
 object HugoColors {
-    val Background = Color(0xFF07080F)
-    val Panel = Color(0xFF12141C)
-    val Card = Color(0xFF151827)
-    val CardAlt = Color(0xFF1E2236)
+    // visual novo: azul-marinho com vidro
+    val Background = Color(0xFF070B1E)
+    val Panel = Color(0xFF0C1230)
+    val Card = Color(0xFF131A38)
+    val CardAlt = Color(0xFF1B2347)
     val Accent = Color(0xFF8B5CF6)
     val Pink = Color(0xFFEC4899)
     val Cyan = Color(0xFF06B6D4)
-    val TextMuted = Color(0xFF94A3B8)
+    val TextMuted = Color(0xFFA5B0C8)
     val TextDim = Color(0xFF64748B)
 }
 
@@ -63,7 +65,7 @@ fun FocusSurface(
     onFocused: (() -> Unit)? = null,
     /** borda do foco (pôsteres usam mais grossa, para enxergar de longe na TV) */
     focusBorderWidth: Dp = 2.dp,
-    focusBorderColor: Color = Color.White,
+    focusBorderColor: Color = Color(0xFFC4B5FD),
     /** segurar (toque) — opcional */
     onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
@@ -74,6 +76,7 @@ fun FocusSurface(
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(if (focused) Modifier.shadow(14.dp, shape, ambientColor = Color(0xFF8B5CF6), spotColor = Color(0xFF8B5CF6)) else Modifier)
             .clip(shape)
             .background(
                 when {

@@ -377,9 +377,12 @@ fun Text(
     style: TextStyle = LocalTextStyle.current,
 ) {
     androidx.compose.material3.Text(
-        text = I18n.t(text), modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle, fontWeight = fontWeight,
+        text = I18n.t(text), modifier = modifier, color = color, fontSize = fontSize, fontStyle = fontStyle, fontWeight = thinWeight(fontWeight),
         fontFamily = fontFamily, letterSpacing = letterSpacing, textDecoration = textDecoration, textAlign = textAlign,
         lineHeight = lineHeight, overflow = overflow, softWrap = softWrap, maxLines = maxLines, minLines = minLines,
         onTextLayout = onTextLayout ?: {}, style = style,
     )
 }
+
+/** Visual novo: nada de negrito grosso (Bold/ExtraBold/Black viram SemiBold). */
+internal fun thinWeight(w: FontWeight?): FontWeight? = if (w != null && w.weight > 600) FontWeight.SemiBold else w

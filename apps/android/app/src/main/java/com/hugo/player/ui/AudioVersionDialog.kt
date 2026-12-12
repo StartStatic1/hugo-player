@@ -26,9 +26,9 @@ import com.hugo.player.ui.components.HugoColors
 @Composable
 fun AudioVersionDialog(title: String, onDubbed: () -> Unit, onSubtitled: () -> Unit, onDismiss: () -> Unit) {
     val first = remember { FocusRequester() }
-    Dialog(onDismissRequest = onDismiss) {
+    com.hugo.player.ui.components.NovoSidePanel(onDismiss) {
         Column(
-            Modifier.widthIn(max = 420.dp).background(HugoColors.Panel, RoundedCornerShape(16.dp)).padding(20.dp),
+            Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -44,9 +44,9 @@ fun AudioVersionDialog(title: String, onDubbed: () -> Unit, onSubtitled: () -> U
 
 @Composable
 private fun VersionButton(label: String, modifier: Modifier, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, modifier = modifier.width(150.dp).height(48.dp), focusedColor = HugoColors.Accent, focusBorderWidth = 3.dp, shape = RoundedCornerShape(12.dp)) { _ ->
+    FocusSurface(onClick = onClick, modifier = modifier.width(150.dp).height(42.dp), color = Color(0x14FFFFFF), focusedColor = Color(0x558B5CF6), focusBorderWidth = 2.dp, shape = RoundedCornerShape(12.dp)) { _ ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Normal)
         }
     }
 }
@@ -68,9 +68,9 @@ fun VersionPickerDialog(
 ) {
     val first = remember { FocusRequester() }
     val focusIdx = (selected ?: 0).coerceIn(0, (options.size - 1).coerceAtLeast(0))
-    Dialog(onDismissRequest = onDismiss) {
+    com.hugo.player.ui.components.NovoSidePanel(onDismiss) {
         Column(
-            Modifier.widthIn(max = 420.dp).background(HugoColors.Panel, RoundedCornerShape(16.dp)).padding(20.dp),
+            Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -95,11 +95,11 @@ fun VersionPickerDialog(
 @Composable
 private fun PickerRow(label: String, modifier: Modifier, muted: Boolean = false, onClick: () -> Unit) {
     FocusSurface(
-        onClick = onClick, modifier = modifier.width(300.dp).height(46.dp), focusedColor = HugoColors.Accent,
-        color = if (muted) HugoColors.CardAlt else HugoColors.Card, focusBorderWidth = 3.dp, shape = RoundedCornerShape(12.dp),
+        onClick = onClick, modifier = modifier.fillMaxWidth().height(40.dp), focusedColor = Color(0x558B5CF6),
+        color = if (muted) Color(0x0AFFFFFF) else Color(0x14FFFFFF), focusBorderWidth = 2.dp, shape = RoundedCornerShape(12.dp), focusScale = 1.02f,
     ) { _ ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

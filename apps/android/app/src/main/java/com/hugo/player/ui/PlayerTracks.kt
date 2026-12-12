@@ -255,19 +255,19 @@ private fun TrackRow(label: String, selected: Boolean = false, onClick: () -> Un
                 else if (selected) Modifier
                     .background(HugoColors.Accent.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
                     .border(1.dp, HugoColors.Accent, RoundedCornerShape(10.dp))
-                else Modifier.background(Color(0xFF1E293B), RoundedCornerShape(10.dp))
+                else Modifier.background(Color(0x14FFFFFF), RoundedCornerShape(10.dp))
             )
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
-        if (selected) Text("✓", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        if (selected) Text("✓", color = Color(0xFFEC4899), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -282,11 +282,11 @@ private fun SyncButton(label: String, modifier: Modifier = Modifier, onClick: ()
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .then(
                 if (focused) Modifier.border(2.dp, Color(0xFF8B5CF6), RoundedCornerShape(10.dp)).background(Color(0xFF8B5CF6).copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                else Modifier.background(Color(0xFF1E293B), RoundedCornerShape(10.dp))
+                else Modifier.background(Color(0x14FFFFFF), RoundedCornerShape(10.dp))
             )
-            .padding(vertical = 10.dp),
+            .padding(vertical = 7.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 /** Legenda da internet (aparece embaixo das faixas do arquivo). */
@@ -315,18 +315,14 @@ fun TrackPickerDialog(
     val closeFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { closeFocus.requestFocus() } }
     // mesmo cartão dos diálogos Hugo (fundo, borda, cantos 20dp); o conteúdo rola dentro
-    Dialog(onDismissRequest = onDismiss) {
+    com.hugo.player.ui.components.NovoSidePanel(onDismiss, width = 400.dp) {
         Column(
-            Modifier.widthIn(max = 560.dp)
-                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.92f).dp)
-                .background(HugoColors.Card, RoundedCornerShape(20.dp))
-                .border(1.dp, Color(0xFF1F2638), RoundedCornerShape(20.dp))
-                .padding(24.dp),
+            Modifier.fillMaxWidth(),
         ) {
             // cabeçalho com ícone roxo: o diálogo não se confunde mais com o AlertDialog antigo
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(40.dp)
+                    Modifier.size(32.dp)
                         .background(HugoColors.Accent.copy(alpha = 0.20f), RoundedCornerShape(12.dp))
                         .border(1.dp, HugoColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
@@ -334,7 +330,7 @@ fun TrackPickerDialog(
                     Icon(Icons.Default.Subtitles, null, tint = HugoColors.Accent, modifier = Modifier.size(24.dp))
                 }
                 Spacer(Modifier.width(12.dp))
-                Text("Áudio e legendas", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("Áudio e legendas", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(16.dp))
             Column(
@@ -399,7 +395,7 @@ fun TrackPickerDialog(
             // botão de verdade: fundo sólido + texto branco + borda visível mesmo sem foco
             FocusSurface(
                 onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth().height(48.dp).focusRequester(closeFocus),
+                modifier = Modifier.fillMaxWidth().height(40.dp).focusRequester(closeFocus),
                 color = HugoColors.CardAlt,
                 focusedColor = HugoColors.Accent,
                 focusBorderWidth = 2.dp,
@@ -412,7 +408,7 @@ fun TrackPickerDialog(
                         .border(1.dp, if (focused) Color.Transparent else Color(0xFF2E3450), RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Fechar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Fechar", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Normal)
                 }
             }
         }
