@@ -120,6 +120,8 @@ import com.hugo.player.ui.components.ChannelLogo
 import com.hugo.player.ui.components.HugoColors
 import com.hugo.player.ui.components.cleanCategoryName
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -204,9 +206,12 @@ class LiveTvViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateQuery(q: String) {
+        // debounce fica na pilula (texto local): digitar nao recompoe a tela
+        // inteira com a previa tocando — era o travamento/ANR ao pesquisar
+        if (q == query) return
         query = q
         searchJob?.cancel()
-        searchJob = viewModelScope.launch { delay(350); reload() }
+        reload()
     }
 
     private fun reloadKeepFocus() {
@@ -240,6 +245,8 @@ class LiveTvViewModel(app: Application) : AndroidViewModel(app) {
         hasMore = false
         loadingMore = false
         listToken++
+        val querySnap = query
+        val filterSnap = filter
         loadJob = viewModelScope.launch {
             val fixed = loadFixed()
             val first: List<ChannelEntity>
@@ -250,10 +257,15 @@ class LiveTvViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 fixedList = null
                 // busca procura em todos os canais; sem busca, na categoria escolhida
-                val group = if (query.isNotBlank()) null else LiveFilters.group(filter)
-                first = repo.page(playlistId, "live", group, query, 0)
+                val group = if (querySnap.isNotBlank()) null else LiveFilters.group(filterSnap)
+                // pagina e contagem em paralelo: a contagem nao segura o resultado
+                val (page0, count) = coroutineScope {
+                    val countDeferred = async { repo.countFiltered(playlistId, "live", group, querySnap) }
+                    repo.page(playlistId, "live", group, querySnap, 0) to countDeferred.await()
+                }
+                first = page0
                 hasMore = first.size >= CatalogRepository.PAGE_SIZE
-                total = repo.countFiltered(playlistId, "live", group, query)
+                if (gen == generation) total = count
             }
             if (gen != generation) return@launch
             items = first
@@ -600,47 +612,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                 LtLogo(compact = shortScreen)
                 Spacer(Modifier.weight(1f))
                 if (searchOpen || vm.query.isNotBlank()) {
-                    val searchInput = rememberTvTextInput()
-                    if (!searchInput.isTv) {
-                        // celular: mesma pílula, campo nativo sem teclado tela-cheia
-                        var searchFocused by remember { mutableStateOf(false) }
-                        Row(
-                            Modifier.width(if (w >= 840.dp) 300.dp else 220.dp).height(44.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(LtGlassPanel)
-                                .border(1.dp, if (searchFocused) LtPink else LtBorder, RoundedCornerShape(999.dp))
-                                .onFocusChanged { searchFocused = it.hasFocus }
-                                .padding(start = 14.dp, end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted, modifier = Modifier.size(18.dp))
-                            NoExtractEditText(
-                                value = vm.query, onChange = vm::updateQuery,
-                                hint = "Buscar canais...", hintColor = HugoColors.TextDim, textSizeSp = 13f,
-                                imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH,
-                                onImeAction = { focusManager.moveFocus(FocusDirection.Down) },
-                                startPaddingDp = 8, endPaddingDp = 4,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                        }
-                    } else OutlinedTextField(
-                        value = vm.query,
-                        onValueChange = vm::updateQuery,
-                        readOnly = searchInput.readOnly,
-                        placeholder = { Text(if (searchInput.isTv && !searchInput.editing) "Buscar canais... (OK para digitar)" else "Buscar canais...", color = HugoColors.TextDim, fontSize = 13.sp) },
-                        leadingIcon = { Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted) },
-                        singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { searchInput.editing = false; focusManager.moveFocus(FocusDirection.Down) }),
-                        shape = RoundedCornerShape(999.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = LtPink, unfocusedBorderColor = LtBorder,
-                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                            focusedContainerColor = LtGlassPanel, unfocusedContainerColor = LtGlassPanel,
-                        ),
-                        modifier = Modifier.width(if (w >= 840.dp) 300.dp else 220.dp).heightIn(min = 44.dp).focusRequester(searchFocus).tvTextInput(searchInput),
-                    )
+                    LiveSearchPill(vm, w, focusManager, searchFocus)
                     Spacer(Modifier.width(8.dp))
                     LtGlassFocus(onClick = { vm.updateQuery(""); searchOpen = false }, shape = CircleShape, modifier = Modifier.size(40.dp)) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -893,6 +865,58 @@ private fun LiveChannelRow(
     }
 }
 
+/** Pilula de busca de canais com texto LOCAL + debounce (digitar nao recompoe a tela/prévia). */
+@Composable
+private fun LiveSearchPill(vm: LiveTvViewModel, w: androidx.compose.ui.unit.Dp, focusManager: androidx.compose.ui.focus.FocusManager, searchFocus: FocusRequester) {
+    var text by rememberSaveable { mutableStateOf(vm.query) }
+    LaunchedEffect(text) {
+        if (text == vm.query) return@LaunchedEffect
+        delay(300)
+        vm.updateQuery(text)
+    }
+    LaunchedEffect(vm.query) { if (vm.query.isEmpty() && text.isNotEmpty()) text = "" }
+    val searchInput = rememberTvTextInput()
+    if (!searchInput.isTv) {
+        var searchFocused by remember { mutableStateOf(false) }
+        Row(
+            Modifier.width(if (w >= 840.dp) 300.dp else 220.dp).height(44.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(LtGlassPanel)
+                .border(1.dp, if (searchFocused) LtPink else LtBorder, RoundedCornerShape(999.dp))
+                .onFocusChanged { searchFocused = it.hasFocus }
+                .padding(start = 14.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted, modifier = Modifier.size(18.dp))
+            NoExtractEditText(
+                value = text, onChange = { text = it },
+                hint = "Buscar canais...", hintColor = HugoColors.TextDim, textSizeSp = 13f,
+                imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH,
+                onImeAction = { vm.updateQuery(text); focusManager.moveFocus(FocusDirection.Down) },
+                startPaddingDp = 8, endPaddingDp = 4,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        }
+    } else OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        readOnly = searchInput.readOnly,
+        placeholder = { Text(if (searchInput.isTv && !searchInput.editing) "Buscar canais... (OK para digitar)" else "Buscar canais...", color = HugoColors.TextDim, fontSize = 13.sp) },
+        leadingIcon = { Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted) },
+        singleLine = true,
+        textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { vm.updateQuery(text); searchInput.editing = false; focusManager.moveFocus(FocusDirection.Down) }),
+        shape = RoundedCornerShape(999.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = LtPink, unfocusedBorderColor = LtBorder,
+            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+            focusedContainerColor = LtGlassPanel, unfocusedContainerColor = LtGlassPanel,
+        ),
+        modifier = Modifier.width(if (w >= 840.dp) 300.dp else 220.dp).heightIn(min = 44.dp).focusRequester(searchFocus).tvTextInput(searchInput),
+    )
+}
+
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -905,6 +929,7 @@ private fun PreviewPanel(
     onBackToList: () -> Boolean,
     modifier: Modifier,
     compact: Boolean = false,
+    paused: Boolean = false,
 ) {
     val c = vm.focused
     var videoHeight by remember { mutableIntStateOf(0) }
@@ -945,7 +970,7 @@ private fun PreviewPanel(
             ) {
                 if (previewAllowed && c != null) {
                     Box(Modifier.requiredSize(panelW, fullVideoH).focusProperties { canFocus = false }) {
-                        LivePreview(c.url, playerHolder, onVideoHeight = { videoHeight = it }, onPlaying = { playing = it })
+                        LivePreview(c.url, playerHolder, paused = paused, onVideoHeight = { videoHeight = it }, onPlaying = { playing = it })
                     }
                 } else if (c != null) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1E1040), Color(0xFF081426)))), contentAlignment = Alignment.Center) {
@@ -1125,7 +1150,7 @@ private fun Chip(text: String, muted: Boolean = false) {
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, onVideoHeight: (Int) -> Unit, onPlaying: (String?) -> Unit) {
+private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: Boolean = false, onVideoHeight: (Int) -> Unit, onPlaying: (String?) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val player = remember {
@@ -1187,14 +1212,15 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, onVideoHe
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
-    LaunchedEffect(cur, foreground) {
+    LaunchedEffect(cur, foreground, paused) {
         playingCb(null)
-        CrashLog.step("TV ao vivo: prévia tocando")
         player.stop()
         player.clearMediaItems()
         failed = false
         loading = true
-        if (!foreground) { loading = false; return@LaunchedEffect }
+        // busca aberta (teclado na tela): previa parada, sem disputar com a digitacao
+        if (!foreground || paused) { loading = false; return@LaunchedEffect }
+        CrashLog.step("TV ao vivo: prévia tocando")
         delay(if (attempt == 0) 700 else 200)
         player.setMediaItem(HugoPlayerFactory.mediaItem(cur.url, forceHls = cur.forceHls))
         player.prepare()

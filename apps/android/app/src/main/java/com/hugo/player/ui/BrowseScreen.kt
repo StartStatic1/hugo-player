@@ -72,6 +72,8 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -157,26 +159,39 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateQuery(q: String) {
+        // a pilula de busca ja faz debounce com estado local: aqui recarrega na hora,
+        // sem recompor a tela inteira a cada tecla (era o travamento/ANR ao pesquisar)
+        if (q == query) return
         query = q
         searchJob?.cancel()
-        searchJob = viewModelScope.launch { delay(350); reload() }
+        reload()
     }
 
     private fun reload() {
         loadJob?.cancel()
         val gen = ++generation
+        val groupSnap = selectedGroup
+        val querySnap = query
         page = 0
         hasMore = true
         initialLoading = true
         loadingMore = false
-        resetToken++
         loadJob = viewModelScope.launch {
-            val first = fetch(0)
+            // pagina e contagem em paralelo (a contagem varre a lista toda e nao
+            // pode segurar os primeiros resultados nem a digitacao)
+            val (first, count) = coroutineScope {
+                val countDeferred = async {
+                    if (type == BrowseType.SERIES) repo.seriesCount(playlistId, groupSnap, querySnap)
+                    else repo.countFiltered(playlistId, type.dbType, groupSnap, querySnap)
+                }
+                fetch(0, groupSnap, querySnap) to countDeferred.await()
+            }
             if (gen != generation) return@launch
             items = first
             hasMore = first.size >= CatalogRepository.PAGE_SIZE
             initialLoading = false
-            total = if (type == BrowseType.SERIES) repo.seriesCount(playlistId, selectedGroup, query) else repo.countFiltered(playlistId, type.dbType, selectedGroup, query)
+            total = count
+            resetToken++
         }
     }
 
@@ -185,7 +200,7 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
         val gen = generation
         loadingMore = true
         viewModelScope.launch {
-            val next = fetch(page + 1)
+            val next = fetch(page + 1, selectedGroup, query)
             if (gen != generation) return@launch
             page++
             items = items + next
@@ -194,9 +209,9 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun fetch(p: Int): List<BrowseItem> = when (type) {
+    private suspend fun fetch(p: Int, group: String?, q: String): List<BrowseItem> = when (type) {
         BrowseType.SERIES -> {
-            val list = repo.seriesPage(playlistId, selectedGroup, query, p)
+            val list = repo.seriesPage(playlistId, group, q, p)
             // dublada + legendada viram um card só (a escolha fica na tela da série)
             val twins = runCatching { repo.seriesTwinsForDubs(playlistId, list.map { it.seriesName }) }.getOrDefault(emptyMap())
             list.map {
@@ -205,8 +220,8 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
         }
         BrowseType.MOVIES -> {
             // repetidos já saem juntos do banco (1 card por filme); as versões ficam nos selos do card
-            repo.page(playlistId, type.dbType, selectedGroup, query, p).map {
-                val tags = if (selectedGroup == null) it.variantTagsAll else it.variantTags
+            repo.page(playlistId, type.dbType, group, q, p).map {
+                val tags = if (group == null) it.variantTagsAll else it.variantTags
                 val info = MovieDedup.parse(it.name, it.group)
                 BrowseItem(
                     key = "c:${it.id}", title = MovieDedup.displayTitle(it.name), image = it.logo,
@@ -215,8 +230,8 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        else -> repo.page(playlistId, type.dbType, selectedGroup, query, p).map {
-            BrowseItem(key = "c:${it.id}", title = liveRowName(it, selectedGroup), image = it.logo, subtitle = null, url = it.url, channel = it)
+        else -> repo.page(playlistId, type.dbType, group, q, p).map {
+            BrowseItem(key = "c:${it.id}", title = liveRowName(it, group), image = it.logo, subtitle = null, url = it.url, channel = it)
         }
     }
 
@@ -298,53 +313,7 @@ fun BrowseScreen(
                 )
             }
             Spacer(Modifier.width(24.dp))
-            val searchInput = rememberTvTextInput()
-            if (!searchInput.isTv) {
-                // celular: mesma pílula, campo nativo sem teclado tela-cheia
-                var searchFocused by remember { mutableStateOf(false) }
-                Row(
-                    Modifier.weight(1f).widthIn(max = 540.dp).height(50.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = if (searchFocused) 0.05f else 0.035f))
-                        .border(1.dp, if (searchFocused) HugoColors.Pink else Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
-                        .onFocusChanged { searchFocused = it.hasFocus }
-                        .padding(start = 16.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted)
-                    NoExtractEditText(
-                        value = vm.query, onChange = vm::updateQuery,
-                        hint = "Buscar em ${type.title}", hintColor = HugoColors.TextDim,
-                        imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH,
-                        onImeAction = { focusManager.clearFocus(); runCatching { gridFocus.requestFocus() } },
-                        startPaddingDp = 10, endPaddingDp = 4,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                    if (vm.query.isNotEmpty()) IconButton(onClick = { vm.updateQuery("") }) {
-                        Icon(Icons.Default.Clear, "Limpar busca", tint = HugoColors.TextMuted)
-                    }
-                }
-            } else OutlinedTextField(
-                value = vm.query,
-                onValueChange = vm::updateQuery,
-                readOnly = searchInput.readOnly,
-                placeholder = { Text("Buscar em ${type.title}", color = HugoColors.TextDim, fontSize = 14.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted) },
-                trailingIcon = { if (vm.query.isNotEmpty()) IconButton(onClick = { vm.updateQuery("") }) { Icon(Icons.Default.Clear, "Limpar busca", tint = HugoColors.TextMuted) } },
-                singleLine = true,
-                textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); runCatching { gridFocus.requestFocus() } }),
-                shape = RoundedCornerShape(50),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                    focusedBorderColor = HugoColors.Pink, unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
-                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.035f),
-                    cursorColor = HugoColors.Pink,
-                ),
-                modifier = Modifier.weight(1f).widthIn(max = 540.dp).heightIn(min = 50.dp).tvTextInput(searchInput)
-            )
+            BrowseSearchPill(vm, type, focusManager, gridFocus)
         }
 
         // Grade densa: colunas calculadas pela largura que sobra depois das
@@ -446,6 +415,69 @@ fun BrowseScreen(
             } // Row
         } // BoxWithConstraints
     }
+}
+
+/**
+ * Pilula de busca com texto LOCAL + debounce: digitar nao recompoe a tela
+ * inteira (grade de capas + categorias) a cada tecla — era isso que travava
+ * a pesquisa (ANR) em lista grande. O ViewModel so recebe o texto parado.
+ */
+@Composable
+private fun RowScope.BrowseSearchPill(vm: BrowseViewModel, type: BrowseType, focusManager: androidx.compose.ui.focus.FocusManager, gridFocus: FocusRequester) {
+    var text by rememberSaveable { mutableStateOf(vm.query) }
+    LaunchedEffect(text) {
+        if (text == vm.query) return@LaunchedEffect
+        delay(300)
+        vm.updateQuery(text)
+    }
+    // limpeza vinda de fora (botao "Limpar busca" do estado vazio)
+    LaunchedEffect(vm.query) { if (vm.query.isEmpty() && text.isNotEmpty()) text = "" }
+    val searchInput = rememberTvTextInput()
+    if (!searchInput.isTv) {
+        var searchFocused by remember { mutableStateOf(false) }
+        Row(
+            Modifier.weight(1f).widthIn(max = 540.dp).height(50.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = if (searchFocused) 0.05f else 0.035f))
+                .border(1.dp, if (searchFocused) HugoColors.Pink else Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                .onFocusChanged { searchFocused = it.hasFocus }
+                .padding(start = 16.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted)
+            NoExtractEditText(
+                value = text, onChange = { text = it },
+                hint = "Buscar em ${type.title}", hintColor = HugoColors.TextDim,
+                imeAction = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH,
+                onImeAction = { vm.updateQuery(text); focusManager.clearFocus(); runCatching { gridFocus.requestFocus() } },
+                startPaddingDp = 10, endPaddingDp = 4,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            if (text.isNotEmpty()) IconButton(onClick = { text = ""; vm.updateQuery("") }) {
+                Icon(Icons.Default.Clear, "Limpar busca", tint = HugoColors.TextMuted)
+            }
+        }
+    } else OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        readOnly = searchInput.readOnly,
+        placeholder = { Text("Buscar em ${type.title}", color = HugoColors.TextDim, fontSize = 14.sp) },
+        leadingIcon = { Icon(Icons.Default.Search, null, tint = HugoColors.TextMuted) },
+        trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = ""; vm.updateQuery("") }) { Icon(Icons.Default.Clear, "Limpar busca", tint = HugoColors.TextMuted) } },
+        singleLine = true,
+        textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { vm.updateQuery(text); focusManager.clearFocus(); runCatching { gridFocus.requestFocus() } }),
+        shape = RoundedCornerShape(50),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+            focusedBorderColor = HugoColors.Pink, unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
+            focusedContainerColor = Color.White.copy(alpha = 0.05f),
+            unfocusedContainerColor = Color.White.copy(alpha = 0.035f),
+            cursorColor = HugoColors.Pink,
+        ),
+        modifier = Modifier.weight(1f).widthIn(max = 540.dp).heightIn(min = 50.dp).tvTextInput(searchInput)
+    )
 }
 
 /**

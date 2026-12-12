@@ -6,7 +6,9 @@ import com.hugo.player.data.db.CategoryEntity
 import com.hugo.player.data.db.ChannelEntity
 import com.hugo.player.data.db.HugoDatabase
 import com.hugo.player.data.db.SeriesSummary
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -51,6 +53,8 @@ private fun JsonReader.nextIntOrNull(): Int? =
 class CatalogRepository(context: Context) {
     private val db = HugoDatabase.get(context)
     private val dao = db.channelDao()
+    /** trabalho pesado fora do caminho da tela (dedup/gemeos quando ainda nao calculados) */
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Playlists sincronizando agora (a Home abre no 1º lote e precisa saber que filmes/séries ainda vêm). */
     private val _syncing = MutableStateFlow<Set<String>>(emptySet())
@@ -1126,11 +1130,19 @@ class CatalogRepository(context: Context) {
             else dao.getByType(k(playlistId), type, pageSize, page * pageSize).r()
         }
 
+    /** Dedup pronto sem esperar: se ainda nao calculou, dispara em segundo plano e a
+     *  busca responde ja (sem segurar a tela atras do calculo de 17 mil+ linhas). */
+    private fun dedupeReadyNow(playlistId: String, type: String): Boolean {
+        if (!dedupeFor(type)) return false
+        if (dedupReady[playlistId] == true || AppSettings.isDedupReady(playlistId)) return true
+        bgScope.launch { ensureDedup(playlistId) }
+        return false
+    }
+
     suspend fun page(playlistId: String, type: String, group: String?, query: String?, page: Int, pageSize: Int = PAGE_SIZE): List<ChannelEntity> =
         withContext(Dispatchers.IO) {
             // repetidos (cópias do filme / qualidades do canal) somem e viram opção no item principal
-            ensureDedup(playlistId)
-            dao.page(k(playlistId), type, group, query?.trim()?.takeIf { it.isNotEmpty() }, type == "live", pageSize, page * pageSize, dedupeFor(type), hiddenGroups(playlistId, type, group)).r()
+            dao.page(k(playlistId), type, group, query?.trim()?.takeIf { it.isNotEmpty() }, type == "live", pageSize, page * pageSize, dedupeReadyNow(playlistId, type), hiddenGroups(playlistId, type, group)).r()
         }
 
     /** Categorias adultas escondidas de "Todos"/busca enquanto o bloqueio por PIN está ativo. */
@@ -1142,7 +1154,7 @@ class CatalogRepository(context: Context) {
     }
 
     suspend fun countFiltered(playlistId: String, type: String, group: String?, query: String?): Int =
-        withContext(Dispatchers.IO) { ensureDedup(playlistId); dao.countFiltered(k(playlistId), type, group, query?.trim()?.takeIf { it.isNotEmpty() }, dedupeFor(type), hiddenGroups(playlistId, type, group)) }
+        withContext(Dispatchers.IO) { dao.countFiltered(k(playlistId), type, group, query?.trim()?.takeIf { it.isNotEmpty() }, dedupeReadyNow(playlistId, type), hiddenGroups(playlistId, type, group)) }
 
     /** Filmes contando as cópias (dublado/legendado/4K/repetido) como um só. */
     suspend fun mergedMovieCount(playlistId: String): Int = countFiltered(playlistId, "movie", null, null)
@@ -1264,10 +1276,16 @@ class CatalogRepository(context: Context) {
     }
 
     suspend fun seriesPage(playlistId: String, group: String?, query: String?, page: Int, pageSize: Int = PAGE_SIZE): List<SeriesSummary> =
-        withContext(Dispatchers.IO) { ensureSeriesTwins(playlistId); dao.seriesPage(k(playlistId), group, query?.trim()?.takeIf { it.isNotEmpty() }, pageSize, page * pageSize, hiddenGroups(playlistId, "series", group)) }
+        withContext(Dispatchers.IO) {
+            if (twinsReady[playlistId] != true) bgScope.launch { ensureSeriesTwins(playlistId) }
+            dao.seriesPage(k(playlistId), group, query?.trim()?.takeIf { it.isNotEmpty() }, pageSize, page * pageSize, hiddenGroups(playlistId, "series", group))
+        }
 
     suspend fun seriesCount(playlistId: String, group: String?, query: String?): Int =
-        withContext(Dispatchers.IO) { ensureSeriesTwins(playlistId); dao.seriesCount(k(playlistId), group, query?.trim()?.takeIf { it.isNotEmpty() }, hiddenGroups(playlistId, "series", group)) }
+        withContext(Dispatchers.IO) {
+            if (twinsReady[playlistId] != true) bgScope.launch { ensureSeriesTwins(playlistId) }
+            dao.seriesCount(k(playlistId), group, query?.trim()?.takeIf { it.isNotEmpty() }, hiddenGroups(playlistId, "series", group))
+        }
 
     suspend fun episodes(playlistId: String, seriesName: String): List<ChannelEntity> =
         withContext(Dispatchers.IO) { dao.episodes(k(playlistId), seriesName).r() }
