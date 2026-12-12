@@ -367,7 +367,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
     val vm: LiveTvViewModel = viewModel()
     LaunchedEffect(playlistId) { vm.bind(playlistId); CrashLog.step("TV ao vivo: abriu") }
     val nf = remember { NumberFormat.getIntegerInstance(Locale("pt", "BR")) }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(com.hugo.player.ui.components.NovoSearch.consume()) }
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searchOpen) { if (searchOpen) { kotlinx.coroutines.delay(60); runCatching { searchFocus.requestFocus() } } }
     var pinFor by remember { mutableStateOf<String?>(null) }

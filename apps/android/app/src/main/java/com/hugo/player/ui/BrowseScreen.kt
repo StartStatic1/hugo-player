@@ -266,6 +266,8 @@ fun BrowseScreen(
             }
             Spacer(Modifier.width(20.dp))
             val searchInput = rememberTvTextInput()
+            val novoSearchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { if (com.hugo.player.ui.components.NovoSearch.consume()) { kotlinx.coroutines.delay(450); runCatching { novoSearchFocus.requestFocus() } } }
             OutlinedTextField(
                 value = vm.query,
                 onValueChange = vm::updateQuery,
@@ -283,7 +285,7 @@ fun BrowseScreen(
                     focusedBorderColor = type.accent, unfocusedBorderColor = Color(0xFF2A3148),
                     focusedContainerColor = Color(0xFF0C0E18), unfocusedContainerColor = Color(0xFF0C0E18), cursorColor = type.accent,
                 ),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).tvTextInput(searchInput)
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusRequester(novoSearchFocus).tvTextInput(searchInput)
             )
         }
 

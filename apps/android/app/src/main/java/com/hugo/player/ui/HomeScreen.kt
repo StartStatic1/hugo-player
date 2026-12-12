@@ -50,6 +50,11 @@ import com.hugo.player.player.PlaybackRequest
 import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
 import com.hugo.player.ui.components.HugoLogo
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.hugo.player.ui.components.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -96,6 +101,7 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
     val liveFocus = remember { FocusRequester() }
     var menuFor by remember { mutableStateOf<WatchHistory.ProgressItem?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
+    var searchOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(playlistId) {
         counts = Triple(repo.mergedLiveCount(playlistId), repo.mergedMovieCount(playlistId), repo.seriesCount(playlistId, null, null))
@@ -137,96 +143,149 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
         }
     }
 
+    var license by remember { mutableStateOf<com.hugo.player.data.LicenseStatus?>(null) }
+    val identity = remember { com.hugo.player.data.DeviceIdentity.get(context) }
+    LaunchedEffect(Unit) { license = runCatching { com.hugo.player.data.LicenseRepository.status(identity.deviceId, identity.deviceKey) }.getOrNull() }
+
+    NovoBackground(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth >= 840.dp
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF110E24), HugoColors.Background)))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 20.dp)
+            .padding(horizontal = if (wide) 40.dp else 18.dp, vertical = 22.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HugoLogo(markSize = 40.dp, textSize = 24.sp)
-            Spacer(Modifier.width(18.dp))
-            // playlist em uso: clicar troca de playlist
-            FocusSurface(
-                onClick = { onNavigate("playlists") },
-                shape = RoundedCornerShape(50),
-                color = Color(0x1FFFFFFF),
-                focusedColor = ShortcutPlaylists.copy(alpha = 0.30f),
-                focusBorderColor = ShortcutPlaylists,
-                focusScale = 1.03f,
-            ) { focused ->
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, null, tint = ShortcutPlaylists, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text(playlistName, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Rounded.SwapHoriz, null, tint = if (focused) Color.White else HugoColors.TextMuted, modifier = Modifier.size(16.dp))
-                    if (focused) {
-                        Spacer(Modifier.width(4.dp))
-                        Text("Trocar", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            NovoLogo(markSize = if (wide) 54.dp else 40.dp, textSize = if (wide) 34 else 26, subtitle = "Seu player de TV, filmes e séries")
+            Spacer(Modifier.weight(1f))
+            NovoClock(showDate = true, size = if (wide) 26 else 20)
+        }
+        Spacer(Modifier.height(if (wide) 30.dp else 18.dp))
+
+        @Composable
+        fun mainCards(mod: Modifier) {
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = mod) {
+                NovoMainCard("TV AO VIVO", countLabel(counts.first, "canais"), Icons.Rounded.LiveTv, Novo.Blue, Modifier.weight(1f).focusRequester(liveFocus), wide) { tileClick("live") }
+                NovoMainCard("FILMES", countLabel(counts.second, "filmes"), Icons.Rounded.Movie, Novo.Violet, Modifier.weight(1f), wide) { tileClick("movies") }
+                NovoMainCard("SÉRIES", countLabel(counts.third, "séries"), Icons.Rounded.Subscriptions, Novo.Pink, Modifier.weight(1f), wide) { tileClick("series") }
+            }
+        }
+        @Composable
+        fun smallButtons() {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                NovoSmallButton("Favoritos", favCount.takeIf { it > 0 }?.let { "$it salvos" }, Icons.Rounded.Favorite, Modifier.weight(1f)) { onNavigate("favorites") }
+                NovoSmallButton("Buscar", "Canais, filmes, séries", Icons.Rounded.Search, Modifier.weight(1f)) { searchOpen = true }
+                NovoSmallButton("Trocar lista", null, Icons.Rounded.SwapHoriz, Modifier.weight(1f)) { onNavigate("playlists") }
+                NovoSmallButton("Ajustes", null, Icons.Rounded.Settings, Modifier.weight(1f)) { onNavigate("settings") }
+            }
+        }
+        @Composable
+        fun sideCards(mod: Modifier) {
+            Column(mod, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // status da lista conectada
+                Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val ok = !allEmpty
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(if (ok) Novo.Green else Novo.Live))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (ok) "Lista conectada" else "Lista vazia", color = Color.White, fontSize = 14.sp, fontWeight = Novo.Title)
                     }
+                    Text(playlistName, color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Row {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (counts.first < 0) "…" else nf.format(counts.first), color = Color.White, fontSize = 20.sp, fontWeight = Novo.Light)
+                            Text("canais", color = Novo.Muted, fontSize = 11.sp, fontWeight = Novo.Light)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(if (counts.second < 0) "…" else nf.format(counts.second), color = Color.White, fontSize = 20.sp, fontWeight = Novo.Light)
+                            Text("filmes", color = Novo.Muted, fontSize = 11.sp, fontWeight = Novo.Light)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    syncedAt?.let {
+                        Text("Atualizada " + DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")), color = Novo.Muted, fontSize = 11.sp, fontWeight = Novo.Light)
+                    }
+                    if (expiry != null) {
+                        Text(expiry.label, color = if (expiry.level == com.hugo.player.data.ListExpiry.Level.OK || expiry.level == com.hugo.player.data.ListExpiry.Level.UNLIMITED) Novo.Muted else expiryColor(expiry.level), fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    NovoButton("Atualizar lista", Icons.Rounded.Refresh, { onNavigate("refresh") }, Modifier.fillMaxWidth(), height = 40.dp, glow = Novo.Blue)
+                }
+                // plano (licença do Hugo)
+                val lic = license
+                Column(Modifier.fillMaxWidth().glass(fill = Color(0x1AFACC15), border = Color(0x55FACC15)).padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.WorkspacePremium, null, tint = Novo.Gold, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(lic?.label() ?: "Plano", color = Color.White, fontSize = 14.sp, fontWeight = Novo.Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    val days = lic?.expiresAt?.let { com.hugo.player.data.ListExpiry.parseIso(it) }?.let { ((it - now + 86_399_999L) / 86_400_000L).toInt() }
+                    Text(
+                        when {
+                            lic == null -> "Consultando…"
+                            lic.plan == "lifetime" && lic.type == "premium" -> "Sem vencimento"
+                            days != null && days > 0 -> "Vence em $days dia" + (if (days == 1) "" else "s")
+                            days != null -> "Vencido"
+                            else -> lic.validityLabel()
+                        },
+                        color = if (days != null && days <= 5) Novo.Gold else Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    NovoButton("Renovar", Icons.Rounded.WorkspacePremium, { onNavigate("settings") }, Modifier.fillMaxWidth(), height = 40.dp, glow = Novo.Gold)
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(now)), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(SimpleDateFormat("EEE, d 'de' MMM", Locale("pt", "BR")).format(Date(now)), color = HugoColors.TextMuted, fontSize = 12.sp)
-            }
-            Spacer(Modifier.width(18.dp))
-            // atalhos do topo (canto direito): ícone + rótulo curto
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TopAction("Atualizar", Icons.Rounded.Refresh, ShortcutRefresh) { onNavigate("refresh") }
-                TopAction("Trocar", Icons.Rounded.SwapHoriz, ShortcutPlaylists) { onNavigate("playlists") }
-                TopAction("Ajustes", Icons.Rounded.Settings, ShortcutSettings) { onNavigate("settings") }
-            }
         }
 
-        Spacer(Modifier.height(24.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-            MainTile("TV ao Vivo", countLabel(counts.first, "canais"), Icons.Rounded.LiveTv, LiveBrush, Modifier.weight(1f).focusRequester(liveFocus)) { tileClick("live") }
-            MainTile("Filmes", countLabel(counts.second, "filmes"), Icons.Rounded.Movie, MoviesBrush, Modifier.weight(1f)) { tileClick("movies") }
-            MainTile("Séries", countLabel(counts.third, "séries"), Icons.Rounded.Subscriptions, SeriesBrush, Modifier.weight(1f)) { tileClick("series") }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-            ShortcutChip("Favoritos", favCount.takeIf { it > 0 }?.let { "$it salvo(s) nesta playlist" } ?: "Canais, filmes e séries que você marcar", Icons.Rounded.Favorite, ShortcutFavorites, Modifier.weight(1f)) { onNavigate("favorites") }
-            ShortcutChip("Playlists", "Trocar, adicionar ou editar listas", Icons.AutoMirrored.Rounded.FormatListBulleted, ShortcutPlaylists, Modifier.weight(1f)) { onNavigate("playlists") }
+        if (wide) {
+            Row(Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    mainCards(Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(18.dp))
+                    smallButtons()
+                }
+                Spacer(Modifier.width(22.dp))
+                sideCards(Modifier.width(300.dp))
+            }
+        } else {
+            mainCards(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(14.dp))
+            smallButtons()
+            Spacer(Modifier.height(14.dp))
+            sideCards(Modifier.fillMaxWidth())
         }
 
         if (continueItems.isNotEmpty()) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.PlayArrow, null, tint = HugoColors.Accent, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Continuar assistindo", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Continuar assistindo", color = Color.White, fontSize = 16.sp, fontWeight = Novo.Title)
                 Spacer(Modifier.width(12.dp))
-                Text("segure OK para remover", color = HugoColors.TextDim, fontSize = 12.sp)
+                Text("segure OK para remover", color = Novo.Dim, fontSize = 12.sp, fontWeight = Novo.Light)
             }
             Spacer(Modifier.height(10.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 4.dp, horizontal = 2.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)) {
                 items(continueItems, key = { it.key }) { item ->
                     ContinueCard(item, loading = opening == item.key, onClick = { openContinue(item) }, onMenu = { menuFor = item })
                 }
             }
         }
 
-        // rodapé discreto: playlist em uso · vencimento (Xtream) · última atualização
+        // rodapé: Device ID + dicas do controle
         Spacer(Modifier.height(26.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(playlistName, color = HugoColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 320.dp))
-            if (expiry != null) {
-                Text(
-                    " · " + expiry.label.removePrefix("Lista "),
-                    color = if (expiry.level == com.hugo.player.data.ListExpiry.Level.OK || expiry.level == com.hugo.player.data.ListExpiry.Level.UNLIMITED) HugoColors.TextDim else expiryColor(expiry.level),
-                    fontSize = 12.sp, fontWeight = if (expiry.level == com.hugo.player.data.ListExpiry.Level.OK || expiry.level == com.hugo.player.data.ListExpiry.Level.UNLIMITED) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1,
-                )
-            }
-            syncedAt?.let {
-                Text(" · atualizada " + DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")), color = HugoColors.TextDim, fontSize = 12.sp, maxLines = 1)
-            }
+            Text("Device ID  ", color = Novo.Dim, fontSize = 12.sp, fontWeight = Novo.Light)
+            Text(identity.deviceId, color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Regular, letterSpacing = 0.8.sp)
+            Spacer(Modifier.weight(1f))
+            NovoKeyHint("OK", "selecionar")
+            Spacer(Modifier.width(16.dp))
+            NovoKeyHint("VOLTAR", "sair")
         }
+    }
+    }
+    }
+
+    if (searchOpen) {
+        SearchChooser(onPick = { route -> searchOpen = false; onNavigate(route) }, onDismiss = { searchOpen = false })
     }
 
     menuFor?.let { item ->
@@ -396,4 +455,62 @@ private fun ShortcutChip(title: String, caption: String?, icon: ImageVector, tin
             }
         }
     }
+}
+
+/** Card grande de vidro da Home (TV AO VIVO / FILMES / SÉRIES): ícone, subtítulo e seta; foco = borda brilhante. */
+@Composable
+private fun NovoMainCard(title: String, subtitle: String, icon: ImageVector, glow: Color, modifier: Modifier, wide: Boolean, onClick: () -> Unit) {
+    GlassCard(onClick = onClick, modifier = modifier.height(if (wide) 200.dp else 150.dp), shape = RoundedCornerShape(22.dp), glow = glow, focusScale = 1.04f) { focused ->
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.size(140.dp).align(Alignment.TopEnd).offset(x = 40.dp, y = (-40).dp).clip(CircleShape).background(Brush.radialGradient(listOf(glow.copy(alpha = if (focused) 0.45f else 0.22f), Color.Transparent))))
+            Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Box(Modifier.size(if (wide) 56.dp else 44.dp).clip(RoundedCornerShape(16.dp)).background(glow.copy(alpha = 0.18f)).border(1.dp, glow.copy(alpha = 0.5f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = if (focused) Color.White else glow, modifier = Modifier.size(if (wide) 30.dp else 24.dp))
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = Color.White, fontSize = if (wide) 22.sp else 17.sp, fontWeight = Novo.Title, letterSpacing = 1.sp, maxLines = 1)
+                        Text(subtitle, color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = if (focused) Color.White else Novo.Muted, modifier = Modifier.size(26.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NovoSmallButton(title: String, caption: String?, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    GlassCard(onClick = onClick, modifier = modifier.height(62.dp), shape = RoundedCornerShape(16.dp), glow = Novo.Violet, focusScale = 1.04f) { focused ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (focused) Color.White else Novo.Violet, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, fontSize = 14.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (caption != null) Text(caption, color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** "Buscar": escolhe onde procurar (a busca abre já com o campo ativo). */
+@Composable
+private fun SearchChooser(onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val first = remember { FocusRequester() }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.width(340.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xF00B1230)).border(1.dp, Novo.GlassBorder, RoundedCornerShape(20.dp)).padding(18.dp)) {
+            Text("Buscar em", color = Color.White, fontSize = 17.sp, fontWeight = Novo.Title)
+            Spacer(Modifier.height(12.dp))
+            listOf(Triple("Canais", Icons.Rounded.LiveTv, "searchLive"), Triple("Filmes", Icons.Rounded.Movie, "searchMovies"), Triple("Séries", Icons.Rounded.Subscriptions, "searchSeries")).forEachIndexed { i, (label, icon, route) ->
+                GlassCard(onClick = { onPick(route) }, modifier = Modifier.fillMaxWidth().height(50.dp).padding(vertical = 3.dp).then(if (i == 0) Modifier.focusRequester(first) else Modifier), shape = RoundedCornerShape(12.dp), glow = Novo.Violet, focusScale = 1.02f) { _ ->
+                    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, tint = Novo.Violet, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = Novo.Regular)
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
 }

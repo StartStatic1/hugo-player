@@ -139,6 +139,9 @@ private fun AppNavigationContent() {
                         route == "playlists" -> nav.goToPlaylists()
                         route == "refresh" -> nav.goToPlaylists("refresh=1&open=${enc(playlistId)}")
                         route == "favorites" -> nav.navigate("favorites")
+                        route == "searchLive" -> { com.hugo.player.ui.components.NovoSearch.pending = true; nav.navigate("live/$playlistId") }
+                        route == "searchMovies" -> { com.hugo.player.ui.components.NovoSearch.pending = true; nav.navigate("movies/$playlistId") }
+                        route == "searchSeries" -> { com.hugo.player.ui.components.NovoSearch.pending = true; nav.navigate("series/$playlistId") }
                         route.startsWith("continue:") -> {
                             val key = route.removePrefix("continue:")
                             val item = WatchHistory.listContinue(context).find { it.key == key }
