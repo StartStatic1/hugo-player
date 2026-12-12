@@ -694,7 +694,8 @@ fun SeriesDetailScreen(
         )
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val threeCol = maxWidth >= 760.dp
+            val screenW = maxWidth
+            val threeCol = screenW >= 760.dp
             val twoCol = !threeCol && maxWidth >= 600.dp
             val plotLines = if (maxHeight < 480.dp) 1 else 2
             SideEffect { isWide = maxWidth >= 600.dp }
@@ -720,9 +721,9 @@ fun SeriesDetailScreen(
                     when {
                         threeCol -> {
                             // 3 colunas do mockup: info | temporadas+episódios | sinopse
-                            val leftW = (maxWidth * 0.205f).coerceIn(168.dp, 248.dp)
-                            val rightW = (maxWidth * 0.265f).coerceIn(218.dp, 330.dp)
-                            val thumbW = if (maxWidth >= 1150.dp) 148.dp else 112.dp
+                            val leftW = (screenW * 0.205f).coerceIn(168.dp, 248.dp)
+                            val rightW = (screenW * 0.265f).coerceIn(218.dp, 330.dp)
+                            val thumbW = if (screenW >= 1150.dp) 148.dp else 112.dp
                             Row(Modifier.fillMaxSize().padding(horizontal = pad)) {
                                 LeftColumn(
                                     Modifier.width(leftW).fillMaxHeight()
@@ -741,7 +742,7 @@ fun SeriesDetailScreen(
                         }
                         twoCol -> {
                             // largura média: info+sinopse à esquerda, episódios à direita
-                            val leftW = (maxWidth * 0.38f).coerceIn(250.dp, 340.dp)
+                            val leftW = (screenW * 0.38f).coerceIn(250.dp, 340.dp)
                             Row(Modifier.fillMaxSize().padding(horizontal = pad)) {
                                 Column(
                                     Modifier.width(leftW).fillMaxHeight()
@@ -760,7 +761,7 @@ fun SeriesDetailScreen(
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize().lazyFocusRestore(listState, firstEpisodeFocus) { lastEp + 2 },
-                                contentPadding = PaddingValues(horizontal = 16.dp, bottom = 16.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 item(key = "__info") {

@@ -450,7 +450,7 @@ private fun ContinueCard(item: WatchHistory.ProgressItem, loading: Boolean, onCl
                 Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.18f))) {
                     Box(
                         Modifier.fillMaxWidth(item.fraction.coerceIn(0f, 1f)).fillMaxHeight()
-                            .background(if (focused) Color.White else HugoFocusGradient)
+                            .then(if (focused) Modifier.background(Color.White) else Modifier.background(HugoFocusGradient))
                     )
                 }
             }

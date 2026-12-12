@@ -445,7 +445,8 @@ fun MovieDetailScreen(
         )
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 700.dp
+            val screenW = maxWidth; val screenH = maxHeight
+            val wide = screenW >= 700.dp
             val pad = if (maxWidth >= 1100.dp) 44.dp else 28.dp
             Column(Modifier.fillMaxSize()) {
                 // breadcrumb: logo + Filmes › Título
@@ -468,10 +469,10 @@ fun MovieDetailScreen(
                 ) {
                     if (wide) {
                         // pôster grande à esquerda ocupando quase toda a altura útil
-                        val posterW = ((maxHeight - 170.dp) * 2f / 3f).coerceIn(210.dp, 400.dp)
+                        val posterW = ((screenH - 170.dp) * 2f / 3f).coerceIn(210.dp, 400.dp)
                         val titleSize = when {
-                            maxWidth >= 1300.dp -> 54
-                            maxWidth >= 950.dp -> 48
+                            screenW >= 1300.dp -> 54
+                            screenW >= 950.dp -> 48
                             else -> 42
                         }
                         Row(Modifier.fillMaxWidth()) {

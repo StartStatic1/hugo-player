@@ -941,7 +941,8 @@ private fun PreviewPanel(
         val gap = if (compact) 7.dp else 10.dp
         // reserva p/ AGORA + A SEGUIR + botões; o vídeo 16:9 encolhe (cortando) se a tela for baixa
         val reserve = if (compact) 192.dp else 220.dp
-        val fullVideoH = maxWidth * 9f / 16f
+        val panelW = maxWidth
+        val fullVideoH = panelW * 9f / 16f
         val videoH = minOf(fullVideoH, (maxHeight - reserve).coerceAtLeast(96.dp))
         Column(Modifier.fillMaxSize()) {
             val previewSrc = remember { MutableInteractionSource() }
@@ -959,7 +960,7 @@ private fun PreviewPanel(
                 contentAlignment = Alignment.Center,
             ) {
                 if (previewAllowed && c != null) {
-                    Box(Modifier.requiredSize(maxWidth, fullVideoH).focusProperties { canFocus = false }) {
+                    Box(Modifier.requiredSize(panelW, fullVideoH).focusProperties { canFocus = false }) {
                         LivePreview(c.url, playerHolder, onVideoHeight = { videoHeight = it }, onPlaying = { playing = it })
                     }
                 } else if (c != null) {
