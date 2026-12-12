@@ -303,7 +303,7 @@ fun PlaylistScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             HugoLogo()
             Spacer(Modifier.width(18.dp))
-            Text("Playlists", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontWeight = FontWeight.Medium)
+            Text("Playlists", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 14.dp)) {
                 Text("ID ${identity.deviceId}", color = HugoColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
