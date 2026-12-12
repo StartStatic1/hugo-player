@@ -1,7 +1,6 @@
 package com.hugo.player.ui
 
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -19,9 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
+import com.hugo.player.ui.components.HugoCompactDialog
 
 /**
  * Teclado numérico na tela (setas + OK) — sem teclado do sistema. Os números do controle também funcionam.
@@ -34,9 +33,9 @@ fun PinDialog(title: String, subtitle: String? = null, onSubmit: (String) -> Str
     val first = remember { FocusRequester() }
     fun submit() { error = onSubmit(pin); if (error != null) pin = "" }
     fun type(d: Char) { if (pin.length < 6) { pin += d; error = null } }
-    Dialog(onDismissRequest = onDismiss) {
+    HugoCompactDialog(onDismissRequest = onDismiss, maxWidth = 272.dp) {
         Column(
-            Modifier.width(300.dp).background(HugoColors.Panel, RoundedCornerShape(16.dp)).padding(18.dp)
+            Modifier.fillMaxWidth()
                 .onPreviewKeyEvent { ev ->
                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val c = ev.key.nativeKeyCode
@@ -48,15 +47,16 @@ fun PinDialog(title: String, subtitle: String? = null, onSubmit: (String) -> Str
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            subtitle?.let { Text(it, color = HugoColors.TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
-            Spacer(Modifier.height(10.dp))
-            Text(if (pin.isEmpty()) "– – – –" else "●".repeat(pin.length), color = Color.White, fontSize = 22.sp, letterSpacing = 4.sp)
-            error?.let { Text(it, color = Color(0xFFFCA5A5), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
-            Spacer(Modifier.height(10.dp))
+            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            subtitle?.let { Text(it, color = HugoColors.TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp)) }
+            Spacer(Modifier.height(8.dp))
+            Text(if (pin.isEmpty()) "– – – –" else "●".repeat(pin.length), color = Color.White, fontSize = 20.sp, letterSpacing = 4.sp)
+            error?.let { Text(it, color = Color(0xFFFCA5A5), fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp)) }
+            Spacer(Modifier.height(8.dp))
             val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "OK"))
             rows.forEachIndexed { r, row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                if (r > 0) Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEachIndexed { i, k ->
                         FocusSurface(
                             onClick = {
@@ -66,13 +66,13 @@ fun PinDialog(title: String, subtitle: String? = null, onSubmit: (String) -> Str
                                     else -> type(k[0])
                                 }
                             },
-                            modifier = Modifier.size(width = 72.dp, height = 46.dp).then(if (r == 0 && i == 0) Modifier.focusRequester(first) else Modifier),
+                            modifier = Modifier.size(width = 68.dp, height = 42.dp).then(if (r == 0 && i == 0) Modifier.focusRequester(first) else Modifier),
                             color = if (k == "OK") HugoColors.Accent.copy(alpha = 0.6f) else HugoColors.CardAlt,
                             focusedColor = HugoColors.Accent,
-                            focusBorderWidth = 3.dp,
-                            shape = RoundedCornerShape(10.dp),
+                            focusBorderWidth = 2.dp,
+                            shape = RoundedCornerShape(9.dp),
                         ) { _ ->
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(k, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(k, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 }

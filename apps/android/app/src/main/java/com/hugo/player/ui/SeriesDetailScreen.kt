@@ -31,6 +31,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -72,18 +73,6 @@ private val Gold = Color(0xFFFBBF24)
 private val FocusGradient = Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFFC026D3), Pink))
 
 internal fun episodeTitle(ep: ChannelEntity): String = cleanEpisodeTitle(ep.name, ep.seriesName)
-
-/** Chip pequeno (não focável): DUB contorno ciano, LEG contorno neutro, como no mockup. */
-@Composable
-private fun TagChip(text: String, outline: Color = Cyan, fontSize: Int = 11) {
-    val shape = RoundedCornerShape(7.dp)
-    Box(
-        Modifier.clip(shape).background(Color(0x66070818)).border(1.dp, outline.copy(alpha = 0.75f), shape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-    ) {
-        Text(text, color = outline, fontSize = fontSize.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-    }
-}
 
 /** Botão de vidro focável (D-pad): foco = gradiente violeta→rosa + borda clara. */
 @Composable
@@ -185,36 +174,6 @@ private fun BackChip(onBack: () -> Unit, size: Dp = 42.dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun FooterHints() {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFFA855F7))))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        ) { Text("OK", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.width(8.dp))
-        Text("selecionar", color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.width(18.dp))
-        Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).background(Glass).border(1.dp, GlassBorder, RoundedCornerShape(8.dp))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        ) { Text("VOLTAR", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.width(8.dp))
-        Text("sair", color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.width(18.dp))
-        Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).background(Glass).border(1.dp, GlassBorder, RoundedCornerShape(8.dp))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        ) { Text("▲ ▼", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.width(8.dp))
-        Text("navegar", color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -331,7 +290,7 @@ fun SeriesDetailScreen(
                 Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.Movie, null, tint = Violet.copy(alpha = 0.7f), modifier = Modifier.size(34.dp))
                     Spacer(Modifier.height(8.dp))
-                    Text(shownName, color = Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 4)
+                    Text(shownName, color = Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -364,40 +323,36 @@ fun SeriesDetailScreen(
                     fontWeight = FontWeight.Bold, maxLines = if (fillHeight) 2 else 3, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height((8f * s).dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    info?.year?.let {
-                        Text(it, color = Muted, fontSize = (14f * fs).sp, maxLines = 1)
-                        Text("  •  ", color = Dim, fontSize = (14f * fs).sp, maxLines = 1)
+                if (info?.year != null || info?.rating != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        info?.year?.let {
+                            Text(it, color = Muted, fontSize = (14f * fs).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (info?.rating != null) Text("  •  ", color = Dim, fontSize = (14f * fs).sp, maxLines = 1)
+                        }
+                        info?.rating?.let {
+                            Icon(Icons.Default.Star, null, tint = Gold, modifier = Modifier.size((16f * s).coerceAtLeast(13f).dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(it, color = Color.White, fontSize = (14f * fs).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
-                    info?.rating?.let {
-                        Icon(Icons.Default.Star, null, tint = Gold, modifier = Modifier.size((16f * s).coerceAtLeast(13f).dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(it, color = Color.White, fontSize = (14f * fs).sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("  •  ", color = Dim, fontSize = (14f * fs).sp, maxLines = 1)
-                    }
-                    Text(
-                        when {
-                            episodes == null -> "Carregando…"
-                            bySeason.size == 1 -> "1 temporada"
-                            else -> "${bySeason.size} temporadas"
-                        },
-                        color = Muted, fontSize = (14f * fs).sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    Spacer(Modifier.height(3.dp))
                 }
+                // temporadas em linha própria: cabe inteiro, sem virar "1 temp…"
+                Text(
+                    when {
+                        episodes == null -> "Carregando…"
+                        bySeason.size == 1 -> "1 temporada"
+                        else -> "${bySeason.size} temporadas"
+                    },
+                    color = Muted, fontSize = (14f * fs).sp, lineHeight = (17f * fs).sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 // gêneros já estão nas linhas do painel de sinopse; em altura
                 // baixa saem daqui para o Favoritar continuar visível
                 if (s >= 0.78f) {
                     info?.genres?.let {
                         Spacer(Modifier.height(6.dp))
-                        Text(it.replace(", ", " • "), color = Muted, fontSize = (14f * fs).sp, maxLines = if (fillHeight) 1 else 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (twin != null) {
-                    Spacer(Modifier.height((12f * s).coerceAtLeast(7f).dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TagChip("DUB", outline = Cyan, fontSize = 12)
-                        TagChip("LEG", outline = Muted, fontSize = 12)
+                        Text(it.replace(", ", " • "), color = Muted, fontSize = (14f * fs).sp, lineHeight = (17f * fs).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (fillHeight) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(16.dp))
@@ -503,9 +458,9 @@ fun SeriesDetailScreen(
                     Modifier.fillMaxWidth().padding(vertical = (8f * s).coerceIn(4f, 8f).dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, color = Dim, fontSize = (14f * fs).sp, maxLines = 1)
+                    Text(label, color = Dim, fontSize = (14f * fs).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.width(12.dp))
-                    Text(value, color = Color.White, fontSize = (14f * fs).sp, fontWeight = FontWeight.Medium, maxLines = if (fillHeight) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(value, color = Color.White, fontSize = (14f * fs).sp, lineHeight = (17f * fs).sp, fontWeight = FontWeight.Medium, maxLines = if (label == "Gênero:") 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
             }
@@ -565,7 +520,7 @@ fun SeriesDetailScreen(
                         .padding(horizontal = (16f * s).coerceAtLeast(11f).dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, color = Color.White, fontSize = (13f * fs).sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    Text(label, color = Color.White, fontSize = (13f * fs).sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -599,7 +554,7 @@ fun SeriesDetailScreen(
                         color = if (selected || focused) Color.White else Muted,
                         fontSize = (16f * fs).sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -670,7 +625,7 @@ fun SeriesDetailScreen(
                     if (isWatched) "Assistido" else frac?.let { "${(it * 100).toInt()}% assistido" },
                 ).joinToString("  •  ")
                 if (sub.isNotBlank()) {
-                    Text(sub, color = if (focused) Color.White.copy(alpha = 0.85f) else Dim, fontSize = if (compact) 12.sp else 13.sp, maxLines = 1)
+                    Text(sub, color = if (focused) Color.White.copy(alpha = 0.85f) else Dim, fontSize = if (compact) 12.sp else 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 m?.plot?.let {
                     Spacer(Modifier.height(3.dp))
@@ -685,15 +640,6 @@ fun SeriesDetailScreen(
                         Spacer(Modifier.width(10.dp))
                         Text("${(frac * 100).toInt()}%", color = if (focused) Color.White else Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
-                }
-            }
-            // chips DUB/LEG só onde há largura; no compacto as pílulas de
-            // versão acima da lista já mostram a escolha
-            if (twin != null && !compact) {
-                Spacer(Modifier.width(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    TagChip("DUB", outline = if (focused) Color.White else Cyan)
-                    TagChip("LEG", outline = if (focused) Color.White.copy(alpha = 0.8f) else Muted)
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -756,12 +702,24 @@ fun SeriesDetailScreen(
     }
 
     Box(Modifier.fillMaxSize().hugoBackdrop()) {
+        // pôster meio transparente ao fundo, desfocado e escurecido p/ leitura
+        // (blur só no Android 12+; abaixo ficam o alpha + o véu escuro)
         if (poster != null) {
-            SubcomposeAsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.12f)
+            SubcomposeAsyncImage(
+                model = poster, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(16.dp)
+                    .graphicsLayer { scaleX = 1.08f; scaleY = 1.08f },
+                alpha = 0.38f,
+            )
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.linearGradient(listOf(Color(0xE6070818), Color(0xCC0A0A1E), Color(0xB31B0F33)))
+                Brush.horizontalGradient(listOf(Color(0xBF070818), Color(0x8C0A0A1E), Color(0x991B0F33)))
+            )
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color(0x99070818)))
             )
         )
         Box(
@@ -880,21 +838,19 @@ fun SeriesDetailScreen(
                                                         Text("  •  ", color = Dim, fontSize = 13.sp)
                                                     }
                                                     Text(
-                                                        if (episodes == null) "Carregando…" else "${bySeason.size} temporada(s) · ${episodes!!.size} episódio(s)",
-                                                        color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                        if (episodes == null) "Carregando…" else {
+                                                            val seasons = if (bySeason.size == 1) "1 temporada" else "${bySeason.size} temporadas"
+                                                            val eps = if (episodes!!.size == 1) "1 episódio" else "${episodes!!.size} episódios"
+                                                            "$seasons · $eps"
+                                                        },
+                                                        color = Muted, fontSize = 13.sp, lineHeight = 16.sp,
+                                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f, fill = false),
                                                     )
                                                 }
                                                 info?.genres?.let {
                                                     Spacer(Modifier.height(4.dp))
                                                     Text(it.replace(", ", " • "), color = Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                }
-                                                if (twin != null) {
-                                                    Spacer(Modifier.height(8.dp))
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                                        TagChip("DUB", outline = Cyan)
-                                                        TagChip("LEG", outline = Muted)
-                                                    }
                                                 }
                                             }
                                         }
@@ -946,7 +902,6 @@ fun SeriesDetailScreen(
                         }
                     }
                 }
-                if (screenH >= 500.dp) FooterHints()
             }
         }
     }

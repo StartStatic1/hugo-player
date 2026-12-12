@@ -40,13 +40,13 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -65,7 +65,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -389,6 +388,8 @@ private fun LtGlassFocus(
     shape: RoundedCornerShape = RoundedCornerShape(12.dp),
     selected: Boolean = false,
     primary: Boolean = false,
+    /** false = só focável p/ rolar no D-pad, sem fingir botão clicável */
+    clickable: Boolean = true,
     onFocused: (() -> Unit)? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
@@ -405,9 +406,12 @@ private fun LtGlassFocus(
                     else -> Modifier.background(LtGlass)
                 }
             )
-            .border(if (focused) 1.5.dp else 1.dp, if (focused) Color(0xE6FFFFFF) else LtBorder, shape)
+            .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else LtBorder, shape)
             .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .then(
+                if (clickable) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                else Modifier.focusable(interactionSource = interaction)
+            )
     ) { content(focused) }
 }
 
@@ -584,17 +588,6 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                 }
                 Spacer(Modifier.width(12.dp))
                 LtLogo(compact = shortScreen)
-                Spacer(Modifier.width(if (shortScreen) 12.dp else 26.dp))
-                // sem navegação equivalente p/ Filmes/Séries nesta tela: título no espírito da aba ativa
-                Row(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(Brush.horizontalGradient(listOf(LtViolet.copy(alpha = 0.5f), LtPink.copy(alpha = 0.35f))))
-                        .border(1.dp, Color(0x668B5CF6), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.LiveTv, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("TV AO VIVO", color = Color.White, fontSize = if (shortScreen) 13.sp else 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
-                }
                 Spacer(Modifier.weight(1f))
                 if (searchOpen || vm.query.isNotBlank()) {
                     val searchInput = rememberTvTextInput()
@@ -662,24 +655,6 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                             val locked = lockTick >= 0 && AdultLock.isAdultCategory(cat.name) && AdultLock.isLocked(context)
                             if (locked) LiveCategoryRow(Icons.Default.Lock, cat.name, cat.count, false, { }, catMod(cat.name), shortScreen) { pinFor = cat.name }
                             else LiveCategoryRow(ltCategoryIcon(cat.name), cat.name, cat.count, vm.filter == cat.name && vm.query.isBlank(), { vm.focusFilter(cat.name) }, catMod(cat.name), shortScreen) { vm.selectFilter(cat.name) }
-                        }
-                    }
-                    if (!shortScreen) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(LtGlass).border(1.dp, LtBorder, RoundedCornerShape(12.dp)).padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Default.Shield, null, tint = LtCyan, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    LiveTvCache.playlistName?.takeIf { LiveTvCache.playlistId == playlistId } ?: "TV ao Vivo",
-                                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                                Text("${nf.format(vm.allCount)} canais", color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1)
-                            }
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(LtCyan))
                         }
                     }
                 }
@@ -761,34 +736,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                     modifier = Modifier.weight(1.5f).fillMaxHeight(),
                 )
             }
-
-            // ---------- rodapé de dicas ----------
-            Row(
-                Modifier.fillMaxWidth().height(if (shortScreen) 24.dp else 30.dp).padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                LtHint("OK", "Assistir")
-                LtHint("←", "Voltar")
-                LtHint("★", "Segurar OK")
-                if (showPreview) LtHint("→", "Prévia")
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.size(6.dp).clip(CircleShape).background(LtViolet))
-                Text("HUGO PLAYER", color = HugoColors.TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, maxLines = 1)
-            }
         }
-    }
-}
-
-@Composable
-private fun LtHint(key: String, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            key, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Brush.horizontalGradient(listOf(LtViolet.copy(alpha = 0.75f), LtPink.copy(alpha = 0.65f)))).padding(horizontal = 7.dp, vertical = 3.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1)
     }
 }
 
@@ -898,7 +846,6 @@ private fun LiveChannelRow(
                             Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(17.dp))
                         }
                     }
-                    Text("● AO VIVO", color = Color(0xFFFDA4AF), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
                 }
             } else {
                 if (isFavorite) Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(17.dp))
@@ -990,26 +937,6 @@ private fun PreviewPanel(
                             Icon(Icons.Default.SignalCellularAlt, null, tint = LtCyan, modifier = Modifier.size(14.dp))
                         }
                     }
-                    if (previewAllowed) {
-                        Row(
-                            Modifier.align(Alignment.BottomStart).padding(10.dp).clip(RoundedCornerShape(999.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Default.VolumeOff, null, tint = HugoColors.TextMuted, modifier = Modifier.size(12.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Prévia", color = HugoColors.TextMuted, fontSize = 10.sp)
-                        }
-                    }
-                    if (previewFocused) {
-                        Row(
-                            Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(999.dp)).background(LtGradient).padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(3.dp))
-                            Text("OK tela cheia", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
                 }
             }
             LaunchedEffect(c?.url) { videoHeight = 0; playing = null }
@@ -1079,10 +1006,7 @@ private fun PreviewPanel(
                             Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(7.dp))
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            ChannelLogo(c.logo, c.name, size = 30.dp)
-                            Text("${vm.focusedIndex + 1}", color = HugoColors.TextDim, fontSize = 9.sp, maxLines = 1)
-                        }
+                        ChannelLogo(c.logo, c.name, size = 30.dp)
                     }
                     if (nowProg != null) {
                         Spacer(Modifier.height(5.dp))
@@ -1145,6 +1069,7 @@ private fun PreviewPanel(
 private fun EpgCard(p: EpgProgram, live: Boolean, compact: Boolean, modifier: Modifier = Modifier) {
     LtGlassFocus(
         onClick = {},
+        clickable = false,
         onFocused = { CrashLog.step("TV ao vivo: guia") },
         selected = live,
         shape = RoundedCornerShape(12.dp),

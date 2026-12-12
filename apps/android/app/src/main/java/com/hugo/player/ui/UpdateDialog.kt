@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +18,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hugo.player.BuildConfig
@@ -28,7 +31,7 @@ import com.hugo.player.data.UpdateInfo
 import com.hugo.player.data.UpdateStep
 import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
-import com.hugo.player.ui.components.HugoLogo
+import com.hugo.player.ui.components.HugoCompactDialog
 import kotlinx.coroutines.launch
 
 /**
@@ -67,28 +70,28 @@ private fun ForcedUpdateScreen(info: UpdateInfo, onRetryCheck: () -> Unit) {
 
     Box(Modifier.fillMaxSize().hugoBackdrop(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 560.dp).padding(32.dp)
-                .background(HugoColors.Card, RoundedCornerShape(20.dp))
-                .border(1.dp, Color(0xFF1F2638), RoundedCornerShape(20.dp))
-                .padding(32.dp),
+            Modifier.widthIn(max = 460.dp).padding(16.dp)
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.94f).dp)
+                .background(HugoColors.Card, RoundedCornerShape(16.dp))
+                .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            HugoLogo(markSize = 40.dp, textSize = 26.sp)
-            Spacer(Modifier.height(20.dp))
-            Icon(Icons.Default.SystemUpdate, null, tint = HugoColors.Accent, modifier = Modifier.size(44.dp))
-            Spacer(Modifier.height(12.dp))
-            Text("Atualização obrigatória", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(10.dp))
+            Icon(Icons.Default.SystemUpdate, null, tint = HugoColors.Accent, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.height(8.dp))
+            Text("Atualização obrigatória", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
             Text(
                 "Esta versão do Hugo Player (v${BuildConfig.VERSION_NAME}) não funciona mais. " +
                     "Instale a versão ${info.versionName.ifBlank { "nova" }} para continuar assistindo.",
-                color = HugoColors.TextMuted, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center,
+                color = HugoColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center,
             )
             if (info.offline) {
                 Spacer(Modifier.height(10.dp))
                 Text("Sem internet agora. Conecte o aparelho à internet para baixar a atualização.", color = Color(0xFFFBBF24), fontSize = 13.sp, textAlign = TextAlign.Center)
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
             FocusSurface(
                 onClick = {
                     if (step.busy) return@FocusSurface
@@ -97,7 +100,7 @@ private fun ForcedUpdateScreen(info: UpdateInfo, onRetryCheck: () -> Unit) {
                         if (step is UpdateStep.Failed && info.offline) onRetryCheck()
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp).focusRequester(buttonFocus),
+                modifier = Modifier.fillMaxWidth().height(46.dp).focusRequester(buttonFocus),
                 color = HugoColors.Accent,
                 focusedColor = HugoColors.Accent,
                 focusBorderWidth = 3.dp,
@@ -106,14 +109,14 @@ private fun ForcedUpdateScreen(info: UpdateInfo, onRetryCheck: () -> Unit) {
                 shape = RoundedCornerShape(14.dp),
             ) { _ ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(updateButtonText(step, "Baixar e instalar"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(updateButtonText(step, "Baixar e instalar"), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             if (step != UpdateStep.Idle) {
                 Spacer(Modifier.height(14.dp))
                 UpdateProgress(step)
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             Text("Depois de instalar, abra o Hugo Player de novo.", color = HugoColors.TextMuted, fontSize = 12.sp)
         }
     }
@@ -128,65 +131,54 @@ private fun OptionalUpdateDialog(current: UpdateInfo, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val confirmFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { confirmFocus.requestFocus() } }
-    // mesmo cartão da tela de atualização obrigatória (fundo, borda, logo, ícone, título grande);
-    // só muda que esta pode fechar com "Depois"
-    Dialog(onDismissRequest = { if (!step.busy) onDismiss() }) {
-        Column(
-            Modifier.widthIn(max = 560.dp)
-                .background(HugoColors.Card, RoundedCornerShape(20.dp))
-                .border(1.dp, Color(0xFF1F2638), RoundedCornerShape(20.dp))
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            HugoLogo(markSize = 40.dp, textSize = 26.sp)
-            Spacer(Modifier.height(20.dp))
-            Icon(Icons.Default.SystemUpdate, null, tint = HugoColors.Accent, modifier = Modifier.size(44.dp))
+    HugoCompactDialog(onDismissRequest = { if (!step.busy) onDismiss() }, maxWidth = 420.dp) {
+        Text(
+            if (current.versionName.isNotBlank()) "Atualização ${current.versionName}" else "Atualização disponível",
+            color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            current.notes.ifBlank { "Nova versão disponível." },
+            color = HugoColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center,
+            maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(),
+        )
+        if (step != UpdateStep.Idle) {
             Spacer(Modifier.height(12.dp))
-            Text(
-                if (current.versionName.isNotBlank()) "Atualização ${current.versionName}" else "Atualização disponível",
-                color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                current.notes.ifBlank { "Nova versão disponível." },
-                color = HugoColors.TextMuted, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center,
-            )
-            if (step != UpdateStep.Idle) {
-                Spacer(Modifier.height(16.dp))
-                UpdateProgress(step)
-            }
-            Spacer(Modifier.height(24.dp))
+            UpdateProgress(step)
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // botões continuam focáveis durante o download (o D-pad não perde o foco); só ignoram o clique
+            FocusSurface(
+                onClick = { if (!step.busy) onDismiss() },
+                modifier = Modifier.weight(1f).height(42.dp),
+                color = HugoColors.CardAlt,
+                focusedColor = HugoColors.CardAlt,
+                focusBorderWidth = 2.dp,
+                focusBorderColor = Color.White,
+                focusScale = 1.02f,
+                shape = RoundedCornerShape(11.dp),
+            ) { _ ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Depois", color = if (step.busy) Color.Gray else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             FocusSurface(
                 onClick = {
                     if (step.busy) return@FocusSurface
                     scope.launch { runAppUpdate(context, current.apkUrl, resolveUrl = false) { step = it } }
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp).focusRequester(confirmFocus),
+                modifier = Modifier.weight(1.5f).height(42.dp).focusRequester(confirmFocus),
                 color = HugoColors.Accent,
                 focusedColor = HugoColors.Accent,
-                focusBorderWidth = 3.dp,
-                focusBorderColor = Color.White,
-                focusScale = 1.03f,
-                shape = RoundedCornerShape(14.dp),
-            ) { _ ->
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(updateButtonText(step, "Baixar e instalar"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            FocusSurface(
-                onClick = { if (!step.busy) onDismiss() },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                color = Color.Transparent,
-                focusedColor = HugoColors.CardAlt,
                 focusBorderWidth = 2.dp,
                 focusBorderColor = Color.White,
                 focusScale = 1.02f,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(11.dp),
             ) { _ ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Depois", color = if (step.busy) Color.Gray else HugoColors.TextMuted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(updateButtonText(step, "Baixar e instalar"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

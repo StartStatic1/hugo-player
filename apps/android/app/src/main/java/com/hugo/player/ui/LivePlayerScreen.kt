@@ -17,6 +17,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
@@ -26,7 +31,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -47,6 +51,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
@@ -67,6 +72,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -94,7 +100,8 @@ private const val STALL_FROZEN_MS = 12_000L
 
 /**
  * Player só da TV ao vivo: CH+/- zapeia sempre; ▲▼ mostram a barra (se escondida) e depois zapeiam; número pelo controle, lista lateral (←),
- * OK foca a fileira de controles (Pausar/Canais/Qualidade/Tela-Fonte/Guia/Próx. canal), ← lista lateral, → painel de fontes e tela, GUIDE guia/EPG, reconexão automática e parada ao sair do app.
+ * OK foca a fileira de controles exposta (Pausar/Canais/Qualidade/Tela/Guia/Próx. canal/Menu), ← lista lateral, →/MENU abre o Menu
+ * (seletor pequeno sobre a barra, sem painel lateral), GUIDE guia/EPG, reconexão automática e parada ao sair do app.
  */
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalComposeUiApi::class)
@@ -142,7 +149,6 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     var foreground by remember { mutableStateOf(true) }
     var videoHeight by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(false) }
-    var bitrate by remember { mutableIntStateOf(0) }
 
     var sleep by remember { mutableStateOf(SleepOption.OFF) }
     var sleepEndAt by remember { mutableStateOf<Long?>(null) }
@@ -150,12 +156,17 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     var showBanner by remember { mutableStateOf(true) }
     var bannerTick by remember { mutableIntStateOf(0) }
     var showList by remember { mutableStateOf(false) }
-    var showSources by remember { mutableStateOf(false) }
+    /** seletor pequeno aberto sobre a barra de controles (null = nenhum); nunca painel lateral */
+    var popover by remember { mutableStateOf<LpPopover?>(null) }
+    var popoverFocused by remember { mutableStateOf(false) }
+    var popoverFocusTick by remember { mutableIntStateOf(0) }
+    var handledPopoverFocusTick by remember { mutableIntStateOf(0) }
+    /** faixas embutidas reais do stream atual (áudio/legenda só aparecem no Menu se existirem) */
+    var audioTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
+    var textTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
     var showGuide by remember { mutableStateOf(false) }
     var guidePrograms by remember { mutableStateOf<List<EpgProgram>>(emptyList()) }
     var guideLoading by remember { mutableStateOf(false) }
-    /** seção do painel de opções que recebe o foco ao abrir (Qualidade x Tela/Fonte) */
-    var sourcesSection by remember { mutableStateOf(SourcesSection.QUALITY) }
     var digits by remember { mutableStateOf("") }
     var epg by remember { mutableStateOf<EpgNowNext?>(null) }
     val listEpg = remember { mutableStateMapOf<String, EpgNowNext>() }
@@ -165,7 +176,9 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     val controlsFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
     val listFocus = remember { FocusRequester() }
-    val sourcesFocus = remember { FocusRequester() }
+    val popoverFocus = remember { FocusRequester() }
+    val qualityFocus = remember { FocusRequester() }
+    val menuFocus = remember { FocusRequester() }
     val guideFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
@@ -208,13 +221,35 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
 
     fun openGuide() {
         guidePrograms = emptyList(); guideLoading = true
-        showList = false; showSources = false; showGuide = true
+        showList = false; popover = null; showGuide = true
+    }
+
+    /** Fecha o seletor; se o foco do D-pad estava nele, devolve ao botão que o abriu. */
+    fun closePopover(refocus: FocusRequester? = null) {
+        val wasFocused = popoverFocused
+        popover = null; popoverFocused = false
+        bannerNow()
+        if (wasFocused && refocus != null) scope.launch { delay(60); runCatching { refocus.requestFocus() } }
+    }
+
+    /** Abre/troca o seletor sobre a barra. [focusInside] = veio de tecla (→/MENU), foco já entra nele. */
+    fun togglePopover(kind: LpPopover, focusInside: Boolean = false) {
+        if (popover == kind) closePopover(if (kind == LpPopover.QUALITY) qualityFocus else menuFocus)
+        else {
+            showList = false; showGuide = false; popover = kind; bannerNow()
+            if (focusInside) popoverFocusTick++
+        }
     }
 
     fun zapTo(i: Int) {
         if (i !in channels.indices || i == index) return
         previous = index to current
         index = i
+        // trocou de canal: seletor fecha (faixas/qualidades são do canal anterior);
+        // se o foco estava nele, volta para a raiz (▲▼/OK continuam respondendo)
+        val wasPopoverFocused = popoverFocused
+        if (popover != null) closePopover()
+        if (wasPopoverFocused) scope.launch { delay(60); runCatching { rootFocus.requestFocus() } }
         bannerNow()
     }
 
@@ -282,6 +317,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         if (resolvedFor != current.id || attemptsBase != playCh.url) return@LaunchedEffect
         loading = true
         bufferingSince = System.currentTimeMillis()
+        audioTracks = emptyList(); textTracks = emptyList()
         com.hugo.player.vpn.VpnManager.ensureForSource(src.playlistId)
         exoPlayer.setMediaItem(HugoPlayerFactory.mediaItem(playUrl, forceHls))
         exoPlayer.prepare()
@@ -343,6 +379,10 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 if (state == Player.STATE_ENDED) reconnectTick++
             }
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onTracksChanged(tracks: Tracks) {
+                val (aud, txt) = collectTrackOptions(tracks)
+                audioTracks = aud; textTracks = txt
+            }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 videoHeight = videoSize.height
                 videoAspect = if (videoSize.width > 0 && videoSize.height > 0) videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height else 0f
@@ -364,7 +404,6 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         var frozenSince = 0L
         while (true) {
             delay(2_000)
-            bitrate = (exoPlayer.videoFormat?.bitrate ?: 0).coerceAtLeast(0)
             if (!foreground || errorMsg != null || !exoPlayer.playWhenReady) { frozenSince = 0L; continue }
             val t = System.currentTimeMillis()
             when (exoPlayer.playbackState) {
@@ -396,18 +435,27 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { while (true) { nowMs = System.currentTimeMillis(); delay(10_000) } }
-    // com foco nos controles o overlay não some sozinho; ao sair do foco, volta a contar
-    LaunchedEffect(bannerTick, showBanner, controlsFocused) {
-        if (showBanner && !controlsFocused) { delay(BANNER_MS); showBanner = false }
+    // com foco nos controles ou seletor aberto o overlay não some sozinho; ao sair, volta a contar
+    LaunchedEffect(bannerTick, showBanner, controlsFocused, popover) {
+        if (showBanner && !controlsFocused && popover == null) { delay(BANNER_MS); showBanner = false }
+    }
+    // seletor aberto pelo D-pad (foco na fileira) ou por tecla: foco entra no item atual/1º item
+    LaunchedEffect(popover, popoverFocusTick) {
+        if (popover == null) return@LaunchedEffect
+        val forced = popoverFocusTick != handledPopoverFocusTick
+        if (!controlsFocused && !forced) return@LaunchedEffect
+        handledPopoverFocusTick = popoverFocusTick
+        delay(70)
+        runCatching { popoverFocus.requestFocus() }
     }
     LaunchedEffect(focusControlsTick) {
         if (focusControlsTick == 0) return@LaunchedEffect
         delay(70)
         runCatching { controlsFocus.requestFocus() }
     }
-    LaunchedEffect(showList, showSources, showGuide, showBanner) {
-        if (showList || showSources || showGuide || !showBanner) controlsFocused = false
-        if (!showBanner && errorMsg == null && !showList && !showSources && !showGuide) runCatching { rootFocus.requestFocus() }
+    LaunchedEffect(showList, showGuide, showBanner) {
+        if (showList || showGuide || !showBanner) controlsFocused = false
+        if (!showBanner && errorMsg == null && !showList && popover == null && !showGuide) runCatching { rootFocus.requestFocus() }
     }
     // guia/EPG do canal atual (reaproveita LiveEpg.guide; sem guia, cai para agora/próximo)
     LaunchedEffect(showGuide, current.url) {
@@ -423,23 +471,22 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         digits.toIntOrNull()?.let { jumpToNumber(it) }
         digits = ""
     }
-    LaunchedEffect(showList, showSources, showGuide, errorMsg) {
+    LaunchedEffect(showList, showGuide, errorMsg) {
         delay(60)
         runCatching {
             when {
                 showList -> { listState.scrollToItem((index - 4).coerceAtLeast(0)); delay(30); listFocus.requestFocus() }
-                showSources -> sourcesFocus.requestFocus()
                 showGuide -> guideFocus.requestFocus()
-                errorMsg == null -> rootFocus.requestFocus()
+                errorMsg == null && popover == null -> rootFocus.requestFocus()
             }
         }
     }
 
     BackHandler {
         when {
+            popover != null -> closePopover(if (popover == LpPopover.QUALITY) qualityFocus else menuFocus)
             controlsFocused -> { controlsFocused = false; runCatching { rootFocus.requestFocus() }; bannerNow() }
             showList -> { showList = false; bannerNow() }
-            showSources -> { showSources = false; bannerNow() }
             showGuide -> { showGuide = false; bannerNow() }
             digits.isNotEmpty() -> digits = ""
             else -> onBack()
@@ -467,8 +514,12 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (exoPlayer.isPlaying) exoPlayer.pause() else reconnect(); return@onPreviewKeyEvent true }
                     AndroidKeyEvent.KEYCODE_INFO -> { bannerNow(focusControls = true); return@onPreviewKeyEvent true }
                     AndroidKeyEvent.KEYCODE_GUIDE -> { openGuide(); return@onPreviewKeyEvent true }
+                    AndroidKeyEvent.KEYCODE_MENU -> {
+                        if (!showList && !showGuide && errorMsg == null) { bannerNow(); togglePopover(LpPopover.MENU, focusInside = true) }
+                        return@onPreviewKeyEvent true
+                    }
                 }
-                if (showList || showSources || showGuide || errorMsg != null) return@onPreviewKeyEvent false
+                if (showList || popover != null || showGuide || errorMsg != null) return@onPreviewKeyEvent false
                 // foco na fileira de controles: setas/OK navegam nela (zap continua no CH±/números)
                 if (controlsFocused) return@onPreviewKeyEvent false
                 when (code) {
@@ -479,14 +530,15 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER ->
                         { bannerNow(focusControls = true); true }
                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { showList = true; true }
-                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_MENU -> { sourcesSection = SourcesSection.SCREEN; showSources = true; true }
+                    // →/MENU: Menu pequeno sobre a barra (fonte/desligar/recarregar + áudio/legenda se houver faixa)
+                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { bannerNow(); togglePopover(LpPopover.MENU, focusInside = true); true }
                     else -> false
                 }
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                // toque no vídeo: fecha painel aberto, senão mostra/esconde a barra do canal (some em 3s).
-                // A lista de canais abre pelo botão "Canais" da barra (ou ← no controle; OK foca os controles).
-                if (showList || showSources || showGuide) { showList = false; showSources = false; showGuide = false; bannerNow() }
+                // toque no vídeo: fecha lista/guia/seletor aberto, senão mostra/esconde a barra (some em 3s).
+                // Botões da barra clicam direto no toque (não passam por aqui).
+                if (showList || popover != null || showGuide) { showList = false; popover = null; showGuide = false; bannerNow() }
                 else if (showBanner) showBanner = false else bannerNow()
             }
     ) {
@@ -503,6 +555,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     isFocusable = false
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    applySubtitleStyle(this)
                 }
             },
             update = { it.player = exoPlayer; it.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL },
@@ -528,7 +581,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             LiveError(msg, onRetry = { retryCount = 0; attempts = liveAttempts(playCh.url, format); if (attempt == 0) reconnect() else attempt = 0 }, onNext = { zap(+1) }, modifier = Modifier.align(Alignment.Center))
         }
 
-        if (showBanner && !showSources && !showGuide) {
+        if (showBanner && !showGuide) {
             InfoBanner(
                 number = offset + index + 1,
                 c = playCh,
@@ -550,18 +603,53 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 screenLabel = screenMode.label,
                 showControls = !showList,
                 controlsFocus = controlsFocus,
+                qualityFocus = qualityFocus,
+                menuFocus = menuFocus,
+                popoverFocus = popoverFocus,
+                popover = popover,
+                onPopoverFocusChanged = { popoverFocused = it },
+                qualityOptions = if (hasQualities) qualityLabels else listOf(
+                    when { videoHeight > 0 -> "${videoHeight}p"; else -> "Auto" }
+                ),
+                qualitySelected = if (hasQualities) variantIdx else 0,
+                format = format,
+                playingInfo = "Tocando: " + (playing ?: "conectando…") + (if (videoHeight > 0) " · ${videoHeight}p" else ""),
+                sleepLabel = if (sleepEndAt != null) "${sleep.label} (faltam ${sleepRemainingLabel(sleepEndAt!! - nowMs)})" else sleep.label,
+                audioTracks = audioTracks,
+                textTracks = textTracks,
                 onControlsFocusChanged = { controlsFocused = it },
                 onTogglePlay = { if (exoPlayer.isPlaying) exoPlayer.pause() else reconnect(); bannerNow() },
-                onChannels = { showList = true },
-                onSources = { section -> sourcesSection = section; showSources = true },
+                onChannels = { popover = null; showList = true },
+                onQualityToggle = { togglePopover(LpPopover.QUALITY) },
+                onQualityPick = { i -> if (hasQualities) chooseQuality(i); closePopover(qualityFocus) },
+                onCycleScreen = {
+                    val next = LiveScreenMode.entries[(LiveScreenMode.entries.indexOf(screenMode) + 1) % LiveScreenMode.entries.size]
+                    screenMode = next; AppSettings.liveScreenMode = next.key; bannerNow()
+                },
+                onMenuToggle = { togglePopover(LpPopover.MENU) },
+                onFormatPick = { f -> format = f; closePopover(menuFocus) },
+                onCycleSleep = {
+                    val next = SleepOption.cycle(sleep, allowEndOfEpisode = false)
+                    sleep = next
+                    sleepEndAt = if (next.minutes > 0) System.currentTimeMillis() + next.minutes * 60_000L else null
+                    nowMs = System.currentTimeMillis(); bannerNow()
+                },
+                onReload = { retryCount = 0; if (attempt == 0) reconnect() else attempt = 0; closePopover(menuFocus) },
+                onOpenAudio = { popover = LpPopover.AUDIO; bannerNow(); if (popoverFocused) popoverFocusTick++ },
+                onOpenSubtitles = { popover = LpPopover.SUBTITLES; bannerNow(); if (popoverFocused) popoverFocusTick++ },
+                onAudioPick = { opt -> applyAudioTrack(exoPlayer, opt.groupIndex, opt.trackIndex); closePopover(menuFocus) },
+                onTextPick = { opt ->
+                    if (opt == null) applyTextTrack(exoPlayer, null, null) else applyTextTrack(exoPlayer, opt.groupIndex, opt.trackIndex)
+                    closePopover(menuFocus)
+                },
                 onGuide = { openGuide() },
-                onNextChannel = { zap(+1) },
+                onNextChannel = { zap(+1); bannerNow() },
                 onZap = { delta -> controlsFocused = false; runCatching { rootFocus.requestFocus() }; zap(delta) },
             )
         }
 
         // topo do overlay: logo pequena à esquerda; AO VIVO + relógio (+ selos) à direita
-        if ((showBanner || showList || showSources || showGuide) && errorMsg == null) {
+        if ((showBanner || showList || showGuide) && errorMsg == null) {
             Row(
                 Modifier.align(Alignment.TopStart).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))
@@ -570,9 +658,6 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             ) {
                 LpLogo()
                 Spacer(Modifier.weight(1f))
-                if (bitrate > 0) { TopBadge("%.1f Mbps".format(bitrate / 1_000_000f), Color(0xFF4ADE80)); Spacer(Modifier.width(6.dp)) }
-                playing?.let { TopBadge("FLUXO $it", Color.White); Spacer(Modifier.width(6.dp)) }
-                if (videoHeight > 0) { TopBadge("${videoHeight}p", Color.White); Spacer(Modifier.width(6.dp)) }
                 sleepEndAt?.let { TopBadge("Desliga em ${sleepRemainingLabel(it - nowMs)}", Color(0xFFFACC15)); Spacer(Modifier.width(6.dp)) }
                 Row(
                     Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0xCC1A0505)).border(1.dp, Color(0x66EF4444), RoundedCornerShape(999.dp))
@@ -678,60 +763,6 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             }
         }
 
-        if (showSources) {
-            Column(
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 14.dp, horizontal = 14.dp).width(322.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(Color(0xE60B0B22)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp))
-                    .onPreviewKeyEvent { ev ->
-                        if (ev.type == KeyEventType.KeyDown && ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT) { showSources = false; bannerNow(); true } else false
-                    }
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text("Opções do canal", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Light)
-                Text(if (hasQualities) LiveQuality.displayName(current.name) else current.name, color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-                if (hasQualities) {
-                    LpSectionTitle("QUALIDADE")
-                    qualityLabels.forEachIndexed { i, l ->
-                        PanelOption(l, selected = variantIdx == i, modifier = if (i == 0 && sourcesSection == SourcesSection.QUALITY) Modifier.focusRequester(sourcesFocus) else Modifier) { chooseQuality(i) }
-                    }
-                    Text("A qualidade escolhida fica lembrada para este canal.", color = HugoColors.TextDim, fontSize = 11.sp)
-                    Spacer(Modifier.height(8.dp))
-                }
-                LpSectionTitle("FONTE")
-                LiveFormat.entries.forEachIndexed { i, f ->
-                    PanelOption(f.label, selected = format == f, modifier = if (i == 0 && !hasQualities && sourcesSection == SourcesSection.QUALITY) Modifier.focusRequester(sourcesFocus) else Modifier) { format = f }
-                }
-                Text(
-                    "Tocando: " + (playing ?: "conectando…") +
-                        (if (videoHeight > 0) " · ${videoHeight}p" else ""),
-                    color = HugoColors.TextMuted, fontSize = 11.sp,
-                )
-                Spacer(Modifier.height(8.dp))
-                LpSectionTitle("TELA")
-                LiveScreenMode.entries.forEachIndexed { i, m ->
-                    PanelOption(m.label, selected = screenMode == m, modifier = if (i == 0 && sourcesSection == SourcesSection.SCREEN) Modifier.focusRequester(sourcesFocus) else Modifier) { screenMode = m; AppSettings.liveScreenMode = m.key }
-                }
-                Spacer(Modifier.height(8.dp))
-                LpSectionTitle("DESLIGAR EM")
-                SleepOption.entries.filter { it != SleepOption.END_OF_EPISODE }.forEach { o ->
-                    PanelOption(
-                        if (o == sleep && sleepEndAt != null) "${o.label} (faltam ${sleepRemainingLabel(sleepEndAt!! - nowMs)})" else o.label,
-                        selected = sleep == o,
-                    ) {
-                        sleep = o
-                        sleepEndAt = if (o.minutes > 0) System.currentTimeMillis() + o.minutes * 60_000L else null
-                        nowMs = System.currentTimeMillis()
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                PanelOption("Recarregar canal", selected = false) { retryCount = 0; if (attempt == 0) reconnect() else attempt = 0; showSources = false }
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-
         if (showGuide) {
             // guia/EPG do canal atual: programas de agora em diante, focáveis p/ rolar no D-pad
             Column(
@@ -791,8 +822,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     }
 }
 
-/** Seção do painel de opções do canal que deve receber o foco ao abrir. */
-private enum class SourcesSection { QUALITY, SCREEN }
+/** Seletor pequeno sobre a barra de controles (substitui o antigo painel lateral de opções). */
+private enum class LpPopover { QUALITY, MENU, AUDIO, SUBTITLES }
 
 // ---------- sistema visual local (mockup player ao vivo): vidro escuro, violeta→rosa/ciano ----------
 private val LpViolet = Color(0xFF7C3AED)
@@ -841,7 +872,7 @@ private fun LpGlassFocus(
                     else -> Modifier.background(Color(0x1AFFFFFF))
                 }
             )
-            .border(if (focused) 1.5.dp else 1.dp, if (focused) Color(0xE6FFFFFF) else Color(0x2EFFFFFF), shape)
+            .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color(0x2EFFFFFF), shape)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
     ) { content(focused) }
 }
@@ -863,15 +894,51 @@ private fun LpSectionTitle(text: String) {
     Text(text, color = Color(0xFFA78BFA), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
 }
 
+/** Chip de escolha lado a lado no seletor pequeno (qualidade/fonte/áudio/legenda). */
 @Composable
-private fun PanelOption(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun LpChip(label: String, selected: Boolean, compact: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     LpGlassFocus(
         onClick = onClick, selected = selected, shape = RoundedCornerShape(11.dp),
-        modifier = modifier.fillMaxWidth().height(44.dp),
+        modifier = modifier.height(if (compact) 40.dp else 44.dp),
     ) { focused ->
-        Row(Modifier.fillMaxSize().padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (selected) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(17.dp))
+        Row(
+            Modifier.fillMaxHeight().padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selected) {
+                Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(
+                label, color = Color.White, fontSize = 14.sp,
+                fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Linha do Menu pequeno: ícone + nome + valor atual (clicar age na hora ou abre o seletor da faixa). */
+@Composable
+private fun LpMenuRow(
+    icon: ImageVector, label: String, value: String?, compact: Boolean,
+    modifier: Modifier = Modifier, chevron: Boolean = false, onClick: () -> Unit,
+) {
+    LpGlassFocus(
+        onClick = onClick, shape = RoundedCornerShape(11.dp),
+        modifier = modifier.fillMaxWidth().height(if (compact) 40.dp else 44.dp),
+    ) { focused ->
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (focused) Color.White else LpCyan, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+            value?.let {
+                Text(it, color = if (focused) Color.White else Color(0xFFC4B5FD), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (chevron) {
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Default.ChevronRight, null, tint = HugoColors.TextMuted, modifier = Modifier.size(17.dp))
+            }
         }
     }
 }
@@ -922,12 +989,13 @@ private fun LpControl(
     label: String,
     value: String? = null,
     primary: Boolean = false,
+    selected: Boolean = false,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     LpGlassFocus(
-        onClick = onClick, primary = primary, shape = RoundedCornerShape(14.dp),
+        onClick = onClick, primary = primary, selected = selected, shape = RoundedCornerShape(14.dp),
         modifier = modifier.height(if (compact) 52.dp else 62.dp),
     ) {
         Column(
@@ -952,10 +1020,12 @@ private fun LpControl(
 }
 
 /**
- * Overlay inferior do player ao vivo: nome do canal, programa atual/próximo (EPG) e a
- * fileira completa de controles reais — Pausar/Retomar, Canais, Qualidade (lembrada),
- * Tela/Fonte, Guia e Próximo canal. Toque clica; no D-pad, OK foca a fileira e ←→ navega.
- * Em altura de celular paisagem (compact) tudo encolhe para caber sem cortar embaixo.
+ * Overlay inferior do player ao vivo: nome do canal, programa atual/próximo (EPG) e a barra
+ * compacta de controles exposta — Pausar/Retomar, Canais, Qualidade (seletor pequeno sobre a
+ * barra, escolha lembrada), Tela (cicla o modo no clique), Guia, Próx. canal e Menu (fonte,
+ * desligar, recarregar e áudio/legenda só se o canal tiver faixa embutida). Toque clica direto;
+ * no D-pad, OK foca a fileira, ←→ navega e ▲ entra no seletor aberto. Sem painel lateral:
+ * o seletor flutua sobre a barra sem empurrar o overlay (celular paisagem não corta).
  */
 @Composable
 private fun InfoBanner(
@@ -963,8 +1033,17 @@ private fun InfoBanner(
     endPadding: androidx.compose.ui.unit.Dp,
     compact: Boolean,
     title: String, isPlaying: Boolean, qualityLabel: String, screenLabel: String,
-    showControls: Boolean, controlsFocus: FocusRequester, onControlsFocusChanged: (Boolean) -> Unit,
-    onTogglePlay: () -> Unit, onChannels: () -> Unit, onSources: (SourcesSection) -> Unit,
+    showControls: Boolean, controlsFocus: FocusRequester, qualityFocus: FocusRequester,
+    menuFocus: FocusRequester, popoverFocus: FocusRequester, popover: LpPopover?,
+    onPopoverFocusChanged: (Boolean) -> Unit,
+    qualityOptions: List<String>, qualitySelected: Int, format: LiveFormat, playingInfo: String,
+    sleepLabel: String, audioTracks: List<TrackOption>, textTracks: List<TrackOption>,
+    onControlsFocusChanged: (Boolean) -> Unit,
+    onTogglePlay: () -> Unit, onChannels: () -> Unit,
+    onQualityToggle: () -> Unit, onQualityPick: (Int) -> Unit, onCycleScreen: () -> Unit,
+    onMenuToggle: () -> Unit, onFormatPick: (LiveFormat) -> Unit, onCycleSleep: () -> Unit,
+    onReload: () -> Unit, onOpenAudio: () -> Unit, onOpenSubtitles: () -> Unit,
+    onAudioPick: (TrackOption) -> Unit, onTextPick: (TrackOption?) -> Unit,
     onGuide: () -> Unit, onNextChannel: () -> Unit, onZap: (Int) -> Unit,
 ) {
     Column(
@@ -1037,18 +1116,19 @@ private fun InfoBanner(
         }
         if (showControls) {
             Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
-            // largura dividida entre os 6 controles (teto p/ TV); em tela estreita a fileira rola
+            // largura dividida entre os 7 controles (teto p/ TV); em tela estreita a fileira rola
             // na horizontal em vez de cortar botão — toque arrasta, D-pad rola ao focar.
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val gap = 8.dp
-                val btn = ((maxWidth - gap * 5) / 6).coerceIn(96.dp, 168.dp)
+                val btn = ((maxWidth - gap * 6) / 7).coerceIn(88.dp, 150.dp)
                 Row(
                     Modifier.fillMaxWidth()
-                        .then(if (btn * 6 + gap * 5 > maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                        .then(if (btn * 7 + gap * 6 > maxWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
                         .onFocusChanged { onControlsFocusChanged(it.hasFocus) }
                         .onPreviewKeyEvent { ev ->
-                            // ▲▼ com foco na fileira: sai dos controles e zapeia (igual ao player sem foco)
-                            if (ev.type != KeyEventType.KeyDown) false else when (ev.key.nativeKeyCode) {
+                            // ▲▼ com foco na fileira e sem seletor aberto: sai dos controles e zapeia.
+                            // Com seletor aberto, ▲ sobe para ele (navegação espacial normal).
+                            if (ev.type != KeyEventType.KeyDown || popover != null) false else when (ev.key.nativeKeyCode) {
                                 AndroidKeyEvent.KEYCODE_DPAD_UP -> { onZap(-1); true }
                                 AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { onZap(+1); true }
                                 else -> false
@@ -1068,14 +1148,16 @@ private fun InfoBanner(
                         Icons.AutoMirrored.Filled.PlaylistPlay, "Canais", compact = compact,
                         modifier = Modifier.width(btn), onClick = onChannels,
                     )
-                    // qualidade escolhida DENTRO do player e lembrada (painel); abrir canal não pergunta de novo
+                    // qualidade: seletor pequeno sobre a barra; escolha lembrada por canal, sem perguntar ao abrir
                     LpControl(
                         Icons.Default.HighQuality, "Qualidade", value = qualityLabel, compact = compact,
-                        modifier = Modifier.width(btn), onClick = { onSources(SourcesSection.QUALITY) },
+                        selected = popover == LpPopover.QUALITY,
+                        modifier = Modifier.width(btn).focusRequester(qualityFocus), onClick = onQualityToggle,
                     )
+                    // tela: muda já no clique, ciclando os modos e mostrando o atual no botão
                     LpControl(
-                        Icons.Default.AspectRatio, "Tela/Fonte", value = screenLabel, compact = compact,
-                        modifier = Modifier.width(btn), onClick = { onSources(SourcesSection.SCREEN) },
+                        Icons.Default.AspectRatio, "Tela", value = screenLabel, compact = compact,
+                        modifier = Modifier.width(btn), onClick = onCycleScreen,
                     )
                     LpControl(
                         Icons.Default.CalendarToday, "Guia", compact = compact,
@@ -1085,16 +1167,125 @@ private fun InfoBanner(
                         Icons.Default.SkipNext, "Próx. canal", compact = compact,
                         modifier = Modifier.width(btn), onClick = onNextChannel,
                     )
+                    // menu: reúne o resto (fonte/desligar/recarregar + faixas embutidas, se houver)
+                    LpControl(
+                        Icons.Default.Menu, "Menu", compact = compact,
+                        selected = popover != null && popover != LpPopover.QUALITY,
+                        modifier = Modifier.width(btn).focusRequester(menuFocus), onClick = onMenuToggle,
+                    )
                 }
-            }
-            if (!compact) {
-                Spacer(Modifier.height(6.dp))
-                // dica em texto puro (não finge botão), só teclas que funcionam de verdade
-                Text(
-                    "OK controles · ← canais · → opções · ▲▼ trocar canal · GUIDE guia",
-                    color = HugoColors.TextDim, fontSize = 10.sp, maxLines = 1,
-                    modifier = Modifier.align(Alignment.End),
-                )
+                // seletor pequeno flutuando sobre a barra (não empurra o overlay nem ocupa metade da tela)
+                popover?.let { pop ->
+                    Box(
+                        Modifier
+                            .align(if (pop == LpPopover.QUALITY) Alignment.BottomStart else Alignment.BottomEnd)
+                            .offset(y = -(if (compact) 60.dp else 72.dp))
+                            .onFocusChanged { onPopoverFocusChanged(it.hasFocus) }
+                            // toque dentro do seletor não vaza para o vídeo (que fecharia a barra)
+                            .focusProperties { canFocus = false }
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    ) {
+                        Column(
+                            Modifier
+                                .widthIn(max = if (pop == LpPopover.MENU) (if (compact) 300.dp else 330.dp) else 560.dp)
+                                .clip(RoundedCornerShape(16.dp)).background(Color(0xF20B0B22))
+                                .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(16.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            when (pop) {
+                                LpPopover.QUALITY -> {
+                                    LpSectionTitle("QUALIDADE")
+                                    Row(
+                                        Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        qualityOptions.forEachIndexed { i, l ->
+                                            LpChip(
+                                                l, selected = i == qualitySelected, compact = compact,
+                                                modifier = if (i == qualitySelected) Modifier.focusRequester(popoverFocus) else Modifier,
+                                            ) { onQualityPick(i) }
+                                        }
+                                    }
+                                }
+                                LpPopover.AUDIO -> {
+                                    LpSectionTitle("ÁUDIO")
+                                    Row(
+                                        Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        audioTracks.forEachIndexed { i, opt ->
+                                            val focusHere = opt.selected || (i == 0 && audioTracks.none { it.selected })
+                                            LpChip(
+                                                opt.label, selected = opt.selected, compact = compact,
+                                                modifier = Modifier.widthIn(max = 230.dp)
+                                                    .then(if (focusHere) Modifier.focusRequester(popoverFocus) else Modifier),
+                                            ) { onAudioPick(opt) }
+                                        }
+                                    }
+                                }
+                                LpPopover.SUBTITLES -> {
+                                    LpSectionTitle("LEGENDAS")
+                                    Row(
+                                        Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        val noneSelected = textTracks.none { it.selected }
+                                        LpChip(
+                                            "Desligada", selected = noneSelected, compact = compact,
+                                            modifier = if (noneSelected) Modifier.focusRequester(popoverFocus) else Modifier,
+                                        ) { onTextPick(null) }
+                                        textTracks.forEach { opt ->
+                                            LpChip(
+                                                opt.label, selected = opt.selected, compact = compact,
+                                                modifier = Modifier.widthIn(max = 230.dp)
+                                                    .then(if (opt.selected) Modifier.focusRequester(popoverFocus) else Modifier),
+                                            ) { onTextPick(opt) }
+                                        }
+                                    }
+                                }
+                                LpPopover.MENU -> {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        LpSectionTitle("FONTE")
+                                        Spacer(Modifier.weight(1f))
+                                        Text(playingInfo, color = HugoColors.TextDim, fontSize = 11.sp, maxLines = 1)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        LiveFormat.entries.forEach { f ->
+                                            LpChip(
+                                                when (f) {
+                                                    LiveFormat.AUTO -> "Auto"
+                                                    LiveFormat.TS -> "TS"
+                                                    LiveFormat.HLS -> "HLS"
+                                                },
+                                                selected = f == format, compact = compact,
+                                                modifier = Modifier.weight(1f)
+                                                    .then(if (f == format) Modifier.focusRequester(popoverFocus) else Modifier),
+                                            ) { onFormatPick(f) }
+                                        }
+                                    }
+                                    // áudio/legenda só com faixa embutida de verdade no stream
+                                    if (audioTracks.size > 1) {
+                                        LpMenuRow(
+                                            Icons.Default.VolumeUp, "Áudio",
+                                            audioTracks.firstOrNull { it.selected }?.label ?: "Padrão",
+                                            compact = compact, chevron = true,
+                                        ) { onOpenAudio() }
+                                    }
+                                    if (textTracks.isNotEmpty()) {
+                                        LpMenuRow(
+                                            Icons.Default.Subtitles, "Legendas",
+                                            textTracks.firstOrNull { it.selected }?.label ?: "Desligada",
+                                            compact = compact, chevron = true,
+                                        ) { onOpenSubtitles() }
+                                    }
+                                    LpMenuRow(Icons.Default.Bedtime, "Desligar em", sleepLabel, compact = compact) { onCycleSleep() }
+                                    LpMenuRow(Icons.Default.Refresh, "Recarregar canal", null, compact = compact) { onReload() }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

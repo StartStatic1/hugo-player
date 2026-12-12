@@ -67,7 +67,9 @@ import com.hugo.player.ui.components.HugoFocusGradient
 import com.hugo.player.ui.components.HugoIconButton
 import com.hugo.player.ui.components.HugoMark
 import com.hugo.player.ui.components.HugoWordmark
-import com.hugo.player.ui.components.PosterCard
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -270,7 +272,7 @@ fun BrowseScreen(
         snapshotFlow {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             last to gridState.layoutInfo.totalItemsCount
-        }.collect { (last, count) -> if (count > 0 && last >= count - 12) vm.loadMore() }
+        }.collect { (last, count) -> if (count > 0 && last >= count - 24) vm.loadMore() }
     }
 
     Column(Modifier.fillMaxSize().hugoBackdrop()) {
@@ -316,29 +318,29 @@ fun BrowseScreen(
             )
         }
 
-        Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 8.dp, bottom = 16.dp)) {
+        // Grade densa: colunas calculadas pela largura que sobra depois das
+        // categorias (capa-alvo ~94dp) — 5–6 no celular deitado, mais na TV.
+        // A coluna de categorias encolhe fora da TV para sobrar grade.
+        BoxWithConstraints(Modifier.fillMaxSize().padding(start = 20.dp, end = 8.dp, bottom = 16.dp)) {
+            val catW = when {
+                maxWidth >= 1100.dp -> 242.dp
+                maxWidth >= 680.dp -> 212.dp
+                else -> 176.dp
+            }
+            val gridSpacing = 10.dp
+            val gridAvail = (maxWidth - catW).value - 14f - 12f // padding da grade
+            val columns = ((gridAvail + gridSpacing.value) / (94f + gridSpacing.value))
+                .toInt().coerceIn(2, 12)
+            Row(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = catState,
-                modifier = Modifier.width(242.dp).fillMaxHeight()
+                modifier = Modifier.width(catW).fillMaxHeight()
                     .clip(RoundedCornerShape(18.dp))
                     .background(HugoColors.Glass)
                     .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(18.dp)),
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                item(key = "__header") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(type.icon, null, tint = type.accent, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "CATEGORIAS", color = HugoColors.TextDim, fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
-                        )
-                    }
-                }
                 item(key = "__all") { CategoryRow("Todos", vm.allCount.takeIf { it > 0 }, vm.selectedGroup == null, type.accent) { vm.selectGroup(null) } }
                 items(vm.categories, key = { it.name }) { cat ->
                     val locked = lockTick >= 0 && AdultLock.isAdultCategory(cat.name) && AdultLock.isLocked(context)
@@ -355,11 +357,11 @@ fun BrowseScreen(
                         if (vm.query.isNotBlank()) "Nada encontrado." else "Carregando ou nenhum item nesta lista."
                     )
                     else -> LazyVerticalGrid(
-                        columns = GridCells.Adaptive(if (type == BrowseType.LIVE) 152.dp else 144.dp),
+                        columns = GridCells.Fixed(columns),
                         state = gridState,
-                        contentPadding = PaddingValues(start = 16.dp, end = 18.dp, top = 6.dp, bottom = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(13.dp),
-                        verticalArrangement = Arrangement.spacedBy(15.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 12.dp, top = 4.dp, bottom = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(vm.items, key = { _, it -> it.key }) { index, item ->
@@ -380,13 +382,66 @@ fun BrowseScreen(
                                 Unit
                             }
                             if (type == BrowseType.LIVE) LiveCard(item, playlistId, mod, click)
-                            else PosterCard(title = item.title, imageUrl = item.image, subtitle = item.subtitle, rating = null, onClick = click, modifier = mod)
+                            else CompactPosterCard(item = item, icon = type.icon, modifier = mod, onClick = click)
                         }
                         if (vm.loadingMore) item(span = { GridItemSpan(maxLineSpan) }) {
                             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), color = HugoColors.Pink, strokeWidth = 3.dp) }
                         }
                     }
                 }
+            }
+            } // Row
+        } // BoxWithConstraints
+    }
+}
+
+/**
+ * Card compacto da grade densa (filmes/séries): capa 2:3 menor, título em
+ * até 2 linhas com reticências (altura fixa p/ a fileira não desalinhar) e
+ * foco do D-pad bem visível — anel branco de 3dp desenhado POR CIMA da capa
+ * (a borda do FocusSurface fica atrás da imagem) + gradiente violeta→rosa.
+ */
+@Composable
+private fun CompactPosterCard(item: BrowseItem, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(12.dp)
+    FocusSurface(
+        onClick = onClick, modifier = modifier,
+        shape = shape, focusScale = 1.05f, focusBorderWidth = 3.dp,
+        focusedGradient = HugoFocusGradient,
+    ) { focused ->
+        Box {
+            Column {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0xFF0F1220)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, null, tint = HugoColors.Accent.copy(alpha = 0.55f), modifier = Modifier.size(30.dp))
+                    if (!item.image.isNullOrBlank()) {
+                        SubcomposeAsyncImage(
+                            model = ImageRequest.Builder(context).data(item.image).crossfade(true).size(300, 450).build(),
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Text(
+                        item.title, color = if (focused) Color.White else Color(0xFFE6EAF4),
+                        fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    item.subtitle?.let {
+                        Text(
+                            it, color = if (focused) Color.White.copy(alpha = 0.85f) else HugoColors.TextMuted,
+                            fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (focused) {
+                Box(Modifier.matchParentSize().border(3.dp, Color.White, shape))
             }
         }
     }
@@ -398,22 +453,26 @@ private fun LiveCard(item: BrowseItem, playlistId: String, modifier: Modifier, o
     val favKey = remember(item.url) { WatchHistory.contentKey(playlistId, item.url ?: "") }
     var isFav by remember { mutableStateOf(WatchHistory.isFavorite(context, favKey)) }
 
+    val shape = RoundedCornerShape(12.dp)
     FocusSurface(
         onClick = onClick, modifier = modifier,
-        shape = RoundedCornerShape(14.dp), focusScale = 1.06f, focusBorderWidth = 2.dp,
+        shape = shape, focusScale = 1.05f, focusBorderWidth = 3.dp,
         focusedGradient = HugoFocusGradient,
     ) { focused ->
         Box {
             Column {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF0F1220)).padding(10.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF0F1220)).padding(8.dp), contentAlignment = Alignment.Center) {
                     ChannelLogo(item.image, item.title, size = 96.dp, modifier = Modifier.fillMaxSize())
                 }
                 Text(
                     item.title, color = if (focused) Color.White else Color(0xFFE6EAF4),
-                    fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium,
                     maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
+            }
+            if (focused) {
+                Box(Modifier.matchParentSize().border(3.dp, Color.White, shape))
             }
             IconButton(
                 onClick = {

@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -97,7 +98,7 @@ private fun TagChip(text: String, filled: Boolean = false, outline: Color? = nul
             color = if (outline != null && !filled) outline else Color.White,
             fontSize = fontSize.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -138,7 +139,7 @@ private fun GlassButton(
     ) {
         Icon(icon, null, tint = if (focused) Color.White else iconTint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text(label, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -171,7 +172,7 @@ private fun PlayButton(
             Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(height * 0.34f))
         }
         Spacer(Modifier.width(12.dp))
-        Text(label, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, color = Color.White, fontSize = fontSize.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -190,29 +191,6 @@ private fun BackChip(onBack: () -> Unit, size: Dp = 42.dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
-private fun FooterHints() {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFFA855F7))))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        ) { Text("OK", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.width(8.dp))
-        Text("selecionar", color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.width(18.dp))
-        Box(
-            Modifier.clip(RoundedCornerShape(8.dp)).background(Glass).border(1.dp, GlassBorder, RoundedCornerShape(8.dp))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-        ) { Text("VOLTAR", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.width(8.dp))
-        Text("voltar", color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -275,7 +253,7 @@ fun MovieDetailScreen(
                 Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.Movie, null, tint = Violet.copy(alpha = 0.7f), modifier = Modifier.size(40.dp))
                     Spacer(Modifier.height(10.dp))
-                    Text(title, color = Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 4)
+                    Text(title, color = Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -298,13 +276,6 @@ fun MovieDetailScreen(
         @Composable
         fun Content(synopsisLines: Int) {
             Column(if (fillHeight) Modifier.fillMaxHeight() else Modifier) {
-                // eyebrow FILME + linha
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("FILME", color = Cyan, fontSize = (14f * fs).sp, lineHeight = (17f * fs).sp, fontWeight = FontWeight.Bold, letterSpacing = (3f * fs).sp)
-                    Spacer(Modifier.width(14.dp))
-                    Box(Modifier.width(56.dp).height(1.dp).background(Violet.copy(alpha = 0.55f)))
-                }
-                Spacer(Modifier.height((8f * s).dp))
                 Text(
                     title, color = Color.White, fontSize = titleSize.sp, lineHeight = (titleSize * 1.12f).sp,
                     fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -326,10 +297,11 @@ fun MovieDetailScreen(
                     genres?.let {
                         Text(
                             it.replace(", ", " • "), color = Muted, fontSize = (15f * fs).sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
+                        Spacer(Modifier.width(12.dp))
                     }
-                    Spacer(Modifier.weight(1f))
+                    if (genres == null) Spacer(Modifier.weight(1f))
                     if (hasDub) { TagChip("DUB", filled = true, fontSize = (12f * fs).toInt().coerceAtLeast(10)); Spacer(Modifier.width(8.dp)) }
                     if (hasLeg) TagChip("LEG", outline = Cyan, fontSize = (12f * fs).toInt().coerceAtLeast(10))
                 }
@@ -397,18 +369,14 @@ fun MovieDetailScreen(
                         Spacer(Modifier.width((16f * s).dp))
                         Icon(Icons.Default.VolumeUp, null, tint = Cyan, modifier = Modifier.size((16f * s).coerceAtLeast(13f).dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Áudio:", color = Dim, fontSize = (13f * fs).sp, maxLines = 1)
-                        Spacer(Modifier.width(5.dp))
-                        Text(if (hasDub) "Dublado" else "Original", color = Color.White, fontSize = (14f * fs).sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(if (hasDub) "Dublado" else "Original", color = Color.White, fontSize = (14f * fs).sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width((18f * s).dp))
                         Icon(Icons.Default.Subtitles, null, tint = Cyan, modifier = Modifier.size((16f * s).coerceAtLeast(13f).dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Legendas:", color = Dim, fontSize = (13f * fs).sp, maxLines = 1)
-                        Spacer(Modifier.width(5.dp))
                         Text(
                             if (hasLeg) "Português" else "—", color = Color.White, fontSize = (14f * fs).sp,
                             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 } else {
@@ -437,7 +405,7 @@ fun MovieDetailScreen(
                                 Text("Áudio:", color = Dim, fontSize = 13.sp)
                             }
                             Spacer(Modifier.height(5.dp))
-                            Text(if (hasDub) "Dublado" else "Original", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(if (hasDub) "Dublado" else "Original", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -446,7 +414,7 @@ fun MovieDetailScreen(
                                 Text("Legendas:", color = Dim, fontSize = 13.sp)
                             }
                             Spacer(Modifier.height(5.dp))
-                            Text(if (hasLeg) "Português" else "—", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(if (hasLeg) "Português" else "—", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (showFacts) {
@@ -472,7 +440,7 @@ fun MovieDetailScreen(
                                     Icon(icon, null, tint = Cyan, modifier = Modifier.size(24.dp))
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(label, color = Dim, fontSize = 12.sp, maxLines = 1)
+                                        Text(label, color = Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (i < facts.lastIndex) Spacer(Modifier.width(18.dp))
@@ -487,7 +455,7 @@ fun MovieDetailScreen(
         if (fillHeight) {
             BoxWithConstraints(Modifier.fillMaxHeight()) {
                 // altura fixa de tudo menos a sinopse; o resto vira linhas dela
-                val fixed = 17f * fs + 8f * s + titleSize * 1.12f * 2f + 14f * s +
+                val fixed = titleSize * 1.12f * 2f + 14f * s +
                     maxOf(26f * s, 22f) + 16f * s + 8f + buttonH.value +
                     (if (progress != null) 29f * s else 0f) + 16f * s +
                     maxOf(42f * s, 36f) + 6f
@@ -544,7 +512,7 @@ fun MovieDetailScreen(
                         )
                         if (showYear) {
                             s.year?.let {
-                                Text(it, color = Dim, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+                                Text(it, color = Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
                             }
                         }
                     }
@@ -554,14 +522,27 @@ fun MovieDetailScreen(
     }
 
     Box(Modifier.fillMaxSize().hugoBackdrop()) {
-        // brilho diagonal sutil + pôster bem apagado ao fundo
+        // pôster meio transparente ao fundo, desfocado e escurecido p/ leitura
+        // (blur só no Android 12+; abaixo ficam o alpha + o véu escuro)
         poster?.let { p ->
-            SubcomposeAsyncImage(model = p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.13f)
+            SubcomposeAsyncImage(
+                model = p, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().blur(16.dp)
+                    .graphicsLayer { scaleX = 1.08f; scaleY = 1.08f },
+                alpha = 0.42f,
+            )
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.linearGradient(
-                    listOf(Color(0xE6070818), Color(0xCC0A0A1E), Color(0xB31B0F33)),
+                Brush.horizontalGradient(
+                    listOf(Color(0xB3070818), Color(0x730A0A1E), Color(0x8C1B0F33)),
+                )
+            )
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Transparent, Color(0x99070818)),
                 )
             )
         )
@@ -641,7 +622,6 @@ fun MovieDetailScreen(
                             )
                         }
                     }
-                    if (screenH >= 500.dp) FooterHints()
                 } else {
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState())
@@ -668,7 +648,6 @@ fun MovieDetailScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                     }
-                    FooterHints()
                 }
             }
         }

@@ -31,7 +31,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -209,6 +211,42 @@ fun FocusSurface(
     ) {
         content(focused)
     }
+}
+
+/**
+ * Cartão de popup compacto (substitui o AlertDialog do Material, grande demais):
+ * largura limitada, altura no máximo 94% da tela (cabe no celular em paisagem,
+ * ~360dp de altura) e respiro curto. O conteúdo decide o que rola por dentro —
+ * título e botões ficam fora da área rolável de quem usa.
+ */
+@Composable
+fun HugoCompactDialog(
+    onDismissRequest: () -> Unit,
+    maxWidth: Dp = 400.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.94f).dp
+    Dialog(onDismissRequest = onDismissRequest) {
+        Column(
+            Modifier
+                .widthIn(max = maxWidth)
+                .heightIn(max = maxHeight)
+                .clip(RoundedCornerShape(16.dp))
+                .background(HugoColors.Panel)
+                .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            content = content,
+        )
+    }
+}
+
+/** Título de popup: 16sp, sem o título gigante do AlertDialog. */
+@Composable
+fun HugoDialogTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+        lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = modifier,
+    )
 }
 
 /** Painel de vidro escuro translúcido com borda fina clara (base das telas novas). */
