@@ -1,7 +1,10 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
@@ -84,19 +87,19 @@ fun MovieDetailScreen(
 
     val poster = info?.poster ?: movie.logo
 
-    Box(Modifier.fillMaxSize().background(HugoColors.Background)) {
+    Box(Modifier.fillMaxSize().hugoBackdrop()) {
         poster?.let { p ->
             SubcomposeAsyncImage(model = p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.18f)
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xCC07080F), HugoColors.Background))))
 
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 40.dp, vertical = 28.dp)) {
             HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack, label = "Voltar")
             Spacer(Modifier.height(12.dp))
 
             Row(Modifier.fillMaxWidth()) {
                 Box(
-                    Modifier.width(160.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).background(HugoColors.Card),
+                    Modifier.width(250.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)).border(1.dp, HugoColors.Accent.copy(alpha = 0.6f), RoundedCornerShape(18.dp)).background(HugoColors.Card),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (poster != null) {
@@ -107,7 +110,7 @@ fun MovieDetailScreen(
                 }
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(title, color = Color.White, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         (info?.year ?: year)?.let { Text(it, color = HugoColors.TextMuted, fontSize = 13.sp) }
@@ -129,7 +132,7 @@ fun MovieDetailScreen(
                         Text(
                             info?.overview ?: "Sinopse não encontrada.",
                             color = HugoColors.TextMuted,
-                            fontSize = 13.sp,
+                            fontSize = 17.sp, lineHeight = 25.sp,
                             maxLines = 6,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -147,11 +150,11 @@ fun MovieDetailScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = HugoColors.Accent, contentColor = Color.White),
                             interactionSource = playSrc,
                             border = if (playFocused) BorderStroke(2.dp, Color.White) else null,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 26.dp, vertical = 14.dp),
                         ) {
-                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Assistir", fontSize = 13.sp)
+                            Text("Assistir", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                         Button(
                             onClick = {
@@ -174,7 +177,7 @@ fun MovieDetailScreen(
 
             if (similar.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp))
-                Text("Semelhantes", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Semelhantes", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
                     itemsIndexed(similar, key = { i, s -> "$i:${s.id}" }) { _, s ->
@@ -189,7 +192,7 @@ fun MovieDetailScreen(
                                     else Toast.makeText(context, "\"${s.title}\" não está na sua lista", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            modifier = Modifier.width(110.dp),
+                            modifier = Modifier.width(140.dp),
                             color = Color.Transparent,
                             focusedColor = HugoColors.Accent.copy(alpha = 0.35f),
                             focusScale = 1.06f,

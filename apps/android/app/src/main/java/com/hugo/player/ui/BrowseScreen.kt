@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import androidx.compose.runtime.rememberCoroutineScope
 
 import com.hugo.player.data.MovieDedup
@@ -117,10 +119,24 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
             allCount = when (type) {
                 BrowseType.SERIES -> repo.seriesCount(playlistId, null, null)
                 BrowseType.MOVIES -> repo.mergedMovieCount(playlistId)
-                else -> repo.count(playlistId, type.dbType)
+                else -> repo.mergedLiveCount(playlistId)
             }
         }
         reload()
+        // Home abre no 1º lote: se filmes/séries ainda estão sincronizando, recarrega sozinho
+        viewModelScope.launch {
+            repo.catalogVersion.collect {
+                if (bound && (items.isEmpty() || playlistId in repo.syncing.value)) {
+                    categories = repo.getCategoriesMerged(playlistId, type.dbType)
+                    allCount = when (type) {
+                        BrowseType.SERIES -> repo.seriesCount(playlistId, null, null)
+                        BrowseType.MOVIES -> repo.mergedMovieCount(playlistId)
+                        else -> repo.mergedLiveCount(playlistId)
+                    }
+                    if (items.isEmpty()) reload()
+                }
+            }
+        }
     }
 
     fun selectGroup(group: String?) {
@@ -252,8 +268,8 @@ fun BrowseScreen(
         }.collect { (last, count) -> if (count > 0 && last >= count - 12) vm.loadMore() }
     }
 
-    Column(Modifier.fillMaxSize().background(HugoColors.Background)) {
-        Row(Modifier.fillMaxWidth().background(HugoColors.Panel).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().hugoBackdrop()) {
+        Row(Modifier.fillMaxWidth().background(Color(0xCC14142E)).padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
             Spacer(Modifier.width(12.dp))
             Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(type.accent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
@@ -261,7 +277,7 @@ fun BrowseScreen(
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(type.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text(type.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(if (vm.initialLoading) "Carregando..." else "${nf.format(vm.total)} ${type.unit}", color = HugoColors.TextMuted, fontSize = 11.sp)
             }
             Spacer(Modifier.width(20.dp))
@@ -288,7 +304,7 @@ fun BrowseScreen(
         }
 
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(state = catState, modifier = Modifier.width(190.dp).fillMaxHeight().background(HugoColors.Panel), contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(state = catState, modifier = Modifier.width(230.dp).fillMaxHeight().background(Color(0xB314142E)), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "__all") { CategoryRow("Todos", vm.allCount.takeIf { it > 0 }, vm.selectedGroup == null, type.accent) { vm.selectGroup(null) } }
                 items(vm.categories, key = { it.name }) { cat ->
                     val locked = lockTick >= 0 && AdultLock.isAdultCategory(cat.name) && AdultLock.isLocked(context)
@@ -302,10 +318,10 @@ fun BrowseScreen(
                 when {
                     vm.initialLoading && vm.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = type.accent) }
                     vm.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(if (vm.query.isNotBlank()) "Nada encontrado." else "Nenhum item.", color = HugoColors.TextMuted, textAlign = TextAlign.Center)
+                        Text(if (vm.query.isNotBlank()) "Nada encontrado." else "Carregando ou nenhum item nesta lista.", color = HugoColors.TextMuted, fontSize = 17.sp, textAlign = TextAlign.Center)
                     }
                     else -> LazyVerticalGrid(
-                        columns = GridCells.Adaptive(if (type == BrowseType.LIVE) 128.dp else 122.dp),
+                        columns = GridCells.Adaptive(if (type == BrowseType.LIVE) 150.dp else 142.dp),
                         state = gridState,
                         contentPadding = PaddingValues(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

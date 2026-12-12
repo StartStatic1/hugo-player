@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -98,7 +100,7 @@ private fun LicenseBlockedScreen(s: LicenseGuard.Snapshot, checking: Boolean, on
         Triple("lifetime", "Premium Vitalício", "R$ 119,90"),
     )
 
-    Box(Modifier.fillMaxSize().background(HugoColors.Background), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().hugoBackdrop(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 600.dp).padding(24.dp)
                 .background(HugoColors.Card, RoundedCornerShape(20.dp))

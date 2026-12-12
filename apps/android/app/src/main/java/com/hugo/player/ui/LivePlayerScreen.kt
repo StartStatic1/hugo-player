@@ -451,11 +451,11 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 CircularProgressIndicator(color = HugoColors.Accent)
                 vpnNotice?.let {
                     Spacer(Modifier.height(10.dp))
-                    Text(it, color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color(0xFF12141C), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
+                    Text(it, color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color(0xE614142E), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
                 }
                 if (retryCount > 0 && vpnNotice == null) {
                     Spacer(Modifier.height(10.dp))
-                    Text("Reconectando… ($retryCount)", color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color(0xFF12141C), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
+                    Text("Reconectando… ($retryCount)", color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color(0xE614142E), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
         }
@@ -488,7 +488,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         if (digits.isNotEmpty()) {
             Text(
                 digits, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.TopCenter).padding(28.dp).background(Color(0xFF12141C), RoundedCornerShape(12.dp))
+                modifier = Modifier.align(Alignment.TopCenter).padding(28.dp).background(Color(0xE614142E), RoundedCornerShape(12.dp))
                     .border(2.dp, HugoColors.Accent, RoundedCornerShape(12.dp)).padding(horizontal = 18.dp, vertical = 6.dp),
             )
         }
@@ -605,7 +605,7 @@ private fun InfoBanner(
     title: String = c.name, qualities: List<String> = emptyList(), qualityIdx: Int = 0, onQuality: (Int) -> Unit = {},
 ) {
     Row(
-        modifier.padding(24.dp).fillMaxWidth().background(Color(0xFF12141C), RoundedCornerShape(14.dp))
+        modifier.padding(28.dp).fillMaxWidth().background(Color(0xE614142E), RoundedCornerShape(20.dp))
             .border(1.dp, Color(0xFF2A3148), RoundedCornerShape(14.dp)).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -615,7 +615,7 @@ private fun InfoBanner(
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(10.dp))
                 qualityChips(c, videoHeight, playing).forEach {
                     Text(it, color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(end = 4.dp).border(1.dp, HugoColors.Accent, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
@@ -663,7 +663,7 @@ private fun InfoBanner(
 private fun TopBadge(text: String, color: Color) {
     Text(
         text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.background(Color(0xFF12141C), RoundedCornerShape(8.dp))
+        modifier = Modifier.background(Color(0xE614142E), RoundedCornerShape(8.dp))
             .border(1.dp, Color(0xFF2A3148), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
@@ -682,7 +682,7 @@ private fun LiveError(msg: String, onRetry: () -> Unit, onNext: () -> Unit, modi
     val focus = remember { FocusRequester() }
     LaunchedEffect(msg) { delay(80); runCatching { focus.requestFocus() } }
     Column(
-        modifier.widthIn(max = 520.dp).background(Color(0xFF12141C), RoundedCornerShape(14.dp)).padding(20.dp),
+        modifier.widthIn(max = 520.dp).background(Color(0xE614142E), RoundedCornerShape(14.dp)).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(msg, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)

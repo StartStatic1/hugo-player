@@ -35,16 +35,22 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 
 object HugoColors {
-    val Background = Color(0xFF07080F)
-    val Panel = Color(0xFF12141C)
-    val Card = Color(0xFF151827)
-    val CardAlt = Color(0xFF1E2236)
+    val Background = Color(0xFF0A0A1E)
+    val Panel = Color(0xFF14142E)
+    val Card = Color(0xFF171736)
+    val CardAlt = Color(0xFF22224A)
     val Accent = Color(0xFF8B5CF6)
     val Pink = Color(0xFFEC4899)
     val Cyan = Color(0xFF06B6D4)
     val TextMuted = Color(0xFF94A3B8)
     val TextDim = Color(0xFF64748B)
 }
+
+/** Fundo Direção B na cor original: navy profundo com brilho violeta/rosa/ciano. */
+val HugoBackdrop = Brush.linearGradient(
+    listOf(Color(0xFF191238), Color(0xFF0A0A1E), Color(0xFF071826))
+)
+fun Modifier.hugoBackdrop(): Modifier = this.background(HugoBackdrop)
 
 /**
  * Superfície clicável e focável por D-pad: escala e borda ao receber foco.
@@ -82,7 +88,7 @@ fun FocusSurface(
                     else -> color
                 }
             )
-            .border(focusBorderWidth, if (focused) focusBorderColor else Color.Transparent, shape)
+            .border(focusBorderWidth, if (focused) focusBorderColor else Color(0x26FFFFFF), shape)
             .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
             .then(
                 if (onLongClick != null) Modifier.combinedClickable(interactionSource = interaction, indication = null, onLongClick = onLongClick, onClick = onClick)
@@ -209,14 +215,14 @@ fun CategoryRow(name: String, count: Int?, selected: Boolean, accent: Color, onC
         color = HugoColors.CardAlt,
         focusedColor = accent.copy(alpha = 0.55f),
         focusScale = 1.02f,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.fillMaxWidth().height(44.dp)
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().height(50.dp)
     ) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(name, color = Color.White, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             count?.let { Text("$it", color = if (selected) Color.White else HugoColors.TextMuted, fontSize = 11.sp) }
         }
     }

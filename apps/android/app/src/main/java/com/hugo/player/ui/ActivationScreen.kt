@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -49,7 +51,7 @@ fun ActivationScreen(onActivated: (String, String) -> Unit) {
     LaunchedEffect(registered) { if (registered == true) runCatching { continueFocus.requestFocus() } }
 
     Row(
-        Modifier.fillMaxSize().background(HugoColors.Background).verticalScroll(rememberScrollState()).padding(40.dp),
+        Modifier.fillMaxSize().hugoBackdrop().verticalScroll(rememberScrollState()).padding(40.dp),
         horizontalArrangement = Arrangement.spacedBy(40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -12,15 +12,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,13 +47,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hugo.player.data.CatalogRepository
+import com.hugo.player.data.DeviceIdentity
+import com.hugo.player.data.LicenseRepository
+import com.hugo.player.data.LicenseStatus
 import com.hugo.player.data.PlaylistRepository
 import com.hugo.player.data.SeriesEpisodes
 import com.hugo.player.data.WatchHistory
 import com.hugo.player.player.PlaybackRequest
 import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
-import com.hugo.player.ui.components.HugoLogo
+import com.hugo.player.ui.components.hugoBackdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -61,22 +68,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// 3 cores bem diferentes: vermelho (ao vivo), violeta (filmes), verde-água (séries)
 private val LiveBrush = Brush.linearGradient(listOf(Color(0xFF6D28D9), Color(0xFFEC4899)))
 private val MoviesBrush = Brush.linearGradient(listOf(Color(0xFFEC4899), Color(0xFF8B5CF6)))
 private val SeriesBrush = Brush.linearGradient(listOf(Color(0xFF0891B2), Color(0xFF6D28D9)))
-
-private val ShortcutPlaylists = Color(0xFFA78BFA)
-private val ShortcutFavorites = Color(0xFFF472B6)
-private val ShortcutRefresh = Color(0xFF2DD4BF)
-private val ShortcutSettings = Color(0xFF94A3B8)
+private val PanelColor = Color(0xCC171736)
 
 /**
- * Home: topo (logo, playlist em uso = botão "Trocar", relógio), 3 cartões grandes
- * TV ao Vivo / Filmes / Séries, "Continuar assistindo" (uma série = um cartão; segurar OK remove)
- * Favoritos/Playlists (cartões médios), atalhos no topo (Atualizar, Playlist, Ajustes) e rodapé com o vencimento.
- * D-pad: topo → cartões grandes → Favoritos/Playlists → Continuar assistindo; foco inicial em "TV ao Vivo".
- * Rotas emitidas: live, movies, series, playlists, settings, refresh, favorites.
+ * Home Direção B na cor original do Hugo: logo grande + tiles à esquerda,
+ * painel Minha Playlist e cartão Plano VIP (licença do PLAYER) à direita.
+ * Contagens recarregam a cada etapa da sincronização (a Home abre no 1º lote,
+ * quando só canais chegaram — filmes/séries entram sozinhos, sem Atualizar).
  */
 @Composable
 fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) -> Unit, onPlay: (PlaybackRequest) -> Unit) {
@@ -87,17 +88,24 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
     fun loadContinue() = WatchHistory.groupContinue(WatchHistory.listContinue(context, playlistId))
     var continueItems by remember { mutableStateOf(loadContinue()) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val syncedAt = remember(playlistId) { PlaylistRepository.syncedAt(context, playlistId) }
-    // vencimento: confere em segundo plano (consulta leve) se nunca viu ou tem mais de 12 h
+    val syncing by repo.syncing.collectAsState()
+    val catalogVersion by repo.catalogVersion.collectAsState()
+    val isSyncing = playlistId in syncing
+    val syncedAt = remember(playlistId, catalogVersion) { PlaylistRepository.syncedAt(context, playlistId) }
     val expiryVersion by com.hugo.player.data.ListExpiry.version.collectAsState()
     val expiry = remember(playlistId, expiryVersion) { com.hugo.player.data.ListExpiry.get(context, playlistId) }
     LaunchedEffect(playlistId) { com.hugo.player.data.ListExpiry.refreshIfStale(context, playlistId, LiveTvCache.playlistUrl) }
+    var license by remember { mutableStateOf<LicenseStatus?>(null) }
+    LaunchedEffect(Unit) {
+        val id = DeviceIdentity.get(context)
+        license = runCatching { LicenseRepository.status(id.deviceId, id.deviceKey) }.getOrNull()
+    }
     val favCount = remember(playlistId) { runCatching { WatchHistory.listFavorites(context).count { it.playlistId == playlistId } }.getOrDefault(0) }
     val liveFocus = remember { FocusRequester() }
     var menuFor by remember { mutableStateOf<WatchHistory.ProgressItem?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(playlistId) {
+    LaunchedEffect(playlistId, catalogVersion) {
         counts = Triple(repo.mergedLiveCount(playlistId), repo.mergedMovieCount(playlistId), repo.seriesCount(playlistId, null, null))
         continueItems = loadContinue()
     }
@@ -106,21 +114,19 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
         while (true) { delay(30_000); now = System.currentTimeMillis() }
     }
     val nf = remember { NumberFormat.getIntegerInstance(Locale("pt", "BR")) }
-    // playlist toda vazia (download falhou / nunca atualizou): os cartões levam para "Atualizar"
     val allEmpty = counts.first == 0 && counts.second == 0 && counts.third == 0
-    fun countLabel(n: Int, unit: String) = when {
-        n < 0 -> " "
+    fun countLabel(n: Int, unit: String, fallback: String) = when {
+        n < 0 || (isSyncing && n == 0) -> "Carregando…"
         allEmpty -> "Vazio · toque para atualizar"
         n == 0 -> "Vazio"
         else -> "${nf.format(n)} $unit"
     }
-    fun tileClick(route: String) = onNavigate(if (allEmpty) "refresh" else route)
+    fun tileClick(route: String) = onNavigate(if (allEmpty && !isSyncing) "refresh" else route)
 
     fun openContinue(item: WatchHistory.ProgressItem) {
         if (opening != null) return
         val base = PlaybackRequest(url = item.url, title = item.title, subtitle = item.subtitle, isLive = false, playlistId = item.playlistId, logo = item.logo)
         if (!WatchHistory.isEpisode(item)) { onPlay(base); return }
-        // episódio: monta a fila dos próximos para o "próximo episódio automático" (sem rede/demora: abre só ele)
         opening = item.key
         scope.launch {
             val job = CoroutineScope(Dispatchers.IO).async {
@@ -137,107 +143,156 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
         }
     }
 
-    Column(
-        Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF110E24), HugoColors.Background)))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 32.dp, vertical = 20.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HugoLogo(markSize = 40.dp, textSize = 24.sp)
-            Spacer(Modifier.width(18.dp))
-            // playlist em uso: clicar troca de playlist
-            FocusSurface(
-                onClick = { onNavigate("playlists") },
-                shape = RoundedCornerShape(50),
-                color = Color(0x1FFFFFFF),
-                focusedColor = ShortcutPlaylists.copy(alpha = 0.30f),
-                focusBorderColor = ShortcutPlaylists,
-                focusScale = 1.03f,
-            ) { focused ->
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, null, tint = ShortcutPlaylists, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text(playlistName, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Rounded.SwapHoriz, null, tint = if (focused) Color.White else HugoColors.TextMuted, modifier = Modifier.size(16.dp))
-                    if (focused) {
-                        Spacer(Modifier.width(4.dp))
-                        Text("Trocar", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    @Composable
+    fun PanelRow(label: String, value: String, valueColor: Color = Color.White, big: Boolean = false) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = HugoColors.TextMuted, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(value, color = valueColor, fontSize = if (big) 24.sp else 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        HorizontalDivider(color = Color(0x1FFFFFFF))
+    }
+
+    @Composable
+    fun PlaylistPanel(modifier: Modifier) {
+        Column(modifier.clip(RoundedCornerShape(18.dp)).background(PanelColor).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(18.dp)).padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(HugoColors.Accent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, null, tint = Color(0xFFC4B5FD), modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Minha Playlist", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(playlistName, color = HugoColors.TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Rounded.ChevronRight, null, tint = HugoColors.TextMuted)
+            }
+            Spacer(Modifier.height(10.dp))
+            PanelRow("Status:", when { isSyncing -> "● Atualizando…"; allEmpty -> "● Vazia"; else -> "● Conectada" },
+                if (isSyncing) Color(0xFFF59E0B) else if (allEmpty) Color(0xFFF59E0B) else Color(0xFF34D399))
+            PanelRow("Canais:", if (counts.first < 0) "…" else nf.format(counts.first), big = true)
+            PanelRow("Filmes:", if (counts.second < 0 || (isSyncing && counts.second == 0)) "…" else nf.format(counts.second), big = true)
+            PanelRow("Séries:", if (counts.third < 0 || (isSyncing && counts.third == 0)) "…" else nf.format(counts.third), big = true)
+            PanelRow("Vencimento da lista:", expiry?.label?.removePrefix("Lista ")?.removePrefix("vence em ")?.let { it.replaceFirstChar { c -> c.uppercase() } } ?: "—")
+            PanelRow("Atualizada:", syncedAt?.let { DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")) } ?: "—")
+            Spacer(Modifier.height(14.dp))
+            FocusSurface(onClick = { onNavigate("refresh") }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(12.dp), color = Color.Transparent, focusScale = 1.02f) { focused ->
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(HugoColors.Accent, HugoColors.Pink))), contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isSyncing) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                        else Icon(Icons.Rounded.Refresh, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (isSyncing) "Atualizando lista…" else "Atualizar lista", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     }
+                    if (focused) Box(Modifier.fillMaxSize().border(3.dp, Color.White, RoundedCornerShape(12.dp)))
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(now)), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(SimpleDateFormat("EEE, d 'de' MMM", Locale("pt", "BR")).format(Date(now)), color = HugoColors.TextMuted, fontSize = 12.sp)
-            }
-            Spacer(Modifier.width(18.dp))
-            // atalhos do topo (canto direito): ícone + rótulo curto
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TopAction("Atualizar", Icons.Rounded.Refresh, ShortcutRefresh) { onNavigate("refresh") }
-                TopAction("Trocar", Icons.Rounded.SwapHoriz, ShortcutPlaylists) { onNavigate("playlists") }
-                TopAction("Ajustes", Icons.Rounded.Settings, ShortcutSettings) { onNavigate("settings") }
-            }
         }
+    }
 
-        Spacer(Modifier.height(24.dp))
-
-
-        // Direção B (teste): Minha Playlist + Plano VIP, cor original do Hugo
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-            FocusSurface(onClick = { onNavigate("playlists") }, modifier = Modifier.weight(1.4f).height(118.dp), shape = RoundedCornerShape(16.dp), color = Color(0x14FFFFFF), focusedColor = HugoColors.Accent.copy(alpha = 0.25f), focusBorderColor = HugoColors.Accent, focusScale = 1.02f) { _ ->
-                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, null, tint = HugoColors.Accent, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Minha Playlist", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.weight(1f))
-                        Text(if (allEmpty) "● Vazia" else "● Conectada", color = if (allEmpty) Color(0xFFF59E0B) else Color(0xFF34D399), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Text(playlistName, color = HugoColors.TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    @Composable
+    fun LicenseCard(modifier: Modifier) {
+        val lic = license
+        Column(modifier.clip(RoundedCornerShape(18.dp)).background(PanelColor).border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(18.dp)).padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.WorkspacePremium, null, tint = Color(0xFFFACC15), modifier = Modifier.size(36.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Plano VIP", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        listOfNotNull(
-                            counts.first.takeIf { it >= 0 }?.let { "${nf.format(it)} canais" },
-                            counts.second.takeIf { it >= 0 }?.let { "${nf.format(it)} filmes" },
-                            counts.third.takeIf { it >= 0 }?.let { "${nf.format(it)} séries" },
-                            syncedAt?.let { "atualizada " + DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")) },
-                        ).joinToString("  ·  "),
-                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        when {
+                            lic == null -> "Licença do Hugo Player"
+                            lic.plan == "lifetime" && lic.type == "premium" -> "Vitalício · sem vencimento"
+                            lic.expiresAt != null -> "Licença vence em " + lic.validityLabel().removePrefix("Válido até ")
+                            else -> lic.label()
+                        },
+                        color = HugoColors.TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Box(Modifier.clip(RoundedCornerShape(50)).background(HugoColors.Accent).padding(horizontal = 14.dp, vertical = 5.dp)) {
+                    Text(if (lic?.active == true) "VIP" else "TESTE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                }
             }
-            FocusSurface(onClick = { onNavigate("refresh") }, modifier = Modifier.weight(1f).height(118.dp), shape = RoundedCornerShape(16.dp), color = Color(0x14FFFFFF), focusedColor = Color(0xFFEC4899).copy(alpha = 0.25f), focusBorderColor = Color(0xFFEC4899), focusScale = 1.02f) { _ ->
-                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Plano VIP", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.weight(1f))
-                        Icon(Icons.Rounded.Refresh, null, tint = ShortcutRefresh, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                FocusSurface(onClick = { onNavigate("settings") }, modifier = Modifier.width(170.dp).height(48.dp), shape = RoundedCornerShape(12.dp), color = Color.Transparent, focusedColor = HugoColors.Accent.copy(alpha = 0.35f), focusBorderColor = HugoColors.Pink, focusScale = 1.03f) { _ ->
+                    Row(Modifier.fillMaxSize().border(1.5.dp, HugoColors.Pink, RoundedCornerShape(12.dp)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Renovar", color = Color(0xFFF9A8D4), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.ChevronRight, null, tint = Color(0xFFF9A8D4))
                     }
-                    Text(expiry?.label ?: "Validade da lista", color = HugoColors.TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Atualizar lista", color = Color(0xFF22D3EE), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-            MainTile("TV ao Vivo", countLabel(counts.first, "canais"), Icons.Rounded.LiveTv, LiveBrush, Modifier.weight(1f).focusRequester(liveFocus)) { tileClick("live") }
-            MainTile("Filmes", countLabel(counts.second, "filmes"), Icons.Rounded.Movie, MoviesBrush, Modifier.weight(1f)) { tileClick("movies") }
-            MainTile("Séries", countLabel(counts.third, "séries"), Icons.Rounded.Subscriptions, SeriesBrush, Modifier.weight(1f)) { tileClick("series") }
-        }
+    }
 
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-            ShortcutChip("Favoritos", favCount.takeIf { it > 0 }?.let { "$it salvo(s) nesta playlist" } ?: "Canais, filmes e séries que você marcar", Icons.Rounded.Favorite, ShortcutFavorites, Modifier.weight(1f)) { onNavigate("favorites") }
-            ShortcutChip("Playlists", "Trocar, adicionar ou editar listas", Icons.AutoMirrored.Rounded.FormatListBulleted, ShortcutPlaylists, Modifier.weight(1f)) { onNavigate("playlists") }
+    @Composable
+    fun MainArea(modifier: Modifier) {
+        Column(modifier) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(com.hugo.player.R.drawable.hugo_logo_mark),
+                    contentDescription = null,
+                    modifier = Modifier.size(76.dp).clip(RoundedCornerShape(18.dp)),
+                )
+                Spacer(Modifier.width(18.dp))
+                Column {
+                    Text("HUGO", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 44.sp)
+                    Text("PLAYER", color = HugoColors.Accent, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 44.sp)
+                    Text("Seu leitor de listas", color = Color(0xFFCBD5E1), fontSize = 17.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(now)), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(SimpleDateFormat("EEE, d 'de' MMM", Locale("pt", "BR")).format(Date(now)), color = HugoColors.TextMuted, fontSize = 13.sp)
+                }
+            }
+            Spacer(Modifier.height(26.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                MainTile("TV AO\nVIVO", countLabel(counts.first, "canais", "Canais ao vivo 24h"), Icons.Rounded.LiveTv, LiveBrush, Modifier.weight(1f).focusRequester(liveFocus)) { tileClick("live") }
+                MainTile("FILMES", countLabel(counts.second, "filmes", "Filmes e lançamentos"), Icons.Rounded.Movie, MoviesBrush, Modifier.weight(1f)) { tileClick("movies") }
+                MainTile("SÉRIES", countLabel(counts.third, "séries", "Séries completas"), Icons.Rounded.Subscriptions, SeriesBrush, Modifier.weight(1f)) { tileClick("series") }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                ShortcutChip("FAVORITOS", favCount.takeIf { it > 0 }?.let { "$it salvo(s)" }, Icons.Rounded.Favorite, Color(0xFFF472B6), Modifier.weight(1f)) { onNavigate("favorites") }
+                ShortcutChip("BUSCAR", "Filmes e séries", Icons.Rounded.Search, Color(0xFF22D3EE), Modifier.weight(1f)) { tileClick("movies") }
+                ShortcutChip("AJUSTES", null, Icons.Rounded.Settings, Color(0xFFA78BFA), Modifier.weight(1f)) { onNavigate("settings") }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                ShortcutChip("PLAYLISTS", "Trocar ou adicionar listas", Icons.AutoMirrored.Rounded.FormatListBulleted, Color(0xFFA78BFA), Modifier.weight(1f)) { onNavigate("playlists") }
+                ShortcutChip("TROCAR LISTA", playlistName, Icons.Rounded.SwapHoriz, Color(0xFF2DD4BF), Modifier.weight(1f)) { onNavigate("playlists") }
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().hugoBackdrop().verticalScroll(rememberScrollState())
+            .padding(horizontal = 36.dp, vertical = 26.dp)
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 900.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp), modifier = Modifier.fillMaxWidth()) {
+                    MainArea(Modifier.weight(1.55f))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        PlaylistPanel(Modifier.fillMaxWidth())
+                        LicenseCard(Modifier.fillMaxWidth())
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    MainArea(Modifier.fillMaxWidth())
+                    PlaylistPanel(Modifier.fillMaxWidth())
+                    LicenseCard(Modifier.fillMaxWidth())
+                }
+            }
         }
 
         if (continueItems.isNotEmpty()) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(26.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.PlayArrow, null, tint = HugoColors.Accent, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.PlayArrow, null, tint = HugoColors.Accent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Continuar assistindo", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Continuar assistindo", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(12.dp))
                 Text("segure OK para remover", color = HugoColors.TextDim, fontSize = 12.sp)
             }
@@ -248,21 +303,10 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                 }
             }
         }
-
-        // rodapé discreto: playlist em uso · vencimento (Xtream) · última atualização
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(playlistName, color = HugoColors.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 320.dp))
-            if (expiry != null) {
-                Text(
-                    " · " + expiry.label.removePrefix("Lista "),
-                    color = if (expiry.level == com.hugo.player.data.ListExpiry.Level.OK || expiry.level == com.hugo.player.data.ListExpiry.Level.UNLIMITED) HugoColors.TextDim else expiryColor(expiry.level),
-                    fontSize = 12.sp, fontWeight = if (expiry.level == com.hugo.player.data.ListExpiry.Level.OK || expiry.level == com.hugo.player.data.ListExpiry.Level.UNLIMITED) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1,
-                )
-            }
-            syncedAt?.let {
-                Text(" · atualizada " + DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")), color = HugoColors.TextDim, fontSize = 12.sp, maxLines = 1)
-            }
+            Text(playlistName, color = HugoColors.TextDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("OK  selecionar   ·   VOLTAR  sair", color = HugoColors.TextDim, fontSize = 13.sp)
         }
     }
 
@@ -281,6 +325,7 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
         )
     }
 }
+
 
 /** "T2 · E05" do subtítulo (sem o nome do episódio), para caber no cartão. */
 private fun episodeCode(subtitle: String?): String? =
@@ -362,7 +407,7 @@ private fun ContinueMenu(title: String, subtitle: String?, onContinue: () -> Uni
 
 @Composable
 private fun MainTile(title: String, subtitle: String, icon: ImageVector, brush: Brush, modifier: Modifier, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, modifier = modifier.height(150.dp), shape = RoundedCornerShape(18.dp), focusScale = 1.05f) { focused ->
+    FocusSurface(onClick = onClick, modifier = modifier.height(190.dp), shape = RoundedCornerShape(18.dp), focusScale = 1.05f) { focused ->
         Box(Modifier.fillMaxSize().background(brush)) {
             Icon(icon, null, tint = Color.White.copy(alpha = 0.16f), modifier = Modifier.size(112.dp).align(Alignment.BottomEnd).offset(x = 18.dp, y = 18.dp))
             Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -370,32 +415,11 @@ private fun MainTile(title: String, subtitle: String, icon: ImageVector, brush: 
                     Icon(icon, null, tint = Color.White, modifier = Modifier.size(28.dp))
                 }
                 Column {
-                    Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text(title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text(subtitle, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (focused) Box(Modifier.fillMaxSize().border(3.dp, Color.White, RoundedCornerShape(18.dp)))
-        }
-    }
-}
-
-/** Botão do topo: ícone num quadrado arredondado + rótulo curto; foco = fundo na cor do atalho e borda. */
-@Composable
-private fun TopAction(label: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
-    FocusSurface(
-        onClick = onClick,
-        modifier = Modifier.width(72.dp).height(62.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0x12FFFFFF),
-        focusedColor = tint.copy(alpha = 0.22f),
-        focusBorderWidth = 2.dp,
-        focusBorderColor = tint,
-        focusScale = 1.05f,
-    ) { focused ->
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, contentDescription = label, tint = if (focused) Color.White else tint, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.height(4.dp))
-            Text(label, color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }
 }

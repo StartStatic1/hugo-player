@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,7 +65,7 @@ private fun ForcedUpdateScreen(info: UpdateInfo, onRetryCheck: () -> Unit) {
     BackHandler { /* bloqueado: não sai sem atualizar */ }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(100); runCatching { buttonFocus.requestFocus() } }
 
-    Box(Modifier.fillMaxSize().background(HugoColors.Background), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().hugoBackdrop(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 560.dp).padding(32.dp)
                 .background(HugoColors.Card, RoundedCornerShape(20.dp))

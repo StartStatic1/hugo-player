@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import androidx.compose.runtime.rememberCoroutineScope
 
 import com.hugo.player.data.LiveQuality
@@ -455,7 +457,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HugoColors.Background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().hugoBackdrop()) {
     // Tamanhos por largura: TV/tablet = 3 colunas cheias; celular deitado = 3 colunas compactas;
     // tela estreita (< 600dp) = categorias + canais (sem prévia).
     val w = maxWidth
@@ -466,7 +468,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
     Column(Modifier.fillMaxSize()) {
         // ---------- topo ----------
         Row(
-            Modifier.fillMaxWidth().background(HugoColors.Panel).padding(horizontal = if (shortScreen) 10.dp else 16.dp, vertical = if (shortScreen) 4.dp else 8.dp),
+            Modifier.fillMaxWidth().background(Color(0xCC14142E)).padding(horizontal = if (shortScreen) 12.dp else 24.dp, vertical = if (shortScreen) 6.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
@@ -476,7 +478,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("TV ao Vivo", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("TV ao Vivo", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(if (vm.loading) "Carregando..." else "${nf.format(vm.total)} canais", color = HugoColors.TextMuted, fontSize = 11.sp)
             }
             Spacer(Modifier.width(12.dp))
@@ -541,7 +543,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
             }
 
             // ---------- 2) canais ----------
-            Box(Modifier.weight(1f).fillMaxHeight().background(HugoColors.Background)) {
+            Box(Modifier.weight(1f).fillMaxHeight().hugoBackdrop()) {
                 when {
                     vm.loading && vm.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HugoColors.Accent) }
                     vm.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {

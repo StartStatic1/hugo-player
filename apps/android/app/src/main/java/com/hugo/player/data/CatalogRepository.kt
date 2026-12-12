@@ -10,6 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import android.util.JsonReader
 import android.util.JsonToken
 import java.net.URL
@@ -47,6 +51,14 @@ private fun JsonReader.nextIntOrNull(): Int? =
 class CatalogRepository(context: Context) {
     private val db = HugoDatabase.get(context)
     private val dao = db.channelDao()
+
+    /** Playlists sincronizando agora (a Home abre no 1º lote e precisa saber que filmes/séries ainda vêm). */
+    private val _syncing = MutableStateFlow<Set<String>>(emptySet())
+    val syncing: StateFlow<Set<String>> = _syncing.asStateFlow()
+    /** Sobe a cada etapa gravada e no fim: telas recarregam contagens sem depender de Atualizar. */
+    private val _catalogVersion = MutableStateFlow(0)
+    val catalogVersion: StateFlow<Int> = _catalogVersion.asStateFlow()
+    private fun bumpCatalog() { _catalogVersion.update { it + 1 } }
 
     companion object {
         const val PAGE_SIZE = 100
@@ -181,6 +193,7 @@ class CatalogRepository(context: Context) {
         com.hugo.player.vpn.VpnManager.init(appContext)
         onProgress("Conectando ao servidor...")
         onFraction(null)
+        _syncing.update { it + playlistId }
         val cur = k(playlistId)
         val fresh = dao.hasChannels(cur)
         val target = if (fresh) playlistId + "\u0001g" + System.currentTimeMillis() else cur
@@ -193,6 +206,7 @@ class CatalogRepository(context: Context) {
                 cleanupOld(playlistId, setOf(target))
             }
         } catch (e: Throwable) {
+            _syncing.update { it - playlistId }; bumpCatalog()
             if (target != cur) cleanupOld(playlistId, emptySet())
             if (e is OutOfMemoryError) throw Exception("pouca memória no aparelho para organizar esta lista")
             if (e is android.database.sqlite.SQLiteFullException) throw Exception("pouco espaço livre no aparelho para guardar esta lista")
@@ -200,6 +214,7 @@ class CatalogRepository(context: Context) {
         }
         invalidateSeriesTwins(playlistId)
         onProgress("Juntando repetidos..."); ensureDedup(playlistId)
+        _syncing.update { it - playlistId }; bumpCatalog()
         onFraction(1f)
     }
 
@@ -312,6 +327,8 @@ class CatalogRepository(context: Context) {
             Stage("movie", "get_vod_categories", "get_vod_streams", "filmes", 0.40f, 0.75f),
             Stage("series", "get_series_categories", "get_series", "séries", 0.75f, 0.95f),
         )
+        // contagens da lista anterior: etapa que tinha conteúdo e volta zerada é falha, não lista vazia
+        val previous = stages.associate { it.type to runCatching { dao.countByType(k(playlistId), it.type) }.getOrDefault(0) }
         var total = 0
         var position = 0
         var firstBatchDone = false
@@ -328,6 +345,13 @@ class CatalogRepository(context: Context) {
                 }
                 val groupCounts = LinkedHashMap<String, Int>()
                 var stageTotal = 0
+                // Provedor às vezes responde a etapa vazia numa chamada e cheia na seguinte
+                // (foi o "0 filmes/0 séries" do teste): se há categorias mas nenhum item,
+                // tenta de novo antes de aceitar — nunca grava parcial como completo.
+                var attempt = 0
+                while (true) {
+                attempt++
+                groupCounts.clear(); stageTotal = 0
                 XtreamDirect.fetch(playlistUrl, stage.itemAction) { r ->
                     val batch = ArrayList<ChannelEntity>(BATCH)
                     suspend fun flush() {
@@ -347,6 +371,13 @@ class CatalogRepository(context: Context) {
                     }
                     flush()
                 }
+                if (stageTotal > 0 || (catNames.isEmpty() && (previous[stage.type] ?: 0) == 0)) break
+                if (attempt >= 3) throw Exception("etapa ${stage.label} vazia com ${catNames.size} categorias")
+                android.util.Log.w("Hugo", "lista direta ${stage.type}: vazia com categorias, nova tentativa $attempt")
+                onProgress("Provedor devolveu ${stage.label} vazio. Tentando de novo...")
+                kotlinx.coroutines.delay(1_500L * attempt)
+                }
+                bumpCatalog()
                 counts[stage.type] = stageTotal
                 total += stageTotal
                 position = insertXtreamCategories(target, stage.type, catNames, groupCounts, position)

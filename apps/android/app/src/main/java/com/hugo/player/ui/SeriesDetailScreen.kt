@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import com.hugo.player.ui.components.lazyFocusRestore
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.verticalScroll
@@ -190,7 +192,7 @@ fun SeriesDetailScreen(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(shownName, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(shownName, color = Color.White, fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 info?.genres?.let { Text(it, color = HugoColors.Accent, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
                 Text(if (episodes == null) "Carregando..." else "${bySeason.size} temporada(s) · ${episodes!!.size} episódio(s)", color = HugoColors.TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
@@ -202,7 +204,7 @@ fun SeriesDetailScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) { focused ->
             Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                Text(info?.overview ?: "Sinopse não disponível.", color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = if (synopsisOpen) 30 else 2, overflow = TextOverflow.Ellipsis)
+                Text(info?.overview ?: "Sinopse não disponível.", color = HugoColors.TextMuted, fontSize = 15.sp, lineHeight = 21.sp, maxLines = if (synopsisOpen) 30 else 2, overflow = TextOverflow.Ellipsis)
                 if (info?.overview != null) Text(if (synopsisOpen) "mostrar menos" else "mais…", color = if (focused) Color.White else SeriesAccent, fontSize = 11.sp)
             }
         }
@@ -266,12 +268,12 @@ fun SeriesDetailScreen(
             onClick = { play(ep) },
             onFocused = { lastEp = index },
             focusScale = 1.01f, focusBorderWidth = 3.dp, shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 78.dp)
                 .then(if (index == lastEp) Modifier.focusRequester(firstEpisodeFocus) else Modifier)
                 .then(if (leftToActions) Modifier.focusProperties { left = playFocus } else Modifier),
         ) { focused ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(96.dp).height(54.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0F1220)), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF0F1220)), contentAlignment = Alignment.Center) {
                     val thumb = ep.logo?.takeIf { it.isNotBlank() } ?: poster
                     if (!thumb.isNullOrBlank()) SubcomposeAsyncImage(model = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     Icon(Icons.Default.PlayCircle, null, tint = Color.White.copy(alpha = if (focused) 1f else 0.7f), modifier = Modifier.size(20.dp))
@@ -284,7 +286,7 @@ fun SeriesDetailScreen(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(header, color = if (focused) SeriesAccent else HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1)
                     m?.plot?.let { Text(it, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = plotLines, overflow = TextOverflow.Ellipsis) }
                 }
@@ -293,7 +295,7 @@ fun SeriesDetailScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(HugoColors.Background)) {
+    Box(Modifier.fillMaxSize().hugoBackdrop()) {
         if (poster != null) SubcomposeAsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), alpha = 0.12f)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(HugoColors.Background, Color(0xCC07080F), Color(0x9907080F)))))
 
@@ -304,7 +306,7 @@ fun SeriesDetailScreen(
             if (wide) {
                 // duas colunas: info à esquerda (rola sozinha), temporadas + episódios com a altura toda à direita
                 val leftWidth = (maxWidth * 0.36f).coerceIn(260.dp, 400.dp)
-                val posterWidth = if (maxHeight >= 520.dp) 130.dp else 92.dp
+                val posterWidth = if (maxHeight >= 520.dp) 170.dp else 110.dp
                 Row(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
                     Column(Modifier.width(leftWidth).fillMaxHeight().verticalScroll(rememberScrollState())) {
                         HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack, label = "Voltar")

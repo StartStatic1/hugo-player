@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
 import android.text.format.DateUtils
@@ -296,12 +298,12 @@ fun PlaylistScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(HugoColors.Background).padding(horizontal = 28.dp, vertical = 20.dp)) {
+    Column(Modifier.fillMaxSize().hugoBackdrop().padding(horizontal = 28.dp, vertical = 20.dp)) {
         // Topo
         Row(verticalAlignment = Alignment.CenterVertically) {
             HugoLogo()
             Spacer(Modifier.width(18.dp))
-            Text("Playlists", color = HugoColors.TextMuted, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Text("Playlists", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontWeight = FontWeight.Medium)
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 14.dp)) {
                 Text("ID ${identity.deviceId}", color = HugoColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)

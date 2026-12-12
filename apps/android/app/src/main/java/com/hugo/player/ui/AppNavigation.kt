@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -252,7 +254,7 @@ private fun FavoritesScreen(playlistId: String, onOpen: (FavEntry, List<ChannelE
         )
     }
 
-    Column(Modifier.fillMaxSize().background(HugoColors.Background)) {
+    Column(Modifier.fillMaxSize().hugoBackdrop()) {
         Row(Modifier.fillMaxWidth().background(HugoColors.Panel).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             HugoIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
             Spacer(Modifier.width(12.dp))

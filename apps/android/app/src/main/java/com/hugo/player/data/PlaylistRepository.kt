@@ -132,8 +132,9 @@ object PlaylistRepository {
     suspend fun localSummary(context: Context, playlistId: String): LocalSummary {
         val repo = CatalogRepository.get(context)
         return LocalSummary(
-            live = repo.count(playlistId, "live"),
-            movies = repo.count(playlistId, "movie"),
+            // mesmas contagens navegáveis da Home/Browse (repetidos/qualidades contam 1)
+            live = repo.mergedLiveCount(playlistId),
+            movies = repo.mergedMovieCount(playlistId),
             series = repo.seriesCount(playlistId, null, null),
             syncedAt = syncedAt(context, playlistId),
         ).also { s -> prefs(context).edit().putString("sum_$playlistId", "${s.live},${s.movies},${s.series}").apply() }

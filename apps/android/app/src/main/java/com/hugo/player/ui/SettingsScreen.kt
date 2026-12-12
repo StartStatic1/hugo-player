@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import com.hugo.player.ui.components.hugoBackdrop
+
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
 import android.content.ClipData
@@ -176,7 +178,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
     // voltar dentro do painel: volta para o menu (o segundo voltar sai)
     BackHandler(enabled = panelFocused && pinStep == null) { runCatching { railReq.getValue(selected).requestFocus() } }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(HugoColors.Background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().hugoBackdrop()) {
         val compact = maxWidth < 600.dp
         val twoCols = maxWidth >= 840.dp
         Row(Modifier.fillMaxSize()) {

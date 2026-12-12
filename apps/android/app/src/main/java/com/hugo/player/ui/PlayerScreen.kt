@@ -671,7 +671,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                     ControlButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onBack)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(current.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(current.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         current.subtitle?.let { Text(it, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 1) }
                     }
                     if (isLive) {
