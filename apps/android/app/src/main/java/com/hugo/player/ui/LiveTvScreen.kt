@@ -785,8 +785,7 @@ private fun LiveCategoryRow(icon: ImageVector, name: String, count: Int, selecte
             Icon(icon, null, tint = if (selected || focused) Color.White else Color(0xFFC4B5FD), modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(10.dp))
             Text(name, color = Color.White, fontSize = if (compact) 13.sp else 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (selected || focused) Icon(Icons.Default.ChevronRight, null, tint = Color.White, modifier = Modifier.size(17.dp))
-            else Text("$count", color = HugoColors.TextDim, fontSize = 11.sp, maxLines = 1)
+            Text("$count", color = if (selected || focused) Color.White else HugoColors.TextDim, fontSize = 12.sp, maxLines = 1)
         }
     }
 }
@@ -813,7 +812,7 @@ private fun LiveChannelRow(
         onFocused = onFocused,
         playing = selected,
         shape = RoundedCornerShape(13.dp),
-        modifier = modifier.fillMaxWidth().height(if (compact) 52.dp else 62.dp)
+        modifier = modifier.fillMaxWidth().height(if (compact) 58.dp else 70.dp)
             .onPreviewKeyEvent { ev ->
                 val code = ev.key.nativeKeyCode
                 val longOk = (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER) &&
@@ -831,53 +830,40 @@ private fun LiveChannelRow(
     ) { focused ->
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "$number", color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 13.sp,
+                "%02d".format(number), color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 13.sp,
                 fontWeight = FontWeight.Light, textAlign = TextAlign.End, modifier = Modifier.width(28.dp),
             )
             Spacer(Modifier.width(10.dp))
-            ChannelLogo(channel.logo, channel.name, size = if (compact) 36.dp else 42.dp)
+            ChannelLogo(channel.logo, channel.name, size = if (compact) 40.dp else 48.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                // nome com prioridade total: selo de qualidade não rouba espaço do nome
-                Text(displayName, color = Color.White, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (now != null || qualityTags.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        qualityTags.forEach { t ->
-                            Text(
-                                t, color = if (focused) Color.White else HugoColors.TextMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                                modifier = Modifier.padding(end = 5.dp).border(1.dp, if (focused) Color(0x99FFFFFF) else Color(0x33FFFFFF), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-                            )
-                        }
-                        if (now != null) {
-                            Text(now.title, color = if (focused) Color(0xFFF5D0FE) else HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        }
-                    }
-                }
+                // nome legível com prioridade total; programa de agora + horário embaixo
+                Text(displayName, color = Color.White, fontSize = if (compact) 15.sp else 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (now != null) {
-                    Spacer(Modifier.height(3.dp))
-                    LtGradientProgress(now.progress(), Modifier.fillMaxWidth(0.65f))
+                    Text(
+                        "${now.title} · ${formatHm(now.start)}–${formatHm(now.stop)}",
+                        color = if (focused) Color(0xFFF5D0FE) else HugoColors.TextMuted,
+                        fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    LtGradientProgress(now.progress(), Modifier.fillMaxWidth())
                 }
             }
             Spacer(Modifier.width(8.dp))
             if (selected && !focused) {
-                // canal tocando na prévia (foco em outro lugar): só o pontinho, sem nome
                 Box(Modifier.size(8.dp).clip(CircleShape).background(LtPink))
                 Spacer(Modifier.width(8.dp))
             }
-            if (focused) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0x40FFFFFF)).border(1.dp, Color(0x99FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(17.dp))
-                        }
-                        if (isFavorite) {
-                            Spacer(Modifier.width(5.dp))
-                            Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(17.dp))
-                        }
-                    }
-                }
-            } else if (isFavorite) {
-                Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(17.dp))
+            if (isFavorite) {
+                Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(7.dp))
+            }
+            qualityTags.firstOrNull()?.let { t ->
+                Text(
+                    t, color = if (focused) Color.White else LtCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    modifier = Modifier.border(1.dp, if (focused) Color(0x99FFFFFF) else LtCyan.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                )
             }
         }
     }
@@ -914,7 +900,7 @@ private fun PreviewPanel(
     }) {
         val gap = if (compact) 7.dp else 10.dp
         // reserva p/ AGORA + A SEGUIR + botões; o vídeo 16:9 encolhe (cortando) se a tela for baixa
-        val reserve = if (compact) 192.dp else 220.dp
+        val reserve = if (compact) 158.dp else 188.dp
         val panelW = maxWidth
         val fullVideoH = panelW * 9f / 16f
         val videoH = minOf(fullVideoH, (maxHeight - reserve).coerceAtLeast(96.dp))
@@ -980,22 +966,11 @@ private fun PreviewPanel(
             val fav = vm.favorites[c.url] == true
 
             if (showGuide) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Guia · ${c.name}", color = Color.White,
-                        fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    LtGlassButton(
-                        if (fav) Icons.Default.Star else Icons.Default.StarBorder,
-                        if (fav) "Favoritado" else "Favoritar",
-                        modifier = Modifier.width(if (compact) 118.dp else 132.dp),
-                        iconTint = if (fav) Color(0xFFFACC15) else Color.White,
-                        height = if (compact) 34.dp else 38.dp,
-                        onClick = { vm.toggleFavorite(c) },
-                    )
-                }
+                Text(
+                    "Guia · ${c.name}", color = Color.White,
+                    fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(gap))
                 // guia completo (mesma lista de antes), no lugar do AGORA/A SEGUIR
                 if (programs.isEmpty()) {
@@ -1016,86 +991,55 @@ private fun PreviewPanel(
                     }
                 }
             } else {
-                // ---------- AGORA ----------
+                // ---------- AGORA + A SEGUIR num card só (template) ----------
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(LtGlassPanel)
-                        .border(1.dp, LtBorder, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 10.dp)
+                        .border(1.dp, LtBorder, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 13.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text(
-                                "AGORA", color = Color(0xFFC4B5FD), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x407C3AED)).padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
-                            Text(
-                                nowProg?.let { formatHm(it.start) } ?: formatHm(nowMs),
-                                color = Color.White, fontSize = if (compact) 21.sp else 27.sp, fontWeight = FontWeight.Light, maxLines = 1,
-                                lineHeight = if (compact) 23.sp else 29.sp,
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                nowProg?.title ?: c.name, color = Color.White,
-                                fontSize = if (compact) 16.sp else 20.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                nowProg?.desc?.takeIf { it.isNotBlank() }
-                                    ?: if (nowProg == null) "Sem programação (EPG) para este canal." else "${vm.focusedIndex + 1} · ${c.name}",
-                                color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        LtGlassButton(
-                            if (fav) Icons.Default.Star else Icons.Default.StarBorder,
-                            if (fav) "Favoritado" else "Favoritar",
-                            modifier = Modifier.width(if (compact) 118.dp else 132.dp),
-                            iconTint = if (fav) Color(0xFFFACC15) else Color.White,
-                            height = if (compact) 34.dp else 38.dp,
-                            onClick = { vm.toggleFavorite(c) },
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        ChannelLogo(c.logo, c.name, size = 30.dp)
-                    }
+                    Text(
+                        if (nowProg != null) "AGORA  ${formatHm(nowProg.start)}–${formatHm(nowProg.stop)}" else "AGORA",
+                        color = LtCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        nowProg?.title ?: c.name, color = Color.White,
+                        fontSize = if (compact) 19.sp else 25.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                     if (nowProg != null) {
-                        Spacer(Modifier.height(5.dp))
+                        Spacer(Modifier.height(6.dp))
                         LtGradientProgress(nowProg.progress(), Modifier.fillMaxWidth(), thumb = true)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(formatHm(nowProg.start), color = HugoColors.TextMuted, fontSize = 10.sp)
-                            Text(formatHm(nowProg.stop), color = HugoColors.TextMuted, fontSize = 10.sp)
-                        }
+                    } else {
+                        Text(
+                            "Sem programação (EPG) para este canal.",
+                            color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                }
-                Spacer(Modifier.height(gap))
-                // ---------- A SEGUIR ----------
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LtGlassPanel)
-                        .border(1.dp, LtBorder, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.Schedule, null, tint = LtCyan, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("A SEGUIR", color = LtCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text(nextProg?.let { formatHm(it.start) } ?: "--:--", color = Color.White, fontSize = if (compact) 15.sp else 17.sp, fontWeight = FontWeight.Light, maxLines = 1)
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(nextProg?.title ?: "Sem próximo programa no guia", color = Color.White, fontSize = if (compact) 13.sp else 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        nextProg?.desc?.takeIf { it.isNotBlank() }?.let {
-                            Text(it, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Icon(Icons.Default.ChevronRight, null, tint = HugoColors.TextDim, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (nextProg != null) "A SEGUIR  ${formatHm(nextProg.start)} · ${nextProg.title}"
+                        else "A SEGUIR  Sem próximo programa no guia",
+                        color = HugoColors.TextMuted, fontSize = if (compact) 12.sp else 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             Spacer(Modifier.height(gap))
             // ---------- ações ----------
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                LtGlassButton(Icons.Default.PlayArrow, "Assistir", primary = true, modifier = Modifier.weight(1.6f), height = if (compact) 40.dp else 46.dp, onClick = onWatch)
+                LtGlassButton(Icons.Default.PlayArrow, "Assistir", primary = true, modifier = Modifier.weight(1.25f), height = if (compact) 42.dp else 50.dp, onClick = onWatch)
+                LtGlassButton(
+                    if (fav) Icons.Default.Star else Icons.Default.StarBorder,
+                    if (fav) "Favoritado" else "Favoritar",
+                    modifier = Modifier.weight(1f),
+                    iconTint = if (fav) Color(0xFFFACC15) else Color.White,
+                    height = if (compact) 42.dp else 50.dp,
+                    onClick = { vm.toggleFavorite(c) },
+                )
                 LtGlassButton(
                     Icons.Default.CalendarToday, if (showGuide) "Agora" else "Guia",
-                    modifier = Modifier.weight(1f), height = if (compact) 40.dp else 46.dp,
+                    modifier = Modifier.weight(0.85f), height = if (compact) 42.dp else 50.dp,
                     onClick = {
                         showGuide = !showGuide
                         if (showGuide) guideScope.launch { delay(90); runCatching { guideFocus.requestFocus() } }
