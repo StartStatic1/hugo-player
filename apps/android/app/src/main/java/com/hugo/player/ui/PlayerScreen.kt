@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import androidx.compose.ui.draw.shadow
+
 import android.content.Context
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
@@ -663,8 +665,8 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .background(Brush.verticalGradient(listOf(Color(0xB303050F), Color.Transparent)))
+                        .padding(horizontal = 24.dp, vertical = 14.dp)
                         .align(Alignment.TopStart),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -672,7 +674,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(current.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        current.subtitle?.let { Text(it, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 1) }
+                        current.subtitle?.let { Text(it, color = com.hugo.player.ui.components.Novo.Muted, fontSize = 12.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     if (isLive) {
                         Text(
@@ -689,8 +691,8 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
-                        .padding(horizontal = 24.dp, vertical = 18.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC03050F))))
+                        .padding(horizontal = 28.dp, vertical = 14.dp)
                 ) {
                     if (canSeek) {
                         SeekBar(
@@ -705,7 +707,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                             },
                             onSeekBy = { seekBy(it) },
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(4.dp))
                     } else if (isLive) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).background(Color(0xFFDC2626), CircleShape))
@@ -721,7 +723,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                     ) {
                         if (canSeek) {
                             ControlButton(Icons.Default.Replay10, "Voltar 10 segundos") { seekBy(-10_000) }
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(10.dp))
                         }
                         ControlButton(
                             if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -730,57 +732,52 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                             modifier = Modifier.focusRequester(playFocus)
                         ) { togglePlay() }
                         if (canSeek) {
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(10.dp))
                             ControlButton(Icons.Default.Forward10, "Avançar 10 segundos") { seekBy(10_000) }
                         }
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(10.dp))
                         ControlButton(Icons.Default.Refresh, "Recarregar") { manualRetry() }
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(10.dp))
                         ControlButton(Icons.Default.AspectRatio, "Tela: ${resizeModes[resizeIndex].second}") {
                             resizeIndex = (resizeIndex + 1) % resizeModes.size
                             touch()
                         }
                         // sempre visível (mostra "só uma faixa" quando não há escolha)
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(10.dp))
                         ControlButton(Icons.Default.Subtitles, "Legendas e áudio") {
                             showTracks = true
                             touch()
                         }
                         if (canSeek) {
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(10.dp))
                             ControlButton(Icons.Default.Speed, "Velocidade ${speedLabel(speed)}", label = speedLabel(speed)) {
                                 speed = nextSpeed(speed)
                                 touch()
                             }
                         }
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(10.dp))
                         ControlButton(Icons.Default.Bedtime, "Desligar: ${sleep.label}", label = if (sleep == SleepOption.OFF) null else if (sleep == SleepOption.END_OF_EPISODE) "fim" else "${sleep.minutes}") {
                             sleep = SleepOption.cycle(sleep, allowEndOfEpisode = !isLive)
                             sleepEndAt = if (sleep.minutes > 0) System.currentTimeMillis() + sleep.minutes * 60_000L else null
                             touch()
                         }
                         if (queue.isNotEmpty()) {
-                            Spacer(Modifier.width(16.dp))
-                            ControlButton(Icons.Default.SkipNext, "Próximo: ${queue.first().subtitle ?: queue.first().title}") {
+                            Spacer(Modifier.width(10.dp))
+                            NextEpisodeButton("Próximo episódio") {
                                 goNext()
                                 touch()
                             }
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Tela: ${resizeModes[resizeIndex].second}" +
-                            (if (canSeek) "  ·  Velocidade ${speedLabel(speed)}" else "") +
-                            when {
-                                sleep == SleepOption.END_OF_EPISODE -> "  ·  Desliga no fim do episódio"
-                                sleepEndAt != null -> "  ·  Desliga em ${sleepRemainingLabel(sleepEndAt!! - nowMs)}"
-                                else -> ""
-                            } +
-                            (if (canSeek) "  ·  ◀ ▶ na barra avança/volta 10 s" else ""),
-                        color = Color(0xFF94A3B8),
-                        fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
+                    // sem texto de ajuda: só etiquetas discretas quando algo está ligado
+                    val chips = buildList {
+                        if (canSeek && speed != 1f) add("Velocidade " + speedLabel(speed))
+                        if (sleep == SleepOption.END_OF_EPISODE) add("Desliga no fim do episódio")
+                        else sleepEndAt?.let { add("Desliga em " + sleepRemainingLabel(it - nowMs)) }
+                    }
+                    if (chips.isNotEmpty()) Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        chips.forEach { com.hugo.player.ui.components.NovoTag(it, com.hugo.player.ui.components.Novo.Violet) }
+                    }
                 }
             }
         }
@@ -901,9 +898,9 @@ private fun NextEpisodeCard(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier.widthIn(max = 380.dp).background(Color(0xEE0F172A), RoundedCornerShape(14.dp)).padding(18.dp)
+        modifier.widthIn(max = 360.dp).background(Color(0xE60B1230), RoundedCornerShape(18.dp)).border(1.dp, com.hugo.player.ui.components.Novo.GlassBorder, RoundedCornerShape(18.dp)).padding(16.dp)
     ) {
-        Text("Próximo episódio em $seconds s", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Próximo episódio em $seconds s", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         next?.let { Text(it.subtitle ?: it.title, color = Color(0xFFCBD5E1), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -919,17 +916,37 @@ private fun CountdownButton(label: String, primary: Boolean, modifier: Modifier 
     val focused by interaction.collectIsFocusedAsState()
     Box(
         modifier
-            .height(42.dp)
-            .background(if (focused) Accent else if (primary) Color(0x668B5CF6) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
-            .border(if (focused) 2.dp else 0.dp, Color.White, RoundedCornerShape(10.dp))
+            .height(38.dp)
+            .then(if (primary) Modifier.background(com.hugo.player.ui.components.Novo.Accent, RoundedCornerShape(12.dp)) else Modifier.background(if (focused) Color(0x338B5CF6) else Color(0x1AFFFFFF), RoundedCornerShape(12.dp)))
+            .border(if (focused) 2.dp else 0.dp, Color(0xFFC4B5FD), RoundedCornerShape(12.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Normal)
     }
 }
 
+/** "Próximo episódio": botão com texto (séries), no lugar do antigo círculo. */
+@Composable
+private fun NextEpisodeButton(label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        Modifier.height(38.dp)
+            .background(if (focused) Color(0x558B5CF6) else Color(0x1AFFFFFF), RoundedCornerShape(50))
+            .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFC4B5FD) else com.hugo.player.ui.components.Novo.GlassBorder, RoundedCornerShape(50))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.SkipNext, label, tint = Color.White, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Normal, maxLines = 1)
+    }
+}
+
+@kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun SeekBar(
     positionMs: Long,
@@ -954,6 +971,15 @@ private fun SeekBar(
                 activeTrackColor = Accent,
                 inactiveTrackColor = Color(0x55FFFFFF),
             ),
+            // visual novo: trilho fino com degradê e ponto pequeno (maior com foco)
+            thumb = {
+                Box(Modifier.size(if (focused) 16.dp else 11.dp).background(if (focused) Color.White else com.hugo.player.ui.components.Novo.Pink, CircleShape).border(if (focused) 3.dp else 0.dp, com.hugo.player.ui.components.Novo.Pink, CircleShape))
+            },
+            track = {
+                Box(Modifier.fillMaxWidth().height(if (focused) 5.dp else 3.dp).background(Color(0x33FFFFFF), RoundedCornerShape(50))) {
+                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(com.hugo.player.ui.components.Novo.Accent, RoundedCornerShape(50)))
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(28.dp)
@@ -967,8 +993,8 @@ private fun SeekBar(
                 }
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(shownMs), color = Color.White, fontSize = 12.sp)
-            Text("-" + formatTime((durationMs - shownMs).coerceAtLeast(0)) + "  /  " + formatTime(durationMs), color = Color.White, fontSize = 12.sp)
+            Text(formatTime(shownMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Light)
+            Text("-" + formatTime((durationMs - shownMs).coerceAtLeast(0)) + "  /  " + formatTime(durationMs), color = com.hugo.player.ui.components.Novo.Muted, fontSize = 11.sp, fontWeight = FontWeight.Light)
         }
     }
 }
@@ -985,19 +1011,24 @@ private fun ControlButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val size = if (big) 56.dp else 44.dp
+    // visual novo: ícone fino sem círculo cinza; com foco ganha vidro e brilho; o principal é um círculo violeta→rosa
+    val size = if (big) 54.dp else 42.dp
     Box(
         modifier
             .size(size)
-            .background(if (focused) Accent else Color(0x44FFFFFF), CircleShape)
-            .border(if (focused) 2.dp else 0.dp, Color.White, CircleShape)
+            .then(if (focused || big) Modifier.shadow(if (focused) 14.dp else 6.dp, CircleShape, ambientColor = com.hugo.player.ui.components.Novo.Violet, spotColor = com.hugo.player.ui.components.Novo.Pink) else Modifier)
+            .then(
+                if (big) Modifier.background(com.hugo.player.ui.components.Novo.Accent, CircleShape)
+                else Modifier.background(if (focused) Color(0x338B5CF6) else Color.Transparent, CircleShape)
+            )
+            .border(if (focused) 2.dp else 0.dp, if (focused) Color(0xFFC4B5FD) else Color.Transparent, CircleShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (label == null) Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(if (big) 32.dp else 24.dp))
+        if (label == null) Icon(icon, contentDescription, tint = if (focused || big) Color.White else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(if (big) 28.dp else 22.dp))
         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(18.dp))
-            Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Icon(icon, contentDescription, tint = Color.White, modifier = Modifier.size(17.dp))
+            Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Normal, maxLines = 1)
         }
     }
 }
@@ -1013,11 +1044,12 @@ private fun ErrorPanel(
 ) {
     Column(
         modifier
-            .background(Color(0xEE0F172A), RoundedCornerShape(16.dp))
-            .padding(24.dp),
+            .background(Color(0xE60B1230), RoundedCornerShape(20.dp))
+            .border(1.dp, com.hugo.player.ui.components.Novo.GlassBorder, RoundedCornerShape(20.dp))
+            .padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Não foi possível reproduzir", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Não foi possível reproduzir", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Text(message, color = Color(0xFFCBD5E1), fontSize = 14.sp)
         detail?.takeIf { it.isNotBlank() }?.let {
