@@ -40,6 +40,9 @@ object PlaylistRepository {
         vpnCountry = vpnCountryOf(o),
     ).also { p ->
         if (!p.isProtected || p.url != null) rememberEpgLink(p.id, p.epgUrl)
+        // link conhecido nesta sessão (só memória): episódios/EPG direto do aparelho usam
+        // sem precisar pedir ao servidor; protegida sem desbloquear não tem url aqui
+        p.url?.let { urls[p.id] = it }
         // só marca (nunca desmarca): o app também aprende sozinho quando um 403 passa com a VPN
         p.vpnCountry?.let { com.hugo.player.vpn.VpnManager.rememberRequired(p.id, it) }
     }
@@ -62,6 +65,10 @@ object PlaylistRepository {
      */
     private val epgLinks = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun epgUrlFor(playlistId: String): String? = epgLinks[playlistId]
+
+    /** Último link da playlist conhecido nesta sessão (ver parse); null = ainda não visto/desbloqueado. */
+    private val urls = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun urlFor(playlistId: String): String? = urls[playlistId]
     internal fun rememberEpgLink(playlistId: String, epgUrl: String?) {
         val v = epgUrl?.trim()?.takeIf { it.isNotEmpty() }
         if (v == null) epgLinks.remove(playlistId) else epgLinks[playlistId] = v
@@ -104,6 +111,8 @@ object PlaylistRepository {
     suspend fun delete(deviceId: String, deviceKey: String, playlistId: String, pin: String? = null) {
         HugoApi.delete("/playlists/${HugoApi.enc(playlistId)}", deviceId, deviceKey, pinHeader(playlistId, pin))
         forgetPin(playlistId)
+        urls.remove(playlistId)
+        epgLinks.remove(playlistId)
     }
 
     /** Confere o PIN e devolve a playlist com a URL. */

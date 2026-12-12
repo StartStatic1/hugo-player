@@ -62,9 +62,9 @@ import java.util.Date
 import java.util.Locale
 
 // 3 cores bem diferentes: vermelho (ao vivo), violeta (filmes), verde-água (séries)
-private val LiveBrush = Brush.linearGradient(listOf(Color(0xFFE11D48), Color(0xFFF97316)))
-private val MoviesBrush = Brush.linearGradient(listOf(Color(0xFF6D28D9), Color(0xFF4F46E5)))
-private val SeriesBrush = Brush.linearGradient(listOf(Color(0xFF0E7490), Color(0xFF059669)))
+private val LiveBrush = Brush.linearGradient(listOf(Color(0xFF6D28D9), Color(0xFFEC4899)))
+private val MoviesBrush = Brush.linearGradient(listOf(Color(0xFFEC4899), Color(0xFF8B5CF6)))
+private val SeriesBrush = Brush.linearGradient(listOf(Color(0xFF0891B2), Color(0xFF6D28D9)))
 
 private val ShortcutPlaylists = Color(0xFFA78BFA)
 private val ShortcutFavorites = Color(0xFFF472B6)
@@ -183,6 +183,43 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
 
         Spacer(Modifier.height(24.dp))
 
+
+        // Direção B (teste): Minha Playlist + Plano VIP, cor original do Hugo
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+            FocusSurface(onClick = { onNavigate("playlists") }, modifier = Modifier.weight(1.4f).height(118.dp), shape = RoundedCornerShape(16.dp), color = Color(0x14FFFFFF), focusedColor = HugoColors.Accent.copy(alpha = 0.25f), focusBorderColor = HugoColors.Accent, focusScale = 1.02f) { _ ->
+                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, null, tint = HugoColors.Accent, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Minha Playlist", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.weight(1f))
+                        Text(if (allEmpty) "● Vazia" else "● Conectada", color = if (allEmpty) Color(0xFFF59E0B) else Color(0xFF34D399), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(playlistName, color = HugoColors.TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(
+                            counts.first.takeIf { it >= 0 }?.let { "${nf.format(it)} canais" },
+                            counts.second.takeIf { it >= 0 }?.let { "${nf.format(it)} filmes" },
+                            counts.third.takeIf { it >= 0 }?.let { "${nf.format(it)} séries" },
+                            syncedAt?.let { "atualizada " + DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")) },
+                        ).joinToString("  ·  "),
+                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            FocusSurface(onClick = { onNavigate("refresh") }, modifier = Modifier.weight(1f).height(118.dp), shape = RoundedCornerShape(16.dp), color = Color(0x14FFFFFF), focusedColor = Color(0xFFEC4899).copy(alpha = 0.25f), focusBorderColor = Color(0xFFEC4899), focusScale = 1.02f) { _ ->
+                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Plano VIP", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Rounded.Refresh, null, tint = ShortcutRefresh, modifier = Modifier.size(20.dp))
+                    }
+                    Text(expiry?.label ?: "Validade da lista", color = HugoColors.TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Atualizar lista", color = Color(0xFF22D3EE), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
             MainTile("TV ao Vivo", countLabel(counts.first, "canais"), Icons.Rounded.LiveTv, LiveBrush, Modifier.weight(1f).focusRequester(liveFocus)) { tileClick("live") }
             MainTile("Filmes", countLabel(counts.second, "filmes"), Icons.Rounded.Movie, MoviesBrush, Modifier.weight(1f)) { tileClick("movies") }
@@ -333,8 +370,8 @@ private fun MainTile(title: String, subtitle: String, icon: ImageVector, brush: 
                     Icon(icon, null, tint = Color.White, modifier = Modifier.size(28.dp))
                 }
                 Column {
-                    Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text(subtitle, color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text(subtitle, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (focused) Box(Modifier.fillMaxSize().border(3.dp, Color.White, RoundedCornerShape(18.dp)))

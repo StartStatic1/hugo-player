@@ -38,10 +38,16 @@ data class EpgNowNext(val channelId: String, val now: EpgProgram?, val next: Epg
 
 /**
  * EPG da aba TV ao vivo.
- * 1) Pergunta ao backend (/epg/now-next e /epg/channel), que usa o link próprio da playlist
- *    ou o xmltv.php do Xtream automaticamente.
- * 2) Se a VPS for bloqueada pelo provedor (upstream_403 etc.), baixa o XMLTV direto no aparelho
- *    (gzip ou não), só com os canais desta playlist e janela de -2h a +24h.
+ * 1) Direto no aparelho quando a fonte é conhecida localmente, sem perguntar ao backend:
+ *    link próprio de EPG da playlist ou xmltv.php montado do link Xtream. Baixa o XMLTV
+ *    (gzip ou não) só com os canais desta playlist e janela de -2h a +24h, com cache de 6h.
+ *    (O provedor costuma bloquear o IP da VPS; do aparelho ele responde.)
+ * 2) Se o direto falhar (download/parse/vazio) ou a fonte não for conhecida localmente,
+ *    pergunta ao backend (/epg/now-next e /epg/channel).
+ * 3) Se a VPS for bloqueada pelo provedor (upstream_403 etc.), volta ao aparelho
+ *    (deviceMode) pedindo a fonte ao backend (/epg/source) se preciso.
+ * Cache fresco nunca é rebaixado: entrada now/next vale 15 min (e só enquanto o "agora"
+ * não acabou) e o XMLTV do aparelho vale 6h — dentro disso nenhuma fonte é consultada.
  * Casamento: tvg-id / epg_channel_id primeiro, depois nome normalizado.
  */
 object LiveEpg {
@@ -57,6 +63,9 @@ object LiveEpg {
     /** playlists sem EPG nenhum (não pergunta de novo por um tempo) */
     private val unavailable = ConcurrentHashMap<String, Long>()
     private val deviceEpg = ConcurrentHashMap<String, DeviceEpg>()
+    /** última falha do download direto (não repete o XMLTV pesado a cada expiração de entrada) */
+    private val deviceFailAt = ConcurrentHashMap<String, Long>()
+    private const val DEVICE_FAIL_COOLDOWN_MS = 60 * 60_000L
     private val deviceLock = Mutex()
 
     fun invalidate(playlistId: String) {
@@ -64,6 +73,7 @@ object LiveEpg {
         deviceMode.remove(playlistId)
         unavailable.remove(playlistId)
         deviceEpg.remove(playlistId)
+        deviceFailAt.remove(playlistId)
     }
 
     private fun key(playlistId: String, c: ChannelEntity) = "$playlistId|${c.url}"
@@ -98,17 +108,22 @@ object LiveEpg {
             if (fresh(e)) e?.value?.let { out[c.url] = refreshNow(it) } else missing.add(c)
         }
         if (missing.isEmpty()) return out
-        unavailable[playlistId]?.let { if (System.currentTimeMillis() - it < ENTRY_TTL_MS) return out }
+        // fonte direta conhecida sem rede (link próprio ou xmltv.php do Xtream): ela vai primeiro
+        val directSrc = if (deviceMode[playlistId] == true) null else localDeviceSource(playlistId)
+        unavailable[playlistId]?.let {
+            // "sem EPG" recente só bloqueia o backend; o direto ainda pode responder
+            if (System.currentTimeMillis() - it < ENTRY_TTL_MS && directSrc == null && deviceMode[playlistId] != true) return out
+        }
         try {
-            val fetched = if (deviceMode[playlistId] == true) deviceNowNext(context, playlistId, missing)
-            else try {
-                remoteNowNext(context, playlistId, missing)
-            } catch (e: ApiException) {
-                if (shouldFallBack(e)) {
-                    Log.i(TAG, "VPS sem acesso ao EPG (${e.apiError}); baixando no aparelho")
-                    deviceMode[playlistId] = true
-                    deviceNowNext(context, playlistId, missing)
-                } else throw e
+            val fetched = when {
+                deviceMode[playlistId] == true ->
+                    deviceNowNext(context, playlistId, missing) ?: emptyMap()
+                directSrc != null ->
+                    // null = direto falhou (download/parse/vazio): reserva é o backend.
+                    // Mapa vazio com download bom = esses canais não têm EPG na fonte direta;
+                    // não chama o backend à toa a cada expiração de entrada.
+                    deviceNowNext(context, playlistId, missing, directSrc) ?: remoteWithDeviceFallback(context, playlistId, missing)
+                else -> remoteWithDeviceFallback(context, playlistId, missing)
             }
             val t = System.currentTimeMillis()
             for (c in missing) {
@@ -125,13 +140,32 @@ object LiveEpg {
         return out
     }
 
+    /** Backend primeiro; se a VPS estiver bloqueada pelo provedor, baixa no aparelho (e fica assim). */
+    private suspend fun remoteWithDeviceFallback(
+        context: Context, playlistId: String, channels: List<ChannelEntity>,
+    ): Map<String, EpgNowNext> = try {
+        remoteNowNext(context, playlistId, channels)
+    } catch (e: ApiException) {
+        if (shouldFallBack(e)) {
+            Log.i(TAG, "VPS sem acesso ao EPG (${e.apiError}); baixando no aparelho")
+            deviceMode[playlistId] = true
+            deviceNowNext(context, playlistId, channels) ?: emptyMap()
+        } else throw e
+    }
+
     /** Próximos programas de um canal (lista curta no painel de prévia). */
     suspend fun guide(context: Context, playlistId: String, channel: ChannelEntity, limit: Int = 8): List<EpgProgram> {
         val nn = nowNext(context, playlistId, listOf(channel))[channel.url] ?: return emptyList()
+        // EPG já baixado no aparelho (direto ou deviceMode) responde o guia sem rede
+        deviceEpg[playlistId]?.let { dev ->
+            if (System.currentTimeMillis() - dev.loadedAt < DEVICE_TTL_MS) {
+                return dev.programmes[nn.channelId].orEmpty()
+                    .filter { it.stop > System.currentTimeMillis() }.take(limit)
+            }
+        }
         return try {
             if (deviceMode[playlistId] == true) {
-                deviceEpg[playlistId]?.programmes?.get(nn.channelId).orEmpty()
-                    .filter { it.stop > System.currentTimeMillis() }.take(limit)
+                listOfNotNull(nn.now, nn.next)
             } else {
                 val id = DeviceIdentity.get(context)
                 val json = JSONObject(
@@ -146,7 +180,9 @@ object LiveEpg {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "guia: ${e.message}")
-            listOfNotNull(nn.now, nn.next)
+            deviceEpg[playlistId]?.programmes?.get(nn.channelId).orEmpty()
+                .filter { it.stop > System.currentTimeMillis() }.take(limit)
+                .ifEmpty { listOfNotNull(nn.now, nn.next) }
         }
     }
 
@@ -215,8 +251,11 @@ object LiveEpg {
         val byName: Map<String, String>,
     )
 
-    private suspend fun deviceNowNext(context: Context, playlistId: String, channels: List<ChannelEntity>): Map<String, EpgNowNext> {
-        val epg = loadDevice(context, playlistId) ?: return emptyMap()
+    /** null = não deu para baixar/ler o XMLTV no aparelho; mapa vazio = baixou, sem casamento. */
+    private suspend fun deviceNowNext(
+        context: Context, playlistId: String, channels: List<ChannelEntity>, src: String? = null,
+    ): Map<String, EpgNowNext>? {
+        val epg = loadDevice(context, playlistId, src) ?: return null
         val t = System.currentTimeMillis()
         val out = HashMap<String, EpgNowNext>()
         for (c in channels) {
@@ -231,29 +270,48 @@ object LiveEpg {
         return out
     }
 
-    private suspend fun loadDevice(context: Context, playlistId: String): DeviceEpg? = deviceLock.withLock {
+    private suspend fun loadDevice(context: Context, playlistId: String, knownSrc: String? = null): DeviceEpg? = deviceLock.withLock {
         deviceEpg[playlistId]?.let { if (System.currentTimeMillis() - it.loadedAt < DEVICE_TTL_MS) return@withLock it }
-        val src = deviceSource(context, playlistId) ?: return@withLock null
+        deviceFailAt[playlistId]?.let { if (System.currentTimeMillis() - it < DEVICE_FAIL_COOLDOWN_MS) return@withLock null }
+        val src = knownSrc ?: deviceSource(context, playlistId) ?: return@withLock null
         val keys = CatalogRepository.get(context).liveEpgKeys(playlistId)
         val ids = keys.mapNotNullTo(HashSet()) { it.epgId?.lowercase() }
         val names = keys.mapTo(HashSet()) { epgNameKey(it.name) }
         val lowRam = isLowRam(context)
         val parsed = withContext(Dispatchers.IO) { download(context, src, ids, names, lowRam) }
+        // XMLTV sem nenhum programa (fonte errada/vazia) não envenena o cache por 6h:
+        // conta como falha e quem chama pode cair no backend
+        if (parsed == null || parsed.programmes.isEmpty()) {
+            deviceFailAt[playlistId] = System.currentTimeMillis()
+            return@withLock null
+        }
+        deviceFailAt.remove(playlistId)
         deviceEpg.clear() // só uma lista de EPG na memória
-        if (parsed != null) deviceEpg[playlistId] = parsed
+        deviceEpg[playlistId] = parsed
         parsed
+    }
+
+    /**
+     * Fonte do EPG conhecida sem rede: link próprio da playlist > xmltv.php montado do
+     * link Xtream guardado. É o que permite o direto ir antes do backend.
+     */
+    private fun localDeviceSource(playlistId: String): String? {
+        PlaylistRepository.epgUrlFor(playlistId)?.let { return it }
+        val url = PlaylistRepository.urlFor(playlistId)
+            ?: AppSettings.lastPlaylistUrl?.takeIf { AppSettings.lastPlaylistId == playlistId }
+            ?: return null
+        return xtreamXmltv(url)
     }
 
     /** Link próprio da playlist > o que o backend calcula (xmltv.php) > xmltv.php montado aqui. */
     private suspend fun deviceSource(context: Context, playlistId: String): String? {
-        PlaylistRepository.epgUrlFor(playlistId)?.let { return it }
+        localDeviceSource(playlistId)?.let { return it }
         try {
             val id = DeviceIdentity.get(context)
             val o = JSONObject(HugoApi.get("/epg/source?playlistId=${HugoApi.enc(playlistId)}", id.deviceId, id.deviceKey, 20_000))
             o.optString("epgUrl", "").takeIf { it.isNotBlank() && it != "null" }?.let { return it }
         } catch (_: Exception) {}
-        val url = AppSettings.lastPlaylistUrl.takeIf { AppSettings.lastPlaylistId == playlistId } ?: return null
-        return xtreamXmltv(url)
+        return null
     }
 
     fun xtreamXmltv(playlistUrl: String): String? = try {
@@ -262,8 +320,10 @@ object LiveEpg {
             val p = it.split("=", limit = 2); if (p.size == 2) p[0].lowercase() to URLDecoder.decode(p[1], "UTF-8") else null
         }.toMap()
         val user = q["username"]; val pass = q["password"]
+        // prefixo do caminho igual ao da player_api (painel em /iptv/get.php -> /iptv/xmltv.php)
+        val prefix = if (u.path.endsWith(".php", true)) u.path.substringBeforeLast('/') else ""
         if (user.isNullOrBlank() || pass.isNullOrBlank()) null
-        else "${u.protocol}://${u.authority}/xmltv.php?username=${HugoApi.enc(user)}&password=${HugoApi.enc(pass)}"
+        else "${u.protocol}://${u.authority}$prefix/xmltv.php?username=${HugoApi.enc(user)}&password=${HugoApi.enc(pass)}"
     } catch (_: Exception) { null }
 
     private fun isLowRam(context: Context): Boolean {
@@ -280,6 +340,8 @@ object LiveEpg {
                 .newCall(okhttp3.Request.Builder().url(src).header("User-Agent", "VLC/3.0.20 LibVLC/3.0.20").header("Accept", "*/*").build())
                 .execute()
             if (resp.code !in 200..299) {
+                // 429: não repete o XMLTV (pesado) na hora; quem chama cai no backend,
+                // que pode responder do cache dele sem pedir de novo ao provedor
                 Log.w(TAG, "EPG no aparelho: HTTP ${resp.code}")
                 return null
             }

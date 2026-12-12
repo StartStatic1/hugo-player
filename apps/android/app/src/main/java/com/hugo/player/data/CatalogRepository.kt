@@ -211,8 +211,24 @@ class CatalogRepository(context: Context) {
         onFraction: (Float?) -> Unit,
         onFirstBatch: () -> Unit,
     ) {
+        // Xtream: primeiro direto do aparelho pela player_api (o provedor costuma bloquear
+        // o IP da VPS; do aparelho ele responde e a lista vem organizada, sem M3U gigante).
+        // Se o direto falhar (403/erro/vazio), cai no fluxo de sempre: servidor -> M3U local
+        // (com reserva VPN/relay). Exceção: 429 — esgotadas as tentativas com espera, NÃO
+        // responde baixando o M3U completo nem pedindo ao servidor nesta tentativa (só
+        // pioraria o limite); a lista antiga fica intacta e o usuário tenta depois.
+        if (XtreamGroups.apiUrl(playlistUrl, "x") != null) {
+            val directTotal = syncXtreamDirect(playlistId, target, playlistUrl, onProgress, onFraction, onFirstBatch)
+            if (directTotal != null) {
+                saveAccountLocal(playlistId, playlistUrl)
+                onProgress("Pronto! $directTotal itens")
+                return
+            }
+            onProgress("Não deu para ler a lista direto do aparelho. Tentando pelo servidor...")
+            onFraction(null)
+        }
 
-        // Xtream via VPS first (more organized). Local download only on 403.
+        // Servidor (VPS). Download local só em 403/bloqueio.
         // só o id da playlist + aparelho: o servidor usa o link guardado (sem usuário/senha na URL)
         val identity = DeviceIdentity.get(appContext)
         val endpoint = "${HugoApi.baseUrl}/channels?playlistId=${HugoApi.enc(playlistId)}&limit=80000"
@@ -268,6 +284,238 @@ class CatalogRepository(context: Context) {
         val total = importM3uFullyLocal(target, playlistUrl, onProgress, onFraction)
         saveAccountLocal(playlistId, playlistUrl)
         onProgress("Pronto! $total itens")
+    }
+
+    /**
+     * Lista Xtream direto do aparelho, ação por ação em sequência (categorias e itens de
+     * canais, filmes e séries), gravando em lotes de [BATCH]. Devolve o total gravado, ou
+     * null se o direto falhou/vazio (quem chama cai no servidor -> M3U local).
+     * [XtreamDirect.RateLimitedException] sobe: 429 não vira download de M3U.
+     * O alvo só é apagado depois da 1ª resposta boa; se falhar no meio, a reserva
+     * (servidor/M3U) apaga e regrava o mesmo alvo, sem misturar as duas listas.
+     */
+    private suspend fun syncXtreamDirect(
+        playlistId: String,
+        target: String,
+        playlistUrl: String,
+        onProgress: (String) -> Unit,
+        onFraction: (Float?) -> Unit,
+        onFirstBatch: () -> Unit,
+    ): Int? {
+        val creds = XtreamDirect.creds(playlistUrl) ?: return null
+        // fonte já conhecida como "só com IP do país": liga a VPN antes (igual ao M3U local)
+        val vpn = com.hugo.player.vpn.VpnManager
+        if (vpn.ensureForSource(realId(playlistId))) onProgress("VPN ${vpn.activeCountry.value} ligada")
+        // (tipo, ação categorias, ação itens, rótulo, fração inicial, fração final da etapa)
+        val stages = listOf(
+            Stage("live", "get_live_categories", "get_live_streams", "canais", 0.05f, 0.40f),
+            Stage("movie", "get_vod_categories", "get_vod_streams", "filmes", 0.40f, 0.75f),
+            Stage("series", "get_series_categories", "get_series", "séries", 0.75f, 0.95f),
+        )
+        var total = 0
+        var position = 0
+        var firstBatchDone = false
+        val counts = LinkedHashMap<String, Int>()
+        try {
+            for (stage in stages) {
+                onProgress("Buscando ${stage.label} direto no aparelho..." + countsSuffix(counts))
+                onFraction(stage.from)
+                val catNames = XtreamDirect.fetch(playlistUrl, stage.catAction) { r -> parseXtreamCategories(r) }
+                if (total == 0 && counts.isEmpty()) {
+                    // 1ª resposta boa: agora sim apaga o alvo e começa a gravar
+                    dao.deleteChannels(target); dao.deleteCategories(target)
+                    if ('\u0001' !in target) invalidateSeriesTwins(playlistId)
+                }
+                val groupCounts = LinkedHashMap<String, Int>()
+                var stageTotal = 0
+                XtreamDirect.fetch(playlistUrl, stage.itemAction) { r ->
+                    val batch = ArrayList<ChannelEntity>(BATCH)
+                    suspend fun flush() {
+                        if (batch.isEmpty()) return
+                        dao.insertChannels(batch.toList())
+                        batch.clear()
+                        if (!firstBatchDone) { firstBatchDone = true; runCatching { onFirstBatch() } }
+                    }
+                    parseXtreamItems(r, stage.type, target, creds, catNames) { entity ->
+                        batch.add(entity)
+                        groupCounts[entity.group] = (groupCounts[entity.group] ?: 0) + 1
+                        stageTotal++
+                        if (stageTotal % 5000 == 0) {
+                            onProgress("Buscando ${stage.label} direto no aparelho... $stageTotal" + countsSuffix(counts))
+                        }
+                        if (batch.size >= BATCH) flush()
+                    }
+                    flush()
+                }
+                counts[stage.type] = stageTotal
+                total += stageTotal
+                position = insertXtreamCategories(target, stage.type, catNames, groupCounts, position)
+                onFraction(stage.to)
+                android.util.Log.i("Hugo", "lista direta ${stage.type}: $stageTotal itens, ${groupCounts.size} categorias")
+            }
+        } catch (e: XtreamDirect.RateLimitedException) {
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: android.database.sqlite.SQLiteFullException) {
+            throw e // sem espaço: a reserva também não cabe; syncPlaylist traduz a mensagem
+        } catch (e: Exception) {
+            // só tipo/código/classe no log — nunca URL nem credencial
+            val code = (e as? XtreamDirect.HttpException)?.code
+            android.util.Log.w("Hugo", "lista direta falhou (${e.javaClass.simpleName}${code?.let { " HTTP $it" } ?: ""}, $total itens lidos); caindo no servidor/M3U")
+            return null
+        }
+        if (total == 0) {
+            android.util.Log.w("Hugo", "lista direta vazia; caindo no servidor/M3U")
+            return null
+        }
+        if (!firstBatchDone) runCatching { onFirstBatch() }
+        onProgress("Lista direta pronta: " + countsSuffix(counts).removePrefix(" (").removeSuffix(")"))
+        return total
+    }
+
+    private data class Stage(
+        val type: String, val catAction: String, val itemAction: String,
+        val label: String, val from: Float, val to: Float,
+    )
+
+    private fun countsSuffix(counts: Map<String, Int>): String {
+        if (counts.isEmpty()) return ""
+        val labels = mapOf("live" to "canais", "movie" to "filmes", "series" to "séries")
+        return " (" + counts.entries.joinToString(" · ") { "${labels[it.key] ?: it.key}: ${it.value}" } + ")"
+    }
+
+    /** [{category_id, category_name}] -> id -> nome, na ordem da API. */
+    private fun parseXtreamCategories(reader: JsonReader): LinkedHashMap<String, String> {
+        val out = LinkedHashMap<String, String>()
+        if (reader.peek() != JsonToken.BEGIN_ARRAY) throw Exception("categorias: resposta inesperada")
+        reader.beginArray()
+        while (reader.hasNext()) {
+            if (reader.peek() != JsonToken.BEGIN_OBJECT) { reader.skipValue(); continue }
+            reader.beginObject()
+            var id: String? = null
+            var name: String? = null
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "category_id" -> id = reader.nextScalarOrNull()
+                    "category_name" -> name = reader.nextScalarOrNull()
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+            val n = name?.trim()?.takeIf { it.isNotEmpty() }
+            if (id != null && n != null) out.putIfAbsent(id.trim(), n)
+        }
+        reader.endArray()
+        return out
+    }
+
+    /**
+     * Itens de uma ação (get_live_streams/get_vod_streams/get_series) em streaming:
+     * chama [emit] por item válido. Grupo = nome da categoria do category_id
+     * ("Categoria N" se o painel não listou a categoria; "Outros" sem category_id —
+     * mesmo critério do servidor, para a categoria abrir com os itens dentro).
+     */
+    private suspend fun parseXtreamItems(
+        reader: JsonReader,
+        type: String,
+        target: String,
+        creds: XtreamDirect.Creds,
+        catNames: Map<String, String>,
+        emit: suspend (ChannelEntity) -> Unit,
+    ) {
+        if (reader.peek() != JsonToken.BEGIN_ARRAY) throw Exception("itens $type: resposta inesperada")
+        reader.beginArray()
+        while (reader.hasNext()) {
+            if (reader.peek() != JsonToken.BEGIN_OBJECT) { reader.skipValue(); continue }
+            reader.beginObject()
+            var name: String? = null
+            var streamId: String? = null
+            var seriesId: String? = null
+            var icon: String? = null
+            var cover: String? = null
+            var categoryId: String? = null
+            var epgId: String? = null
+            var containerExt: String? = null
+            var directSource: String? = null
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "name" -> name = reader.nextScalarOrNull()
+                    "stream_id" -> streamId = reader.nextScalarOrNull()
+                    "series_id" -> seriesId = reader.nextScalarOrNull()
+                    "stream_icon" -> icon = reader.nextScalarOrNull()
+                    "cover" -> cover = reader.nextScalarOrNull()
+                    "category_id" -> categoryId = reader.nextScalarOrNull()
+                    "epg_channel_id" -> epgId = reader.nextScalarOrNull()
+                    "container_extension" -> containerExt = reader.nextScalarOrNull()
+                    "direct_source" -> directSource = reader.nextScalarOrNull()
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+            val cat = categoryId?.trim().orEmpty()
+            val group = catNames[cat] ?: if (cat.isEmpty()) "Outros" else "Categoria $cat"
+            val entity = when (type) {
+                "live" -> {
+                    val id = streamId?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
+                    val url = when {
+                        id != null -> creds.liveUrl(id, directSource)
+                        else -> XtreamDirect.imgOrNull(directSource) ?: continue
+                    }
+                    ChannelEntity(
+                        name = name?.trim()?.takeIf { it.isNotEmpty() } ?: "Canal ${id ?: ""}".trim(),
+                        url = url, logo = XtreamDirect.imgOrNull(icon), group = group, type = "live",
+                        playlistId = target, epgId = epgId?.trim()?.takeIf { it.isNotEmpty() },
+                    )
+                }
+                "movie" -> {
+                    val id = streamId?.trim()?.takeIf { it.isNotEmpty() && it != "0" } ?: continue
+                    ChannelEntity(
+                        name = name?.trim()?.takeIf { it.isNotEmpty() } ?: "Filme $id",
+                        url = creds.movieUrl(id, containerExt),
+                        logo = XtreamDirect.imgOrNull(icon) ?: XtreamDirect.imgOrNull(cover),
+                        group = group, type = "movie", playlistId = target,
+                    )
+                }
+                else -> { // series: uma linha por série; episódios vêm do get_series_info ao abrir
+                    val id = seriesId?.trim()?.takeIf { it.isNotEmpty() && it != "0" } ?: continue
+                    val seriesName = name?.trim()?.takeIf { it.isNotEmpty() } ?: "Série $id"
+                    ChannelEntity(
+                        name = seriesName, url = "xtream://series/$id",
+                        logo = XtreamDirect.imgOrNull(cover) ?: XtreamDirect.imgOrNull(icon),
+                        group = group, type = "series", playlistId = target, seriesName = seriesName,
+                    )
+                }
+            }
+            emit(entity)
+        }
+        reader.endArray()
+    }
+
+    /**
+     * Categorias do tipo com contagem real e position: primeiro as da API (na ordem dela,
+     * só as que têm item), depois grupos que só apareceram nos itens. Devolve a próxima position.
+     */
+    private suspend fun insertXtreamCategories(
+        target: String,
+        type: String,
+        catNames: Map<String, String>,
+        groupCounts: Map<String, Int>,
+        startPosition: Int,
+    ): Int {
+        val rows = ArrayList<CategoryEntity>()
+        var pos = startPosition
+        val listed = HashSet<String>()
+        for (name in catNames.values) {
+            if (!listed.add(name)) continue
+            val count = groupCounts[name] ?: 0
+            if (count > 0) rows.add(CategoryEntity(name = name, count = count, type = type, playlistId = target, position = pos++))
+        }
+        for ((name, count) in groupCounts) {
+            if (name !in listed) rows.add(CategoryEntity(name = name, count = count, type = type, playlistId = target, position = pos++))
+        }
+        rows.chunked(500).forEach { dao.insertCategories(it) }
+        return pos
     }
 
     private suspend fun parseServerJson(
