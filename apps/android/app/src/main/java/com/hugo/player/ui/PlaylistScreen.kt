@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -310,21 +311,26 @@ fun PlaylistScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().hugoBackdrop().padding(horizontal = 30.dp, vertical = 20.dp)) {
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val compactTop = screenW < 900 // celular paisagem: topo encolhe p/ nenhum botão ficar espremido/cortado
+    Column(Modifier.fillMaxSize().hugoBackdrop().padding(horizontal = if (compactTop) 18.dp else 30.dp, vertical = if (compactTop) 14.dp else 20.dp)) {
         // Topo: marca + wordmark, título da tela, ID/KEY discretos e ações
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HugoMark(size = 46.dp)
-            Spacer(Modifier.width(12.dp))
-            HugoWordmark(fontSize = 19.sp, showUnderline = false)
-            Spacer(Modifier.width(22.dp))
-            Box(Modifier.width(1.dp).height(38.dp).background(Color.White.copy(alpha = 0.14f)))
-            Spacer(Modifier.width(22.dp))
+            HugoMark(size = if (compactTop) 40.dp else 46.dp)
+            if (!compactTop) {
+                Spacer(Modifier.width(12.dp))
+                HugoWordmark(fontSize = 19.sp, showUnderline = false)
+                Spacer(Modifier.width(22.dp))
+                Box(Modifier.width(1.dp).height(38.dp).background(Color.White.copy(alpha = 0.14f)))
+            }
+            Spacer(Modifier.width(if (compactTop) 14.dp else 22.dp))
             Column {
                 Text("Playlists", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.SemiBold, lineHeight = 29.sp)
                 Text("Suas listas neste aparelho", color = HugoColors.TextMuted, fontSize = 12.sp)
             }
             Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 10.dp)) {
+            // ID/Key escritos só quando cabem; os botões Copiar ficam sempre (tela estreita não espreme Ajustes)
+            if (screenW >= 1040) Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 10.dp)) {
                 Text("ID ${identity.deviceId}", color = HugoColors.TextDim, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
                 Text("KEY ${identity.deviceKey}", color = HugoColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
             }
@@ -462,7 +468,10 @@ fun PlaylistScreen(
         var err by remember(pl.id) { mutableStateOf<String?>(null) }
         var busy by remember(pl.id) { mutableStateOf(false) }
         HugoCompactDialog(onDismissRequest = { if (!busy) renameTarget = null }, maxWidth = 400.dp) {
-            HugoDialogTitle("Editar playlist")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HugoDialogTitle("Editar playlist", Modifier.weight(1f))
+                HugoIconButton(Icons.Default.Close, "Fechar", onClick = { if (!busy) renameTarget = null })
+            }
             Spacer(Modifier.height(10.dp))
             Column(Modifier.weight(1f, fill = false).imePadding().verticalScroll(rememberScrollState())) {
                 HugoTextField(name, { name = it }, "Nome")
@@ -472,6 +481,11 @@ fun PlaylistScreen(
                 err?.let { Spacer(Modifier.height(6.dp)); Text(it, color = Color(0xFFF87171), fontSize = 12.sp) }
             }
             Spacer(Modifier.height(12.dp))
+            // excluir acessível aqui dentro, sem precisar fechar tudo e caçar no card
+            HugoPillButton(label = "Excluir playlist", icon = Icons.Default.Delete, danger = true, enabled = !busy,
+                onClick = { renameTarget = null; deleteTarget = pl },
+                modifier = Modifier.fillMaxWidth(), minHeight = 38.dp, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HugoPillButton(label = "Cancelar", onClick = { renameTarget = null }, enabled = !busy,
                     modifier = Modifier.weight(1f), minHeight = 40.dp, fontSize = 14.sp)
@@ -568,6 +582,8 @@ fun PlaylistScreen(
                 FilterChip(selected = !isXtream, onClick = { isXtream = false }, label = { Text("M3U", fontSize = 13.sp) }, colors = chipColors)
                 Spacer(Modifier.width(6.dp))
                 FilterChip(selected = isXtream, onClick = { isXtream = true }, label = { Text("Xtream", fontSize = 13.sp) }, colors = chipColors)
+                Spacer(Modifier.width(6.dp))
+                HugoIconButton(Icons.Default.Close, "Fechar", onClick = { if (!busy) showAdd = false })
             }
             Spacer(Modifier.height(10.dp))
             // só os campos rolam (se precisar); título e botões ficam sempre visíveis

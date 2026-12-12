@@ -16,12 +16,22 @@ import com.hugo.player.ui.isLiveFormatFailure
 import com.hugo.player.ui.liveAltVariant
 import com.hugo.player.ui.liveAttempts
 import com.hugo.player.ui.qualityChips
+import com.hugo.player.ui.bestQualityTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveTvTest {
+    @Test
+    fun bestQualityTagShowsHighestNotFirst() {
+        // tags vêm em ordem crescente "SD,HD,FHD": o selo mostra a maior, não SD
+        assertEquals("FHD", bestQualityTag(listOf("SD", "HD", "FHD")))
+        assertEquals("4K", bestQualityTag(listOf("HD", "4K")))
+        assertEquals("SD", bestQualityTag(listOf("SD")))
+        assertNull(bestQualityTag(emptyList()))
+    }
+
     @Test
     fun xmltvTimeWithOffset() {
         // 2026-10-25 12:00:00 -0300 == 15:00 UTC

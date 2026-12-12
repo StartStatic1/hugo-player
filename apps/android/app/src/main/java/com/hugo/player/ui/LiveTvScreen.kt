@@ -859,7 +859,7 @@ private fun LiveChannelRow(
                 Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(7.dp))
             }
-            qualityTags.firstOrNull()?.let { t ->
+            bestQualityTag(qualityTags)?.let { t ->
                 Text(
                     t, color = if (focused) Color.White else LtCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     modifier = Modifier.border(1.dp, if (focused) Color(0x99FFFFFF) else LtCyan.copy(alpha = 0.55f), RoundedCornerShape(6.dp))

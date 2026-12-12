@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -225,18 +226,26 @@ fun HugoCompactDialog(
     maxWidth: Dp = 400.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.94f).dp
-    Dialog(onDismissRequest = onDismissRequest) {
-        Column(
-            Modifier
-                .widthIn(max = maxWidth)
-                .heightIn(max = maxHeight)
-                .clip(RoundedCornerShape(16.dp))
-                .background(HugoColors.Panel)
-                .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(16.dp))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            content = content,
-        )
+    // janela própria sem decor: o imePadding empurra o popup para ACIMA do teclado
+    // do celular (antes o teclado cobria campos e botões); na TV o ime é zero.
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .widthIn(max = maxWidth)
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(HugoColors.Panel)
+                    .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                content = content,
+            )
+        }
     }
 }
 

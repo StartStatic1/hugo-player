@@ -1339,16 +1339,7 @@ private fun InfoBanner(
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
-                            qualityChips(c, videoHeight, playing).take(3).forEachIndexed { i, chip ->
-                                Spacer(Modifier.width(7.dp))
-                                Text(
-                                    chip, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                                    modifier = Modifier.clip(RoundedCornerShape(999.dp))
-                                        .background(if (i == 0) LpPink else Color(0x26FFFFFF))
-                                        .border(1.dp, if (i == 0) Color.Transparent else Color(0x668B5CF6), RoundedCornerShape(999.dp))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
+                            // sem selos FHD/1080p/TS ao lado do nome: a qualidade já está no botão Qualidade
                         }
                         // EPG dentro da barra; sem programa, nada aqui (a barra encolhe)
                         val now = epg?.now

@@ -16,6 +16,12 @@ fun liveVariantTags(c: ChannelEntity, group: String?): List<String> {
     return t?.split(',')?.filter { it.isNotBlank() } ?: emptyList()
 }
 
+/** Selo da linha: a MAIOR qualidade que o canal tem (tags vêm "SD,HD,FHD" — mostrar a 1ª enganava). */
+fun bestQualityTag(tags: List<String>): String? {
+    val rank = mapOf("SD" to 1, "HD" to 2, "FHD" to 3, "4K" to 4, "UHD" to 4)
+    return tags.maxByOrNull { rank[it.uppercase()] ?: 0 }
+}
+
 /** Nome na lista: sem "FHD/HD/SD…" quando as qualidades viraram selos. */
 fun liveRowName(c: ChannelEntity, group: String?): String =
     if (liveVariantTags(c, group).isNotEmpty()) com.hugo.player.data.LiveQuality.displayName(c.name) else c.name
