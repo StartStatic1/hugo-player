@@ -99,6 +99,32 @@ class ContentDedupTest {
     }
 
     @Test
+    fun dubladoMaisLegendadoViraUmCardComDuasOpcoes() {
+        // mesmo título, dublado e legendado (como o painel manda), em categorias diferentes
+        val dub = row("Escola da Máfia (2021)", "Ação")
+        val leg = row("Escola da Máfia [L] (2021)", "Legendados")
+        val outro = row("Outro Filme (2020)", "Ação")
+        val m = ContentDedup.compute(listOf(dub, leg, outro))
+        // em "Todos"/busca: 1 card só (o dublado visível, o legendado é cópia dele)
+        assertNull(m[dub.id]?.dupOfAll)
+        assertEquals(dub.id, m[leg.id]?.dupOfAll)
+        assertNull(m[outro.id]?.dupOfAll)
+        // selo do card mostra as duas versões e a escolha oferece as 2 opções
+        assertTrue(m[dub.id]?.tagsAll!!.contains("Dublado"))
+        assertTrue(m[dub.id]?.tagsAll!!.contains("Legendado"))
+        assertEquals(
+            listOf("Dublado", "Legendado"),
+            MovieDedup.versionLabels(listOf(dub.name to dub.group, leg.name to leg.group)),
+        )
+        // na mesma categoria também junta (1 card na categoria)
+        val dub2 = row("Filme X (2024)", "Ação")
+        val leg2 = row("Filme X [L] (2024)", "Ação")
+        val m2 = ContentDedup.compute(listOf(dub2, leg2))
+        assertNull(m2[dub2.id]?.dupOf)
+        assertEquals(dub2.id, m2[leg2.id]?.dupOf)
+    }
+
+    @Test
     fun canaisAgrupadosUsamOQueTemEpg() {
         val sd = row("GLOBO SP SD", "Capitais", "live", "globo.sp.br")
         val fhd = row("GLOBO SP FHD", "Capitais", "live", "globo.sp.br")

@@ -198,8 +198,9 @@ class CatalogRepository(context: Context) {
         val cur = k(playlistId)
         val fresh = dao.hasChannels(cur)
         val target = if (fresh) playlistId + "\u0001g" + System.currentTimeMillis() else cur
+        var wrote = true
         try {
-            val wrote = syncInto(playlistId, target, playlistUrl, onProgress, onFraction, onFirstBatch)
+            wrote = syncInto(playlistId, target, playlistUrl, onProgress, onFraction, onFirstBatch)
             if (!wrote) {
                 // 304: a lista do provedor não mudou; a atual fica e só a validade renova
                 // (quem chama marca a sincronização). O alvo vazio é limpo em segundo plano.
@@ -217,7 +218,10 @@ class CatalogRepository(context: Context) {
             if (e is android.database.sqlite.SQLiteFullException) throw Exception("pouco espaço livre no aparelho para guardar esta lista")
             throw e
         }
-        invalidateSeriesTwins(playlistId)
+        // junção dublado/legendado e repetidos é sempre no aparelho, qualquer que seja a
+        // origem (Xtream direto, M3U local ou servidor). No 304 a lista é a mesma: as
+        // marcas já calculadas continuam valendo, sem recalcular.
+        if (wrote) invalidateSeriesTwins(playlistId)
         onProgress("Juntando repetidos..."); ensureDedup(playlistId)
         _syncing.update { it - playlistId }; bumpCatalog()
         onFraction(1f)
