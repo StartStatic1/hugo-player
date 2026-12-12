@@ -136,6 +136,9 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     var showBanner by remember { mutableStateOf(true) }
     var bannerTick by remember { mutableIntStateOf(0) }
     var showList by remember { mutableStateOf(false) }
+    var listTick by remember { mutableStateOf(0) }
+    // visual novo: a lista lateral some sozinha depois de alguns segundos parada
+    LaunchedEffect(showList, listTick) { if (showList) { kotlinx.coroutines.delay(8_000); showList = false } }
     var showSources by remember { mutableStateOf(false) }
     var showTracks by remember { mutableStateOf(false) }
     var digits by remember { mutableStateOf("") }
@@ -520,16 +523,17 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
 
         if (showList) {
             Column(
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 18.dp, horizontal = 18.dp).width(400.dp)
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 14.dp, horizontal = 14.dp).width(360.dp)
                     .glass(RoundedCornerShape(22.dp), fill = Color(0xB00B1230))
                     .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown) listTick++
                         // painel à direita: ← fecha (→ também, como antes)
                         if (ev.type == KeyEventType.KeyDown && (ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT || ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT)) { showList = false; true } else false
                     }
                     .padding(vertical = 12.dp)
             ) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Lista de Canais", color = Color.White, fontSize = 17.sp, fontWeight = Novo.Title, modifier = Modifier.weight(1f))
+                    Text("Lista de Canais", color = Color.White, fontSize = 15.sp, fontWeight = Novo.Title, modifier = Modifier.weight(1f))
                     Text("${channels.size}", color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, modifier = Modifier.glass(RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 2.dp))
                 }
                 Text(src.title, color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp))
@@ -544,15 +548,15 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                             glowBrush = Novo.Accent,
                             shape = RoundedCornerShape(14.dp),
                             focusScale = 1.0f,
-                            modifier = (if (isCurrent) Modifier.focusRequester(listFocus) else Modifier).fillMaxWidth().height(64.dp),
+                            modifier = (if (isCurrent) Modifier.focusRequester(listFocus) else Modifier).fillMaxWidth().height(56.dp),
                         ) { _ ->
                             Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${offset + i + 1}", color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, textAlign = TextAlign.End, modifier = Modifier.width(36.dp))
                                 Spacer(Modifier.width(8.dp))
-                                ChannelLogo(c.logo, c.name, size = 40.dp)
+                                ChannelLogo(c.logo, c.name, size = 36.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(liveRowName(c, variantGroup), color = Color.White, fontSize = 14.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(liveRowName(c, variantGroup), color = Color.White, fontSize = 13.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     (listEpg[c.url] ?: LiveEpg.cached(src.playlistId, c))?.now?.let { p ->
                                         Text("${formatHm(p.start)}  ${p.title}", color = Novo.Muted, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Spacer(Modifier.height(3.dp))
@@ -576,7 +580,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
 
         if (showSources) {
             Column(
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(320.dp).background(HugoColors.Panel)
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(14.dp).width(320.dp)
+                    .glass(RoundedCornerShape(22.dp), fill = Color(0xD90B1230))
                     .onPreviewKeyEvent { ev ->
                         if (ev.type == KeyEventType.KeyDown && ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT) { showSources = false; true } else false
                     }
@@ -586,13 +591,13 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (hasQualities) {
-                    Text("Qualidade", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Qualidade", color = Color.White, fontSize = 13.sp, fontWeight = Novo.Title)
                     qualityLabels.forEachIndexed { i, l ->
                         PanelOption(l, selected = variantIdx == i, modifier = if (i == 0) Modifier.focusRequester(sourcesFocus) else Modifier) { chooseQuality(i) }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                Text("Fonte", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Fonte", color = Color.White, fontSize = 13.sp, fontWeight = Novo.Title)
                 LiveFormat.entries.forEachIndexed { i, f ->
                     PanelOption(f.label, selected = format == f, modifier = if (i == 0 && !hasQualities) Modifier.focusRequester(sourcesFocus) else Modifier) { format = f }
                 }
@@ -602,10 +607,10 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     color = HugoColors.TextMuted, fontSize = 11.sp,
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("Tela", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Tela", color = Color.White, fontSize = 13.sp, fontWeight = Novo.Title)
                 LiveScreenMode.entries.forEach { m -> PanelOption(m.label, selected = screenMode == m) { screenMode = m; AppSettings.liveScreenMode = m.key } }
                 Spacer(Modifier.height(8.dp))
-                Text("Desligar em", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Desligar em", color = Color.White, fontSize = 13.sp, fontWeight = Novo.Title)
                 SleepOption.entries.filter { it != SleepOption.END_OF_EPISODE }.forEach { o ->
                     PanelOption(
                         if (o == sleep && sleepEndAt != null) "${o.label} (faltam ${sleepRemainingLabel(sleepEndAt!! - nowMs)})" else o.label,
@@ -626,13 +631,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
 
 @Composable
 private fun PanelOption(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    FocusSurface(
-        onClick = onClick, selected = selected, selectedColor = HugoColors.Accent, color = HugoColors.CardAlt,
-        focusedColor = Color(0xFF4C3A86), focusScale = 1.0f, shape = RoundedCornerShape(8.dp),
-        modifier = modifier.fillMaxWidth().height(42.dp),
-    ) {
-        Text(label, color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp))
-    }
+    com.hugo.player.ui.components.NovoOption(label, selected, modifier, onClick = onClick)
 }
 
 @Composable
@@ -742,88 +741,75 @@ private fun NovoLiveOverlay(
     onPlayPause: () -> Unit, onBack10: () -> Unit, onFwd10: () -> Unit, onSources: () -> Unit, onTracks: () -> Unit, onChannels: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(130.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color(0xCC03050F), Color.Transparent))))
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.55f).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE603050F)))))
-        Box(Modifier.align(Alignment.TopStart).padding(start = 32.dp, top = 24.dp)) { NovoLogo(markSize = 34.dp, textSize = 20) }
-        Row(Modifier.align(Alignment.TopEnd).padding(end = 32.dp, top = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth().height(90.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color(0x9903050F), Color.Transparent))))
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.35f).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB303050F)))))
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 24.dp, top = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NovoTag("● AO VIVO", Novo.Live, filled = true)
             badges.forEach { (t, col) -> NovoTag(t, col) }
             Spacer(Modifier.width(6.dp))
-            NovoClock(size = 22)
+            NovoClock(size = 18)
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 32.dp, bottom = 104.dp).fillMaxWidth(0.62f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.glass(RoundedCornerShape(14.dp)).padding(4.dp)) { ChannelLogo(c.logo, c.name, size = 60.dp) }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("$number  ·  $listTitle", color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, color = Color.White, fontSize = 28.sp, fontWeight = Novo.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        qualityChips(c, videoHeight, playing).take(3).forEach { Spacer(Modifier.width(6.dp)); NovoTag(it, Novo.Sky) }
+        // barra única e fina (modelo): logo · canal · programa com início/agora/fim · próximo · controles
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+            val oneRow = maxWidth >= 820.dp
+            val controls: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LiveCtl(if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (isPlaying) "Pausar" else "Play", highlight = true, onClick = onPlayPause)
+                    // ±10 s só quando a transmissão permite voltar/avançar
+                    if (canSeek) {
+                        LiveCtl(Icons.Outlined.Replay10, "-10s", onClick = onBack10)
+                        LiveCtl(Icons.Outlined.Forward10, "+10s", onClick = onFwd10)
                     }
+                    LiveCtl(Icons.Outlined.HighQuality, "Qualidade", onClick = onSources)
+                    LiveCtl(Icons.Outlined.Audiotrack, "Áudio", onClick = onTracks)
+                    LiveCtl(Icons.Outlined.ClosedCaption, "Legendas", onClick = onTracks)
+                    LiveCtl(Icons.Outlined.AspectRatio, "Tela", onClick = onSources)
+                    LiveCtl(Icons.AutoMirrored.Outlined.List, "Canais", onClick = onChannels)
                 }
             }
-            val now = epg?.now
-            if (now != null) {
-                Spacer(Modifier.height(10.dp))
-                Text(now.title, color = Novo.Text, fontSize = 16.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp), fill = Color(0x990B1230)).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(formatHm(now.start), color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light)
-                    Spacer(Modifier.width(10.dp))
-                    NovoProgress(now.progress(), Modifier.weight(1f), height = 4.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(formatHm(now.stop), color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light)
-                }
-                Text("agora " + formatHm(System.currentTimeMillis()), color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, modifier = Modifier.padding(top = 2.dp))
-            }
-            epg?.next?.let { Text("Próximo: ${it.title}  ${formatHm(it.start)}", color = Novo.Muted, fontSize = 13.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
-            if (qualities.size > 1) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                    Text("Qualidade", color = Novo.Muted, fontSize = 11.sp, fontWeight = Novo.Light)
-                    qualities.forEachIndexed { i, l ->
-                        Text(
-                            l, color = Color.White, fontSize = 11.sp, fontWeight = if (i == qualityIdx) Novo.Title else Novo.Light,
-                            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp))
-                                .then(if (i == qualityIdx) Modifier.background(Novo.Accent) else Modifier.border(1.dp, Novo.GlassBorder, RoundedCornerShape(6.dp)))
-                                .clickable { onQuality(i) }.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
+                    Box(Modifier.glass(RoundedCornerShape(12.dp)).padding(3.dp)) { ChannelLogo(c.logo, c.name, size = 46.dp) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("$number", color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light)
+                            Spacer(Modifier.width(8.dp))
+                            Text(title, color = Color.White, fontSize = 17.sp, fontWeight = Novo.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            qualityChips(c, videoHeight, playing).take(2).forEach { Spacer(Modifier.width(6.dp)); NovoTag(it, Novo.Sky) }
+                        }
+                        val now = epg?.now
+                        if (now != null) {
+                            Text(now.title, color = Novo.Text, fontSize = 13.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(formatHm(now.start), color = Novo.Muted, fontSize = 10.sp, fontWeight = Novo.Light)
+                                Spacer(Modifier.width(8.dp))
+                                NovoProgress(now.progress(), Modifier.weight(1f), height = 3.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("agora " + formatHm(System.currentTimeMillis()) + "  ·  " + formatHm(now.stop), color = Novo.Muted, fontSize = 10.sp, fontWeight = Novo.Light)
+                            }
+                        } else Text(listTitle, color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        epg?.next?.let { Text("Próximo: " + it.title + "  " + formatHm(it.start), color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
                     }
+                    if (oneRow) { Spacer(Modifier.width(14.dp)); controls() }
                 }
+                if (!oneRow) { Spacer(Modifier.height(6.dp)); Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { controls() } }
             }
         }
-        // barra de controles (toque); no controle remoto: OK lista · ▲▼ canal · → qualidade/tela · ⏯ pausa
-        Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).glass(RoundedCornerShape(22.dp), fill = Color(0x2A0B1230)).padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            LiveCtl(if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (isPlaying) "Pausar" else "Play", highlight = true, onClick = onPlayPause)
-            LiveCtl(Icons.Outlined.Replay10, "Voltar 10s", enabled = canSeek, onClick = onBack10)
-            LiveCtl(Icons.Outlined.Forward10, "Avançar 10s", enabled = canSeek, onClick = onFwd10)
-            LiveCtl(Icons.Outlined.HighQuality, "Qualidade", onClick = onSources)
-            LiveCtl(Icons.Outlined.Audiotrack, "Áudio", onClick = onTracks)
-            LiveCtl(Icons.Outlined.ClosedCaption, "Legendas", onClick = onTracks)
-            LiveCtl(Icons.Outlined.AspectRatio, "Tela", onClick = onSources)
-            LiveCtl(Icons.AutoMirrored.Outlined.List, "Canais", onClick = onChannels)
-        }
-        Text(
-            "OK lista de canais  ·  ▲▼ trocar canal  ·  → qualidade e tela",
-            color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 6.dp),
-        )
     }
 }
 
 @Composable
 private fun LiveCtl(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, highlight: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     Column(
-        Modifier.width(78.dp).clip(RoundedCornerShape(14.dp))
+        Modifier.width(56.dp).clip(RoundedCornerShape(12.dp))
             .then(if (highlight) Modifier.background(Brush.verticalGradient(listOf(Novo.Violet.copy(alpha = 0.55f), Novo.Pink.copy(alpha = 0.35f)))).border(1.dp, Novo.Violet, RoundedCornerShape(14.dp)) else Modifier)
-            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 6.dp),
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, label, tint = if (!enabled) Novo.Dim else Color.White, modifier = Modifier.size(22.dp))
+        Icon(icon, label, tint = if (!enabled) Novo.Dim else Color.White, modifier = Modifier.size(18.dp))
         Spacer(Modifier.height(2.dp))
-        Text(label, color = if (enabled) Novo.Muted else Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light, maxLines = 1)
+        Text(label, color = if (enabled) Novo.Muted else Novo.Dim, fontSize = 9.sp, fontWeight = Novo.Light, maxLines = 1)
     }
 }
