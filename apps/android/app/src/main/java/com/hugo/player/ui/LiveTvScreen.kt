@@ -103,6 +103,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.hugo.player.data.AdultLock
+import com.hugo.player.data.DeviceIdentity
 import com.hugo.player.data.CatalogRepository
 import com.hugo.player.data.LiveRecents
 import com.hugo.player.data.WatchHistory
@@ -388,6 +389,8 @@ private fun LtGlassFocus(
     shape: RoundedCornerShape = RoundedCornerShape(12.dp),
     selected: Boolean = false,
     primary: Boolean = false,
+    /** canal tocando na prévia: fundo rosa translúcido + borda rosa (foco continua gradiente + borda branca) */
+    playing: Boolean = false,
     /** false = só focável p/ rolar no D-pad, sem fingir botão clicável */
     clickable: Boolean = true,
     onFocused: (() -> Unit)? = null,
@@ -403,10 +406,15 @@ private fun LtGlassFocus(
             .then(
                 when {
                     focused || selected || primary -> Modifier.background(LtGradient)
+                    playing -> Modifier.background(LtPink.copy(alpha = 0.20f))
                     else -> Modifier.background(LtGlass)
                 }
             )
-            .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else LtBorder, shape)
+            .border(
+                if (focused || playing) 2.dp else 1.dp,
+                when { focused -> Color.White; playing -> LtPink; else -> LtBorder },
+                shape,
+            )
             .onFocusChanged { if (it.isFocused) onFocused?.invoke() }
             .then(
                 if (clickable) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -670,7 +678,7 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                             Text(vm.playRequestTitle(), color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(
-                            if (vm.loading) "…" else "${nf.format(vm.total)} canais",
+                            if (vm.loading) "…" else if (vm.total == 1) "1 canal" else "${nf.format(vm.total)} canais",
                             color = Color(0xFFE2E8F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                             modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(LtGlass).border(1.dp, LtBorder, RoundedCornerShape(999.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
                         )
@@ -680,15 +688,26 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                         when {
                             vm.loading && vm.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = LtPink) }
                             vm.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    when {
-                                        vm.query.isNotBlank() -> "Nenhum canal encontrado."
-                                        vm.filter == LiveFilters.FAV -> "Sem favoritos ainda.\nSegure OK (ou MENU) num canal para favoritar."
-                                        vm.filter == LiveFilters.REC -> "Os canais que você assistir aparecem aqui."
-                                        else -> "Nenhum canal."
-                                    },
-                                    color = HugoColors.TextMuted, textAlign = TextAlign.Center,
-                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        when {
+                                            vm.query.isNotBlank() -> "Nenhum canal encontrado para \"${vm.query.trim()}\"."
+                                            vm.filter == LiveFilters.FAV -> "Sem favoritos ainda.\n" +
+                                                if (DeviceIdentity.isTv(context)) "Segure OK (ou MENU) num canal para favoritar."
+                                                else "Segure o toque num canal para favoritar."
+                                            vm.filter == LiveFilters.REC -> "Os canais que você assistir aparecem aqui."
+                                            else -> "Nenhum canal nesta categoria."
+                                        },
+                                        color = HugoColors.TextMuted, textAlign = TextAlign.Center,
+                                    )
+                                    Spacer(Modifier.height(14.dp))
+                                    LtGlassButton(
+                                        if (vm.query.isNotBlank()) Icons.Default.Close else Icons.Default.LiveTv,
+                                        if (vm.query.isNotBlank()) "Limpar busca" else "Ver todos os canais",
+                                        primary = true, height = 42.dp,
+                                        onClick = { if (vm.query.isNotBlank()) vm.updateQuery("") else vm.selectFilter(LiveFilters.ALL) },
+                                    )
+                                }
                             }
                             else -> LazyColumn(
                                 state = listState,
@@ -792,9 +811,9 @@ private fun LiveChannelRow(
     LtGlassFocus(
         onClick = onClick,
         onFocused = onFocused,
+        playing = selected,
         shape = RoundedCornerShape(13.dp),
         modifier = modifier.fillMaxWidth().height(if (compact) 52.dp else 62.dp)
-            .then(if (selected) Modifier.border(1.dp, Color(0x668B5CF6), RoundedCornerShape(13.dp)) else Modifier)
             .onPreviewKeyEvent { ev ->
                 val code = ev.key.nativeKeyCode
                 val longOk = (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER) &&
@@ -835,6 +854,14 @@ private fun LiveChannelRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
+            if (selected && !focused) {
+                // tocando na prévia, mas o foco do D-pad está em outra coluna/canal
+                Text(
+                    "PRÉVIA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(LtPink).padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             if (focused) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -847,10 +874,8 @@ private fun LiveChannelRow(
                         }
                     }
                 }
-            } else {
-                if (isFavorite) Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.size(7.dp).clip(CircleShape).background(LtCyan))
+            } else if (isFavorite) {
+                Icon(Icons.Default.Star, "Favorito", tint = Color(0xFFFACC15), modifier = Modifier.size(17.dp))
             }
         }
     }
@@ -1129,7 +1154,7 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, onVideoHe
     }
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     var failed by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     // mesmas tentativas do player (.m3u8 <-> .ts, lembrando o formato que funcionou no servidor)
     val attempts = remember(url) { liveAttempts(url) }
     var attempt by remember(url) { mutableIntStateOf(0) }
@@ -1184,9 +1209,9 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, onVideoHe
         player.stop()
         player.clearMediaItems()
         failed = false
-        if (!foreground) return@LaunchedEffect
-        delay(if (attempt == 0) 700 else 200)
         loading = true
+        if (!foreground) { loading = false; return@LaunchedEffect }
+        delay(if (attempt == 0) 700 else 200)
         player.setMediaItem(HugoPlayerFactory.mediaItem(cur.url, forceHls = cur.forceHls))
         player.prepare()
         player.playWhenReady = true
@@ -1208,8 +1233,21 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, onVideoHe
             modifier = Modifier.fillMaxSize().focusProperties { canFocus = false },
         )
         when {
-            failed -> Text("Prévia indisponível", color = HugoColors.TextMuted, fontSize = 12.sp, modifier = Modifier.background(Color.Black).padding(8.dp))
-            loading -> CircularProgressIndicator(color = HugoColors.Accent, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+            failed -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text("Prévia indisponível", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Toque em Assistir para abrir o canal mesmo assim", color = HugoColors.TextMuted, fontSize = 11.sp)
+            }
+            loading -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xB3000000)).padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                CircularProgressIndicator(color = LtPink, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.height(8.dp))
+                Text("Carregando prévia…", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }

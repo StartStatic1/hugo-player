@@ -8,32 +8,40 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
-import com.hugo.player.ui.components.HugoCompactDialog
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
@@ -231,38 +239,48 @@ fun applyTextTrack(player: Player, groupIndex: Int?, trackIndex: Int?) {
     player.trackSelectionParameters = builder.build()
 }
 
+/** Gradiente de foco do card (cor original violeta → rosa, igual ao painel do filme). */
+private val TrackFocusGradient = Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF9333EA), Color(0xFFEC4899)))
+private val TrackCyan = Color(0xFF22D3EE)
+
+/**
+ * Linha de opção da folha: selecionada = rosa cheio com ✓ à esquerda (template v6);
+ * focada no D-pad = gradiente violeta→rosa + borda branca; demais = navy escuro.
+ * O ✓ tem largura fixa para os rótulos alinharem com/sem seleção.
+ */
 @Composable
-private fun TrackRow(label: String, selected: Boolean = false, onClick: () -> Unit) {
+private fun TrackRow(label: String, selected: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .height(42.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .then(
+                when {
+                    focused -> Modifier.background(TrackFocusGradient).border(2.dp, Color.White, RoundedCornerShape(10.dp))
+                    selected -> Modifier.background(HugoColors.Pink)
+                    else -> Modifier.background(Color(0xFF1E293B))
+                }
+            )
             .focusable(interactionSource = interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .then(
-                if (focused) Modifier
-                    .border(2.dp, Color(0xFF8B5CF6), RoundedCornerShape(10.dp))
-                    .background(Color(0xFF8B5CF6).copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                // selecionada sem foco: fundo roxo forte + borda roxa, para ler de longe que é a faixa ativa
-                else if (selected) Modifier
-                    .background(HugoColors.Accent.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
-                    .border(1.dp, HugoColors.Accent, RoundedCornerShape(10.dp))
-                else Modifier.background(Color(0xFF1E293B), RoundedCornerShape(10.dp))
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.width(22.dp), contentAlignment = Alignment.CenterStart) {
+            if (selected) Text("✓", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
         Text(
             text = label,
             color = Color.White,
             fontSize = 14.sp,
             maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis,
             fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
-        if (selected) Text("✓", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -273,13 +291,14 @@ private fun SyncButton(label: String, modifier: Modifier = Modifier, onClick: ()
     val focused by interaction.collectIsFocusedAsState()
     Box(
         modifier
-            .focusable(interactionSource = interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .height(38.dp)
+            .clip(RoundedCornerShape(10.dp))
             .then(
-                if (focused) Modifier.border(2.dp, Color(0xFF8B5CF6), RoundedCornerShape(10.dp)).background(Color(0xFF8B5CF6).copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                else Modifier.background(Color(0xFF1E293B), RoundedCornerShape(10.dp))
+                if (focused) Modifier.background(TrackFocusGradient).border(2.dp, Color.White, RoundedCornerShape(10.dp))
+                else Modifier.background(Color(0xFF1E293B))
             )
-            .padding(vertical = 7.dp),
+            .focusable(interactionSource = interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
 }
@@ -290,6 +309,14 @@ data class ExternalRow(val label: String, val selected: Boolean = false, val onC
 /** Ajuste de sincronia (só para a legenda da internet). */
 data class SubtitleSync(val label: String, val onShift: (Long) -> Unit, val onReset: () -> Unit)
 
+/**
+ * Áudio e legendas em folha lateral direita fina (template v6), desenhada sobre o vídeo
+ * (não é janela de diálogo): o filme continua visível à esquerda e tocando.
+ * Fecha no ✕, no Voltar (tratado por quem chama) ou tocando fora — o toque fora é
+ * consumido aqui e NÃO atravessa para pausar/mostrar controles por baixo.
+ * O estado da busca ("Buscando…", "não achou") fica numa faixa de altura fixa dentro
+ * da folha, sem empurrar as opções. Foco inicial: opção selecionada (ou o ✕).
+ */
 @Composable
 fun TrackPickerDialog(
     audio: List<TrackOption>,
@@ -306,45 +333,87 @@ fun TrackPickerDialog(
     /** null = sem legenda da internet ligada (não dá para ajustar) */
     sync: SubtitleSync? = null,
 ) {
-    val closeFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { closeFocus.requestFocus() } }
-    HugoCompactDialog(onDismissRequest = onDismiss, maxWidth = 440.dp) {
-        Text("Áudio e legendas", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(10.dp))
+    val initialFocus = remember { FocusRequester() }
+    // onde o D-pad pousa ao abrir: áudio selecionado > 1º áudio > legenda selecionada > Desligada
+    val focusAudio = audio.firstOrNull { it.selected } ?: audio.firstOrNull().takeIf { audio.size > 1 }
+    val focusText = if (focusAudio == null) text.firstOrNull { it.selected } else null
+    val focusOff = focusAudio == null && focusText == null && (text.isNotEmpty() || external.isNotEmpty())
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(160); runCatching { initialFocus.requestFocus() } }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = maxHeight < 500.dp // celular paisagem; TV mantém respiro maior
+        val sheetWidth = minOf(if (compact) 300.dp else 356.dp, maxWidth * 0.46f)
+        // área fora da folha: toque fecha e é consumido (não pausa o vídeo por baixo)
+        Box(
+            Modifier.fillMaxSize()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+        )
         Column(
-            Modifier.fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
+            Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(sheetWidth)
+                .padding(end = if (compact) 10.dp else 18.dp, top = if (compact) 10.dp else 18.dp, bottom = if (compact) 10.dp else 18.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xF20B0B22))
+                .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp))
+                // toque dentro da folha não fecha nem atravessa para o player
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+                .padding(horizontal = if (compact) 14.dp else 18.dp, vertical = if (compact) 12.dp else 16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Áudio e legendas", color = Color.White, fontSize = if (compact) 17.sp else 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                val closeInteraction = remember { MutableInteractionSource() }
+                val closeFocused by closeInteraction.collectIsFocusedAsState()
+                Box(
+                    Modifier.size(34.dp)
+                        .then(if (focusAudio == null && focusText == null && !focusOff) Modifier.focusRequester(initialFocus) else Modifier)
+                        .clip(CircleShape)
+                        .then(
+                            if (closeFocused) Modifier.background(TrackFocusGradient).border(2.dp, Color.White, CircleShape)
+                            else Modifier.background(Color(0x1AFFFFFF))
+                        )
+                        .focusable(interactionSource = closeInteraction)
+                        .clickable(interactionSource = closeInteraction, indication = null, onClick = onDismiss)
+                        .semantics { contentDescription = "Fechar" },
+                    contentAlignment = Alignment.Center,
+                ) { Text("✕", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            }
+            Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
             ) {
-                Text("ÁUDIO", color = HugoColors.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("ÁUDIO", color = TrackCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.height(6.dp))
                 if (audio.size > 1) {
                     audio.forEach { opt ->
-                        TrackRow(opt.label, selected = opt.selected) { onPickAudio(opt) }
+                        TrackRow(
+                            opt.label, selected = opt.selected,
+                            modifier = if (opt == focusAudio) Modifier.focusRequester(initialFocus) else Modifier,
+                        ) { onPickAudio(opt) }
                         Spacer(Modifier.height(5.dp))
                     }
                 } else {
                     Text("Só uma faixa de áudio" + (audio.firstOrNull()?.let { " (${it.label})" } ?: ""), color = Color(0xFFCBD5E1), fontSize = 13.sp)
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("LEGENDA", color = HugoColors.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("LEGENDA", color = TrackCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.height(6.dp))
-                // busca logo no topo da seção (no celular ficava escondida embaixo de "Desligada")
-                if (onSearch != null) {
-                    TrackRow(if (external.isEmpty()) "Buscar legenda na internet" else "Buscar outra legenda", onClick = onSearch)
-                    Spacer(Modifier.height(4.dp))
-                    searchStatus?.let { Text(it, color = Color(0xFFFBBF24), fontSize = 12.sp); Spacer(Modifier.height(4.dp)) }
-                    Spacer(Modifier.height(2.dp))
-                }
                 if (text.isEmpty() && external.isEmpty()) {
                     Text("Este conteúdo não tem legendas no arquivo", color = Color(0xFFCBD5E1), fontSize = 13.sp)
                     Spacer(Modifier.height(6.dp))
                 }
                 if (text.isNotEmpty() || external.isNotEmpty()) {
-                    TrackRow("Desligada", selected = textOff) { onPickText(null) }
+                    TrackRow(
+                        "Desligada", selected = textOff,
+                        modifier = if (focusOff) Modifier.focusRequester(initialFocus) else Modifier,
+                    ) { onPickText(null) }
                     Spacer(Modifier.height(5.dp))
                     text.forEach { opt ->
-                        TrackRow(opt.label, selected = opt.selected) { onPickText(opt) }
+                        TrackRow(
+                            opt.label, selected = opt.selected,
+                            modifier = if (opt == focusText) Modifier.focusRequester(initialFocus) else Modifier,
+                        ) { onPickText(opt) }
                         Spacer(Modifier.height(5.dp))
                     }
                     external.forEach { row ->
@@ -352,9 +421,25 @@ fun TrackPickerDialog(
                         Spacer(Modifier.height(5.dp))
                     }
                 }
+                if (onSearch != null) {
+                    Spacer(Modifier.height(4.dp))
+                    TrackRow(if (external.isEmpty()) "Buscar na internet" else "Buscar outra legenda", onClick = onSearch)
+                    // faixa de estado com altura FIXA: buscando/não achou não empurra o resto da folha
+                    Box(Modifier.fillMaxWidth().height(32.dp).padding(top = 4.dp), contentAlignment = Alignment.CenterStart) {
+                        searchStatus?.let { status ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (status.contains("Buscando") || status.contains("Baixando")) {
+                                    CircularProgressIndicator(color = TrackCyan, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(status, color = Color(0xFFFBBF24), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
                 if (sync != null) {
-                    Spacer(Modifier.height(10.dp))
-                    Text("SINCRONIA DA LEGENDA", color = HugoColors.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("SINCRONIA DA LEGENDA", color = TrackCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     Spacer(Modifier.height(2.dp))
                     Text("Atrasada? use +. Adiantada? use −.  Agora: ${sync.label}", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
@@ -368,25 +453,9 @@ fun TrackPickerDialog(
                     SyncButton("Zerar (${sync.label})", Modifier.fillMaxWidth()) { sync.onReset() }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            // botão de verdade: fundo sólido + texto branco + borda visível mesmo sem foco
-            FocusSurface(
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth().height(42.dp).focusRequester(closeFocus),
-                color = HugoColors.CardAlt,
-                focusedColor = HugoColors.Accent,
-                focusBorderWidth = 2.dp,
-                focusBorderColor = Color.White,
-                focusScale = 1.02f,
-                shape = RoundedCornerShape(14.dp),
-            ) { focused ->
-                Box(
-                    Modifier.fillMaxSize()
-                        .border(1.dp, if (focused) Color.Transparent else Color(0xFF2E3450), RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Fechar", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(8.dp))
+            Text("Fecha no ✕, no Voltar ou tocando fora.", color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

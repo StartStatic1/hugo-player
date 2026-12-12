@@ -119,11 +119,12 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
     }
     val nf = remember { NumberFormat.getIntegerInstance(Locale("pt", "BR")) }
     val allEmpty = counts.first == 0 && counts.second == 0 && counts.third == 0
-    fun countLabel(n: Int, unit: String, fallback: String) = when {
+    fun countLabel(n: Int, singular: String, plural: String, fallback: String) = when {
         n < 0 || (isSyncing && n == 0) -> "Carregando…"
         allEmpty -> "Vazio · toque para atualizar"
         n == 0 -> fallback
-        else -> "${nf.format(n)} $unit"
+        n == 1 -> "1 $singular"
+        else -> "${nf.format(n)} $plural"
     }
     fun tileClick(route: String) = onNavigate(if (allEmpty && !isSyncing) "refresh" else route)
 
@@ -244,7 +245,8 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                 )
                 PanelRow(
                     "Atualizada:",
-                    syncedAt?.let { DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")) } ?: "—",
+                    // menos de 1 min o DateUtils devolve "há 0 minuto" — vira "agora mesmo"
+                    syncedAt?.let { if (now - it < 60_000) "agora mesmo" else DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase(Locale("pt", "BR")) } ?: "—",
                     last = true, modifier = rowMod, fill = fill, labelSp = labelSp, valueSp = valueSp, bigSp = bigSp,
                 )
             }
@@ -394,17 +396,17 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(tileGap), modifier = Modifier.fillMaxWidth()) {
                     MainTile(
-                        "TV AO\nVIVO", countLabel(counts.first, "canais", "Canais ao vivo 24h"),
+                        "TV AO\nVIVO", countLabel(counts.first, "canal", "canais", "Canais ao vivo 24h"),
                         Icons.Rounded.LiveTv, Color(0xFFA78BFA),
                         Modifier.weight(1f).height(tileH).focusRequester(liveFocus),
                     ) { tileClick("live") }
                     MainTile(
-                        "FILMES", countLabel(counts.second, "filmes", "Filmes e lançamentos"),
+                        "FILMES", countLabel(counts.second, "filme", "filmes", "Filmes e lançamentos"),
                         Icons.Rounded.Movie, Color(0xFFF472B6),
                         Modifier.weight(1f).height(tileH),
                     ) { tileClick("movies") }
                     MainTile(
-                        "SÉRIES", countLabel(counts.third, "séries", "Séries completas"),
+                        "SÉRIES", countLabel(counts.third, "série", "séries", "Séries completas"),
                         Icons.Rounded.Subscriptions, Color(0xFF22D3EE),
                         Modifier.weight(1f).height(tileH),
                     ) { tileClick("series") }
@@ -440,7 +442,11 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
             Spacer(Modifier.width(6.dp))
             Text("Continuar assistindo", color = Color.White, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Spacer(Modifier.width(12.dp))
-            Text("segure OK para remover", color = HugoColors.TextDim, fontSize = if (compact) 11.sp else 12.sp, maxLines = 1)
+            // dica conforme o aparelho: OK é do controle; no celular quem remove é o toque longo
+            Text(
+                if (DeviceIdentity.isTv(context)) "segure OK para remover" else "segure o toque para remover",
+                color = HugoColors.TextDim, fontSize = if (compact) 11.sp else 12.sp, maxLines = 1,
+            )
         }
         Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 2.dp, horizontal = 2.dp)) {
@@ -572,11 +578,16 @@ private fun ContinueCard(item: WatchHistory.ProgressItem, loading: Boolean, card
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = if (cardHeight < 70.dp) 6.dp else 9.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text(item.title, color = Color.White, fontSize = if (cardHeight < 70.dp) 13.sp else 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // ano fora do título: com reticências ele cortava pela metade ("Filme (20…");
+                    // o ano desce para a linha de baixo, inteiro
+                    val yearMatch = Regex("""\s*\((\d{4})\)\s*$""").find(item.title)
+                    val shownTitle = yearMatch?.let { item.title.removeRange(it.range).trim() } ?: item.title
+                    val year = yearMatch?.groupValues?.get(1)
+                    Text(shownTitle, color = Color.White, fontSize = if (cardHeight < 70.dp) 13.sp else 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val line = when {
                         loading -> "Abrindo…"
-                        episode -> listOfNotNull(episodeCode(item.subtitle), leftMin?.let { "faltam $it min" }).joinToString(" · ")
-                        else -> leftMin?.let { "faltam $it min" }
+                        episode -> listOfNotNull(episodeCode(item.subtitle), year, leftMin?.let { "faltam $it min" }).joinToString(" · ")
+                        else -> listOfNotNull(year, leftMin?.let { "faltam $it min" }).joinToString(" · ").ifBlank { null }
                     }
                     if (!line.isNullOrBlank()) Text(
                         line,

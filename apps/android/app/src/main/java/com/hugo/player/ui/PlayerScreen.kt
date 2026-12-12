@@ -1,12 +1,15 @@
 package com.hugo.player.ui
 
 import android.content.Context
+import android.view.View
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -40,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -154,6 +158,12 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
     var lastCueAt by remember { mutableLongStateOf(0L) }
     var embeddedAutoAt by remember { mutableStateOf<Long?>(null) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    /** saindo do player: superfície escondida + tela preta antes de navegar (sem flash sobre a tela seguinte) */
+    var leaving by remember { mutableStateOf(false) }
+    /** trocando para o próximo episódio: preto por cima até o novo vídeo ficar pronto (sem o frame antigo) */
+    var switching by remember { mutableStateOf(false) }
+    /** ao fechar o card de áudio/legendas, o foco do D-pad volta para o botão que abriu */
+    var returnToTracks by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     /** "Próximo episódio em N s" (null = sem contagem). */
     var nextCountdown by remember { mutableStateOf<Int?>(null) }
@@ -165,6 +175,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
 
     val rootFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
+    val tracksFocus = remember { FocusRequester() }
 
     fun touch() {
         lastInteraction = System.currentTimeMillis()
@@ -173,6 +184,38 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
 
     val userAgent = remember(current) { current.userAgent ?: playerUserAgent(context) }
     val exoPlayer = remember(userAgent) { HugoPlayerFactory.create(context, userAgent) }
+
+    /**
+     * Sai do player sem flash: grava o ponto, pausa, desliga a superfície do PlayerView
+     * (SurfaceView viva "furava" a tela seguinte por alguns frames) e cobre tudo de preto;
+     * a navegação de volta só acontece no LaunchedEffect abaixo, depois do preto na tela.
+     * Vale para Voltar, botão de voltar, erro, timer de desligar e fim do episódio.
+     */
+    fun exitPlayer() {
+        if (leaving) return
+        saveProgressOf(context, current, exoPlayer.currentPosition, exoPlayer.duration, exoPlayer.playbackState == Player.STATE_ENDED, queue.firstOrNull())
+        leaving = true
+        showControls = false
+        showTracks = false
+        nextCountdown = null
+        loading = false
+        exoPlayer.pause()
+        playerViewRef?.let { v ->
+            v.subtitleView?.setCues(emptyList())
+            v.player = null
+            v.visibility = View.INVISIBLE
+        }
+        exoPlayer.stop()
+    }
+
+    LaunchedEffect(leaving) {
+        if (!leaving) return@LaunchedEffect
+        // dois frames com a tela preta + superfície escondida antes de a tela seguinte compor
+        withFrameNanos { }
+        withFrameNanos { }
+        delay(48)
+        onBack()
+    }
 
     LaunchedEffect(exoPlayer, current, forceHls) {
         errorMsg = null
@@ -233,6 +276,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
             }
 
             fun showError(error: PlaybackException) {
+                switching = false
                 errorMsg = friendlyError(error)
                 errorDetail = "${error.errorCodeName} · ${error.message ?: ""}".trim()
                 loading = false
@@ -242,6 +286,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
             override fun onPlaybackStateChanged(state: Int) {
                 loading = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_READY) {
+                    switching = false
                     errorMsg = null
                     retryCount = 0
                     readyOnce = true
@@ -252,7 +297,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                     WatchHistory.markWatched(context, progressKeyFor(current))
                     WatchHistory.removeProgress(context, progressKeyFor(current))
                     queue.firstOrNull()?.let { n -> WatchHistory.saveUpNext(context, progressKeyFor(n), n.title, n.url, n.playlistId ?: "", n.logo, n.subtitle) }
-                    if (sleep == SleepOption.END_OF_EPISODE) { onBack(); return }
+                    if (sleep == SleepOption.END_OF_EPISODE) { exitPlayer(); return }
                     if (queue.isNotEmpty()) { showControls = false; nextCountdown = NEXT_COUNTDOWN_S }
                 }
             }
@@ -273,7 +318,9 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
         }
         exoPlayer.addListener(listener)
         onDispose {
-            saveProgressOf(context, current, exoPlayer.currentPosition, exoPlayer.duration, exoPlayer.playbackState == Player.STATE_ENDED, queue.firstOrNull())
+            // na saída normal o ponto já foi gravado no exitPlayer() (antes do stop zerar a posição)
+            if (!leaving) saveProgressOf(context, current, exoPlayer.currentPosition, exoPlayer.duration, exoPlayer.playbackState == Player.STATE_ENDED, queue.firstOrNull())
+            playerViewRef?.let { v -> v.player = null; v.visibility = View.INVISIBLE }
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
@@ -324,28 +371,45 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(showControls, lastInteraction, errorMsg, isPlaying, scrubbing) {
-        if (showControls && errorMsg == null && isPlaying && !scrubbing) {
+    LaunchedEffect(showControls, lastInteraction, errorMsg, isPlaying, scrubbing, showTracks) {
+        // card de áudio/legendas aberto: o timer pausa (nada de painel órfão sem a barra)
+        if (showControls && errorMsg == null && isPlaying && !scrubbing && !showTracks) {
             delay(CONTROLS_HIDE_MS)
             showControls = false
         }
     }
 
-    LaunchedEffect(showControls, errorMsg, nextCountdown != null) {
+    LaunchedEffect(showControls, errorMsg, nextCountdown != null, showTracks) {
+        if (showTracks) return@LaunchedEffect // o card pede o próprio foco inicial
         delay(50)
         runCatching {
             when {
                 nextCountdown != null -> nextFocus.requestFocus()
+                returnToTracks -> { tracksFocus.requestFocus(); returnToTracks = false }
                 showControls -> playFocus.requestFocus()
                 else -> rootFocus.requestFocus()
             }
         }
     }
 
+    /** Fecha o card de áudio/legendas devolvendo o foco ao botão Legendas e religando o timer. */
+    fun closeTracks() {
+        if (!showTracks) return
+        showTracks = false
+        subStatus = null
+        returnToTracks = true
+        touch()
+    }
+
     /** Vai para o próximo da fila, guardando onde parou no atual. */
     fun goNext() {
         val next = queue.firstOrNull() ?: return
         saveProgressOf(context, current, exoPlayer.currentPosition, exoPlayer.duration, exoPlayer.playbackState == Player.STATE_ENDED, queue.firstOrNull())
+        // esconde o frame do episódio que acabou; o preto sai quando o próximo ficar pronto
+        switching = true
+        showTracks = false
+        exoPlayer.pause()
+        playerViewRef?.subtitleView?.setCues(emptyList())
         nextCountdown = null
         queue = queue.drop(1)
         forceHls = false
@@ -534,8 +598,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
     LaunchedEffect(sleepEndAt) {
         val end = sleepEndAt ?: return@LaunchedEffect
         delay((end - System.currentTimeMillis()).coerceAtLeast(0))
-        exoPlayer.pause()
-        onBack()
+        exitPlayer()
     }
 
     LaunchedEffect(nextCountdown) {
@@ -547,9 +610,11 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
 
     BackHandler {
         when {
+            leaving -> Unit // já saindo: ignora Voltar repetido
+            showTracks -> closeTracks()
             nextCountdown != null -> { nextCountdown = null; touch() }
             showControls && errorMsg == null -> showControls = false
-            else -> onBack()
+            else -> exitPlayer()
         }
     }
 
@@ -590,6 +655,9 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
             .focusRequester(rootFocus)
             .focusable()
             .onPreviewKeyEvent { ev ->
+                if (leaving) return@onPreviewKeyEvent true
+                // card aberto: setas/OK/espaço são do card (não pausa nem busca por baixo)
+                if (showTracks) return@onPreviewKeyEvent false
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (ev.key.nativeKeyCode) {
                     AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_SPACE -> { togglePlay(); true }
@@ -617,7 +685,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { if (showControls) showControls = false else touch() }
+            ) { if (!leaving && !showTracks) { if (showControls) showControls = false else touch() } }
     ) {
         AndroidView(
             factory = {
@@ -631,13 +699,20 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                 }.also { v -> playerViewRef = v }
             },
             update = {
-                it.player = exoPlayer
+                // saindo: NÃO religa o player na superfície (era isso que vazava o frame p/ tela seguinte)
+                it.player = if (leaving) null else exoPlayer
+                it.visibility = if (leaving) View.INVISIBLE else View.VISIBLE
                 it.resizeMode = resizeModes[resizeIndex].first
             },
             modifier = Modifier.fillMaxSize()
         )
 
-        if ((loading || vpnNotice != null) && errorMsg == null) {
+        // preto sobre a superfície ao sair/trocar de episódio (loading/erro desenham por cima)
+        if (leaving || switching) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        }
+
+        if ((loading || vpnNotice != null) && errorMsg == null && !leaving) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = PsPink, modifier = Modifier.size(52.dp))
                 vpnNotice?.let {
@@ -651,26 +726,27 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
             }
         }
 
-        errorMsg?.let { msg ->
+        if (!leaving) errorMsg?.let { msg ->
             ErrorPanel(
                 message = msg,
                 detail = errorDetail,
                 onRetry = { manualRetry() },
-                onBack = onBack,
+                onBack = { exitPlayer() },
                 retryFocus = playFocus,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
 
         AnimatedVisibility(
-            visible = showControls && errorMsg == null,
+            visible = showControls && errorMsg == null && !leaving,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {
             // Painel fino: celular paisagem (altura 360–430dp) usa tamanhos compactos para não
             // cobrir metade do vídeo; TV (altura ≥500dp) mantém tamanhos legíveis à distância.
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+            // card aberto: controles continuam visíveis, mas fora do foco do D-pad (foco fica na folha)
+            BoxWithConstraints(Modifier.fillMaxSize().then(if (showTracks) Modifier.focusProperties { canFocus = false } else Modifier)) {
                 val compact = maxHeight < 500.dp
                 // ---------- topo compacto: voltar em círculo de vidro + título fino ----------
                 Row(
@@ -681,7 +757,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                         .align(Alignment.TopStart),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ControlButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", showLabel = false, compact = compact, onClick = onBack)
+                    ControlButton(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", showLabel = false, compact = compact, onClick = { exitPlayer() })
                     Spacer(Modifier.width(if (compact) 10.dp else 14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(current.title, color = Color.White, fontSize = if (compact) 18.sp else 23.sp, lineHeight = if (compact) 22.sp else 28.sp, fontWeight = FontWeight.Light, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -764,7 +840,10 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                             resizeIndex = (resizeIndex + 1) % resizeModes.size
                             touch()
                         }
-                        ControlButton(Icons.Default.Subtitles, "Legendas e áudio", label = "Legendas", compact = compact) {
+                        ControlButton(
+                            Icons.Default.Subtitles, "Legendas e áudio", label = "Legendas", compact = compact,
+                            modifier = Modifier.focusRequester(tracksFocus),
+                        ) {
                             showTracks = true
                             touch()
                         }
@@ -819,12 +898,17 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
             )
         }
 
-        if (showTracks) {
+        AnimatedVisibility(
+            visible = showTracks && !leaving,
+            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
             val embeddedOn = textOpts.any { it.selected }
             TrackPickerDialog(
                 audio = audioOpts,
                 text = if (extActive) textOpts.map { it.copy(selected = false) } else textOpts,
-                onPickAudio = { opt -> onAudioPicked(opt); showTracks = false; touch() },
+                onPickAudio = { opt -> onAudioPicked(opt); closeTracks() },
                 onPickText = { opt ->
                     stopExternal()
                     embeddedAutoAt = null
@@ -833,15 +917,14 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                     // "Desligada" só para este vídeo
                     subsOffThisVideo = opt == null
                     subByAudioSwitch = false
-                    showTracks = false
-                    touch()
+                    closeTracks()
                 },
-                onDismiss = { showTracks = false; subStatus = null },
+                onDismiss = { closeTracks() },
                 external = extOptions.map { o ->
                     val selected = extActive && o.fileId == extApplied
                     ExternalRow(o.label + (o.release.takeIf { it.isNotBlank() }?.let { " · ${it.take(28)}" } ?: ""), selected = selected) {
-                        if (selected) { showTracks = false; return@ExternalRow }
-                        applyExternal(o, announce = true, inDialog = true); showTracks = false; touch()
+                        if (selected) { closeTracks(); return@ExternalRow }
+                        applyExternal(o, announce = true, inDialog = true); closeTracks()
                     }
                 },
                 onSearch = if (!isLive && current.isLive != true) ({ searchSubs(inDialog = true) }) else null,

@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -230,6 +231,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
             Column(
                 Modifier.weight(1f).fillMaxHeight()
                     .onFocusChanged { panelFocused = it.hasFocus }
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 28.dp, vertical = 22.dp)
             ) {
@@ -245,7 +247,15 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                         val cards = listOf<@Composable (Modifier) -> Unit>(
                             { m -> InfoCard("Device ID", deviceId, "OK para copiar", m, onClick = { copy("ID", deviceId) }) },
                             { m -> InfoCard("Key", if (showKey) deviceKey else maskedKey, if (showKey) "OK oculta · segurar copia" else "OK mostra · segurar copia", m, valueColor = HugoColors.Accent, onClick = { showKey = !showKey }, onLongClick = { copy("Key", deviceKey) }) },
-                            { m -> InfoCard("Licença", licText, null, m, valueColor = licColor) },
+                            { m ->
+                                val canRenew = context.packageName != "com.hugoplayer.app" &&
+                                    licenseType in listOf("expired", "trial_denied", "indisponível")
+                                InfoCard(
+                                    "Licença", licText,
+                                    if (canRenew) "OK para renovar" else null, m, valueColor = licColor,
+                                    onClick = if (canRenew) ({ showRenew = true }) else null,
+                                )
+                            },
                             { m -> InfoCard("Playlist em uso", playlistName ?: "Nenhuma aberta", null, m) },
                             { m ->
                                 InfoCard(
@@ -500,17 +510,22 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
             Triple("lifetime", "Premium Vitalício", "R$ 119,90"),
         )
         Dialog(onDismissRequest = { if (renewBusy == null) { showRenew = false; renewError = null } }) {
+            val renewFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { renewFocus.requestFocus() } }
             Column(
                 Modifier.widthIn(max = 480.dp)
+                    .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.94f).dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(HugoColors.Panel)
                     .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(20.dp))
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("Renovar licença", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 Text("A renovação soma aos dias que ainda restam.", color = HugoColors.TextMuted, fontSize = 13.sp)
-                plans.forEach { (plan, name, price) ->
+                plans.forEachIndexed { index, (plan, name, price) ->
                     val busy = renewBusy == plan
                     FocusSurface(
                         onClick = {
@@ -532,7 +547,8 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        modifier = Modifier.fillMaxWidth().height(54.dp)
+                            .then(if (index == 0) Modifier.focusRequester(renewFocus) else Modifier),
                         shape = RoundedCornerShape(14.dp),
                         focusedGradient = HugoFocusGradient,
                         focusBorderWidth = 2.dp,
@@ -645,6 +661,29 @@ private fun InfoCard(
     onLongClick: (() -> Unit)? = null,
     trailing: ImageVector? = null,
 ) {
+    if (onClick == null && onLongClick == null) {
+        // só informação: sem foco nem clique (item morto no D-pad confunde)
+        Row(
+            modifier.heightIn(min = 92.dp)
+                .clip(RoundedCornerShape(17.dp))
+                .background(HugoColors.Glass)
+                .border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(17.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(label.uppercase(), color = HugoColors.TextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(value, color = valueColor, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (caption != null) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(caption, color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (trailing != null) Icon(trailing, null, tint = HugoColors.Accent, modifier = Modifier.size(20.dp))
+        }
+        return
+    }
     var longPressed by remember { mutableStateOf(false) }
     FocusSurface(
         onClick = { onClick?.invoke() },

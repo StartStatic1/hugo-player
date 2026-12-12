@@ -59,7 +59,6 @@ import com.hugo.player.data.db.CategoryEntity
 import com.hugo.player.data.db.ChannelEntity
 import com.hugo.player.ui.components.ChannelLogo
 import com.hugo.player.ui.components.CategoryRow
-import com.hugo.player.ui.components.EmptyState
 import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoBreadcrumb
 import com.hugo.player.ui.components.HugoColors
@@ -76,10 +75,10 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
-enum class BrowseType(val dbType: String, val title: String, val unit: String, val accent: Color, val icon: ImageVector) {
-    LIVE("live", "TV ao Vivo", "canais", Color(0xFF8B5CF6), Icons.Default.LiveTv),
-    MOVIES("movie", "Filmes", "filmes", Color(0xFFEC4899), Icons.Default.Movie),
-    SERIES("series", "Séries", "séries", Color(0xFF06B6D4), Icons.Default.VideoLibrary),
+enum class BrowseType(val dbType: String, val title: String, val unit: String, val unitSingular: String, val accent: Color, val icon: ImageVector) {
+    LIVE("live", "TV ao Vivo", "canais", "canal", Color(0xFF8B5CF6), Icons.Default.LiveTv),
+    MOVIES("movie", "Filmes", "filmes", "filme", Color(0xFFEC4899), Icons.Default.Movie),
+    SERIES("series", "Séries", "séries", "série", Color(0xFF06B6D4), Icons.Default.VideoLibrary),
 }
 
 data class BrowseItem(
@@ -145,6 +144,9 @@ class BrowseViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** Recarrega a grade (estado vazio/sem itens: botão "Tentar de novo"). */
+    fun retry() { reload() }
 
     fun selectGroup(group: String?) {
         if (group == selectedGroup) return
@@ -289,7 +291,7 @@ fun BrowseScreen(
             Column {
                 HugoBreadcrumb(listOf("Início", type.title))
                 Text(
-                    if (vm.initialLoading) "Carregando..." else "${nf.format(vm.total)} ${type.unit}",
+                    if (vm.initialLoading) "Carregando..." else if (vm.total == 1) "1 ${type.unitSingular}" else "${nf.format(vm.total)} ${type.unit}",
                     color = HugoColors.TextMuted, fontSize = 12.sp,
                 )
             }
@@ -353,9 +355,33 @@ fun BrowseScreen(
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when {
                     vm.initialLoading && vm.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = HugoColors.Pink) }
-                    vm.items.isEmpty() -> EmptyState(
-                        if (vm.query.isNotBlank()) "Nada encontrado." else "Carregando ou nenhum item nesta lista."
-                    )
+                    vm.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                when {
+                                    vm.query.isNotBlank() -> "Nada encontrado para \"${vm.query.trim()}\"."
+                                    vm.selectedGroup != null -> "Nenhum item nesta categoria."
+                                    else -> "Nenhum item nesta lista ainda."
+                                },
+                                color = HugoColors.TextMuted, fontSize = 15.sp,
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            FocusSurface(
+                                onClick = { when { vm.query.isNotBlank() -> vm.updateQuery(""); vm.selectedGroup != null -> vm.selectGroup(null); else -> vm.retry() } },
+                                modifier = Modifier.height(44.dp),
+                                color = HugoColors.Accent, focusedColor = HugoColors.Accent,
+                                focusBorderWidth = 2.dp, focusBorderColor = Color.White, focusScale = 1.03f,
+                                shape = RoundedCornerShape(50),
+                            ) { _ ->
+                                Box(Modifier.fillMaxHeight().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        when { vm.query.isNotBlank() -> "Limpar busca"; vm.selectedGroup != null -> "Ver todos"; else -> "Tentar de novo" },
+                                        color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     else -> LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
                         state = gridState,
@@ -405,6 +431,9 @@ fun BrowseScreen(
 private fun CompactPosterCard(item: BrowseItem, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(12.dp)
+    // capa vazia/quebrada: placeholder com ícone + título UMA vez (dentro da capa);
+    // o título de baixo some nesse caso para não duplicar
+    var imageFailed by remember(item.key, item.image) { mutableStateOf(item.image.isNullOrBlank()) }
     FocusSurface(
         onClick = onClick, modifier = modifier,
         shape = shape, focusScale = 1.05f, focusBorderWidth = 3.dp,
@@ -416,22 +445,42 @@ private fun CompactPosterCard(item: BrowseItem, icon: ImageVector, modifier: Mod
                     Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0xFF0F1220)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(icon, null, tint = HugoColors.Accent.copy(alpha = 0.55f), modifier = Modifier.size(30.dp))
-                    if (!item.image.isNullOrBlank()) {
+                    if (imageFailed) {
+                        Column(
+                            Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(icon, null, tint = HugoColors.Accent.copy(alpha = 0.65f), modifier = Modifier.size(28.dp))
+                            Spacer(Modifier.height(7.dp))
+                            Text(
+                                item.title, color = if (focused) Color.White else Color(0xFFC9D2E6),
+                                fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 4, overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    } else {
                         SubcomposeAsyncImage(
                             model = ImageRequest.Builder(context).data(item.image).crossfade(true).size(300, 450).build(),
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
+                            error = { SideEffect { imageFailed = true } },
                         )
                     }
                 }
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                    Text(
-                        item.title, color = if (focused) Color.White else Color(0xFFE6EAF4),
-                        fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
+                    if (imageFailed) {
+                        // mantém a altura da fileira (2 linhas) sem repetir o título
+                        Spacer(Modifier.height(30.dp))
+                    } else {
+                        Text(
+                            item.title, color = if (focused) Color.White else Color(0xFFE6EAF4),
+                            fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium,
+                            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     item.subtitle?.let {
                         Text(
                             it, color = if (focused) Color.White.copy(alpha = 0.85f) else HugoColors.TextMuted,

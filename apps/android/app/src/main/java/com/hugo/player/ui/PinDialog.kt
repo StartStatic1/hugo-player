@@ -79,5 +79,13 @@ fun PinDialog(title: String, subtitle: String? = null, onSubmit: (String) -> Str
             }
         }
     }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { first.requestFocus() } }
+    // foco inicial no "1" (pronto para digitar no controle); tenta de novo se o
+    // diálogo ainda estiver abrindo e o primeiro pedido cair no vazio
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(80)
+        if (!runCatching { first.requestFocus() }.isSuccess) {
+            kotlinx.coroutines.delay(220)
+            runCatching { first.requestFocus() }
+        }
+    }
 }

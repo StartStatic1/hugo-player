@@ -55,6 +55,8 @@ import com.hugo.player.data.WatchHistory
 import com.hugo.player.data.db.ChannelEntity
 import com.hugo.player.player.PlaybackRequest
 import com.hugo.player.ui.components.FocusSurface
+import com.hugo.player.ui.components.HugoCompactDialog
+import com.hugo.player.ui.components.HugoPillButton
 import com.hugo.player.ui.components.HugoGradient
 import com.hugo.player.ui.components.HugoLogo
 import com.hugo.player.ui.components.hugoBackdrop
@@ -402,9 +404,10 @@ fun SeriesDetailScreen(
             Spacer(Modifier.height((6f * s).dp))
             Box(Modifier.width(44.dp).height(2.dp).clip(RoundedCornerShape(50)).background(HugoGradient))
             Spacer(Modifier.height((10f * s).coerceAtLeast(6f).dp))
-            // sinopse: fechada mostra algumas linhas; OK/toque abre o que couber
+            // sinopse: no painel mostra algumas linhas; "mais…" abre o popup fino
+            // com o texto inteiro (antes expandia inline e cortava na altura da tela)
             FocusSurface(
-                onClick = { synopsisOpen = !synopsisOpen },
+                onClick = { if (info?.overview != null) synopsisOpen = true },
                 color = Color.Transparent, focusedColor = Color(0x1AFFFFFF), focusScale = 1f,
                 shape = RoundedCornerShape(10.dp),
                 modifier = if (fillHeight) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
@@ -419,7 +422,7 @@ fun SeriesDetailScreen(
                         )
                         if (info?.overview != null) {
                             Spacer(Modifier.height(4.dp))
-                            Text(if (synopsisOpen) "mostrar menos" else "mais…", color = if (focused) Color.White else Cyan, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("mais…", color = if (focused) Color.White else Cyan, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                 }
@@ -433,10 +436,10 @@ fun SeriesDetailScreen(
                             s < 0.9f -> 4
                             else -> 5
                         }
-                        SynopsisText(if (synopsisOpen) fits else minOf(fits, closedCap))
+                        SynopsisText(minOf(fits, closedCap))
                     }
                 } else {
-                    SynopsisText(if (synopsisOpen) 30 else 5)
+                    SynopsisText(5)
                 }
             }
             Spacer(Modifier.height((10f * s).coerceAtLeast(6f).dp))
@@ -447,7 +450,7 @@ fun SeriesDetailScreen(
                 if (twin != null) "Áudio:" to "DUB / LEG" else null,
                 if (episodes != null && bySeason.isNotEmpty()) {
                     "Temporadas:" to "${bySeason.size}" +
-                        if (seasonList.isNotEmpty()) " · ${seasonList.size} episódios" else ""
+                        if (seasonList.isNotEmpty()) " · ${seasonList.size} " + if (seasonList.size == 1) "episódio" else "episódios" else ""
                 } else null,
             )
             // em altura baixa ficam as 2 primeiras linhas; o resto já está na
@@ -493,6 +496,27 @@ fun SeriesDetailScreen(
                 )
             }
         }
+    }
+
+    // popup fino da sinopse completa ("mais…"): texto inteiro rolável, Fechar com foco inicial
+    val fullOverview = info?.overview
+    if (synopsisOpen && fullOverview != null) {
+        val closeFocus = remember { FocusRequester() }
+        HugoCompactDialog(onDismissRequest = { synopsisOpen = false }, maxWidth = 460.dp) {
+            Text("SINOPSE", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Spacer(Modifier.height(3.dp))
+            Text(shownName, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Text(fullOverview, color = Color(0xFFD5DAE8), fontSize = 14.sp, lineHeight = 20.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            HugoPillButton(
+                label = "Fechar", primary = true, onClick = { synopsisOpen = false },
+                modifier = Modifier.fillMaxWidth().focusRequester(closeFocus), minHeight = 42.dp, fontSize = 14.sp,
+            )
+        }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { closeFocus.requestFocus() } }
     }
 
     /** Versões dublada/legendada (pílulas; a ativa em gradiente). */

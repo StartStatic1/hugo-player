@@ -4,6 +4,9 @@ import com.hugo.player.ui.components.hugoBackdrop
 
 import com.hugo.player.ui.components.tvTextInput
 import com.hugo.player.ui.components.rememberTvTextInput
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -320,10 +324,23 @@ fun PlaylistScreen(
                 Text("Suas listas neste aparelho", color = HugoColors.TextMuted, fontSize = 12.sp)
             }
             Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 16.dp)) {
-                Text("ID ${identity.deviceId}", color = HugoColors.TextDim, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                Text("KEY ${identity.deviceKey}", color = HugoColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 10.dp)) {
+                Text("ID ${identity.deviceId}", color = HugoColors.TextDim, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                Text("KEY ${identity.deviceKey}", color = HugoColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
             }
+            // copiar ID e Key (focáveis no D-pad); o retorno aparece no toast da tela
+            HugoIconButton(Icons.Default.ContentCopy, "Copiar ID", label = "ID", onClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Device ID", identity.deviceId))
+                toast = "ID copiado!"
+            })
+            Spacer(Modifier.width(7.dp))
+            HugoIconButton(Icons.Default.ContentCopy, "Copiar Key", label = "Key", onClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Device Key", identity.deviceKey))
+                toast = "Key copiada!"
+            })
+            Spacer(Modifier.width(9.dp))
             HugoPillButton(
                 label = "Adicionar", icon = Icons.Default.Add, primary = true,
                 onClick = { showAdd = true }, modifier = Modifier.height(48.dp),
@@ -350,7 +367,10 @@ fun PlaylistScreen(
             ) {
                 Icon(Icons.Default.ErrorOutline, null, tint = Color(0xFFF87171))
                 Spacer(Modifier.width(8.dp))
-                Text(it, color = Color(0xFFF87171), fontSize = 13.sp)
+                Text(it, color = Color(0xFFF87171), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(10.dp))
+                HugoPillButton(label = "Tentar de novo", icon = Icons.Default.Refresh, primary = true,
+                    onClick = { scope.launch { manualReload() } }, minHeight = 40.dp, fontSize = 13.sp)
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -444,7 +464,7 @@ fun PlaylistScreen(
         HugoCompactDialog(onDismissRequest = { if (!busy) renameTarget = null }, maxWidth = 400.dp) {
             HugoDialogTitle("Editar playlist")
             Spacer(Modifier.height(10.dp))
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f, fill = false).imePadding().verticalScroll(rememberScrollState())) {
                 HugoTextField(name, { name = it }, "Nome")
                 Spacer(Modifier.height(8.dp))
                 EpgLinkField(epg, { epg = it.trim() }, keepHint = needsPin)
@@ -492,10 +512,12 @@ fun PlaylistScreen(
         HugoCompactDialog(onDismissRequest = { if (!busy) deleteTarget = null }, maxWidth = 380.dp) {
             HugoDialogTitle("Excluir playlist?")
             Spacer(Modifier.height(6.dp))
-            Text("\"${pl.name}\" será removida deste dispositivo e do site. Essa ação não pode ser desfeita.",
-                color = HugoColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
-            if (needsPin) { Spacer(Modifier.height(10.dp)); HugoTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, "PIN", isPin = true) }
-            err?.let { Spacer(Modifier.height(6.dp)); Text(it, color = Color(0xFFF87171), fontSize = 12.sp) }
+            Column(Modifier.weight(1f, fill = false).imePadding().verticalScroll(rememberScrollState())) {
+                Text("\"${pl.name}\" será removida deste dispositivo e do site. Essa ação não pode ser desfeita.",
+                    color = HugoColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
+                if (needsPin) { Spacer(Modifier.height(10.dp)); HugoTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, "PIN", isPin = true) }
+                err?.let { Spacer(Modifier.height(6.dp)); Text(it, color = Color(0xFFF87171), fontSize = 12.sp) }
+            }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HugoPillButton(label = "Cancelar", onClick = { deleteTarget = null }, enabled = !busy,
@@ -549,7 +571,7 @@ fun PlaylistScreen(
             }
             Spacer(Modifier.height(10.dp))
             // só os campos rolam (se precisar); título e botões ficam sempre visíveis
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f, fill = false).imePadding().verticalScroll(rememberScrollState())) {
                 HugoTextField(name, { name = it }, "Nome")
                 Spacer(Modifier.height(8.dp))
                 if (isXtream) {
@@ -722,14 +744,19 @@ private fun PlaylistCard(
 
 private fun summaryLine(s: PlaylistRepository.LocalSummary?, pl: RemotePlaylist): String {
     val lock = if (pl.isProtected) "Protegida por PIN · " else ""
-    if (s == null || s.total == 0) return lock + "Ainda não carregada neste aparelho"
+    if (s == null || s.total == 0) return lock + "Ainda não carregada neste aparelho · toque em Abrir para carregar"
     val nf = NumberFormat.getIntegerInstance(Locale("pt", "BR"))
     val parts = buildList {
-        if (s.live > 0) add("${nf.format(s.live)} canais")
-        if (s.movies > 0) add("${nf.format(s.movies)} filmes")
-        if (s.series > 0) add("${nf.format(s.series)} séries")
+        if (s.live > 0) add(if (s.live == 1) "1 canal" else "${nf.format(s.live)} canais")
+        if (s.movies > 0) add(if (s.movies == 1) "1 filme" else "${nf.format(s.movies)} filmes")
+        if (s.series > 0) add(if (s.series == 1) "1 série" else "${nf.format(s.series)} séries")
     }
-    val ago = s.syncedAt?.let { " · atualizada " + DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) } ?: ""
+    val ago = s.syncedAt?.let {
+        val nowMs = System.currentTimeMillis()
+        // menos de 1 min o DateUtils devolve "há 0 minuto" — vira "agora mesmo"
+        " · atualizada " + if (nowMs - it < 60_000) "agora mesmo"
+        else DateUtils.getRelativeTimeSpanString(it, nowMs, DateUtils.MINUTE_IN_MILLIS).toString()
+    } ?: ""
     return lock + parts.joinToString(" · ") + ago
 }
 
@@ -800,10 +827,12 @@ fun PinDialog(title: String, message: String, onDismiss: () -> Unit, onConfirm: 
     HugoCompactDialog(onDismissRequest = onDismiss, maxWidth = 360.dp) {
         HugoDialogTitle(title)
         Spacer(Modifier.height(6.dp))
-        Text(message, color = HugoColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
-        Spacer(Modifier.height(10.dp))
-        HugoTextField(pin, { pin = it.filter(Char::isDigit).take(8); err = null }, "PIN", isPin = true, modifier = Modifier.focusRequester(focus))
-        err?.let { Spacer(Modifier.height(6.dp)); Text(it, color = Color(0xFFF87171), fontSize = 12.sp) }
+        Column(Modifier.weight(1f, fill = false).imePadding().verticalScroll(rememberScrollState())) {
+            Text(message, color = HugoColors.TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(10.dp))
+            HugoTextField(pin, { pin = it.filter(Char::isDigit).take(8); err = null }, "PIN", isPin = true, modifier = Modifier.focusRequester(focus))
+            err?.let { Spacer(Modifier.height(6.dp)); Text(it, color = Color(0xFFF87171), fontSize = 12.sp) }
+        }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HugoPillButton(label = "Cancelar", onClick = onDismiss,
