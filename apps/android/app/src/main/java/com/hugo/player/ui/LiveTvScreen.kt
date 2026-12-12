@@ -535,8 +535,6 @@ fun LiveTvScreen(playlistId: String, onPlay: (LivePlayRequest) -> Unit, onBack: 
                 Spacer(Modifier.width(8.dp))
                 HugoIconButton(Icons.Default.Search, "Buscar canal", onClick = { searchOpen = true })
             }
-            Spacer(Modifier.width(10.dp))
-            Clock()
         }
 
         if (guideMode) Row(Modifier.fillMaxSize()) {

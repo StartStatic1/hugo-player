@@ -175,7 +175,7 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 NovoSmallButton("Favoritos", favCount.takeIf { it > 0 }?.let { "$it salvos" }, Icons.Rounded.Favorite, Modifier.weight(1f)) { onNavigate("favorites") }
                 NovoSmallButton("Buscar", "Canais, filmes, séries", Icons.Rounded.Search, Modifier.weight(1f)) { searchOpen = true }
-                NovoSmallButton("Trocar lista", null, Icons.Rounded.SwapHoriz, Modifier.weight(1f)) { onNavigate("playlists") }
+                NovoSmallButton("Listas", null, Icons.Rounded.SwapHoriz, Modifier.weight(1f)) { onNavigate("playlists") }
                 NovoSmallButton("Ajustes", null, Icons.Rounded.Settings, Modifier.weight(1f)) { onNavigate("settings") }
             }
         }
@@ -469,7 +469,7 @@ private fun NovoMainCard(title: String, subtitle: String, icon: ImageVector, glo
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f)) {
-                        Text(title, color = Color.White, fontSize = if (wide) 22.sp else 17.sp, fontWeight = Novo.Title, letterSpacing = 1.sp, maxLines = 1)
+                        Text(title, color = Color.White, fontSize = if (wide) 19.sp else 16.sp, fontWeight = Novo.Title, letterSpacing = 0.5.sp, maxLines = 1, softWrap = false)
                         Text(subtitle, color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = if (focused) Color.White else Novo.Muted, modifier = Modifier.size(26.dp))
@@ -486,7 +486,7 @@ private fun NovoSmallButton(title: String, caption: String?, icon: ImageVector, 
             Icon(icon, null, tint = if (focused) Color.White else Novo.Violet, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = 14.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (caption != null) Text(caption, color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
