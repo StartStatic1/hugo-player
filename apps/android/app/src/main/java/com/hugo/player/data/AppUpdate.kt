@@ -48,6 +48,8 @@ object AppUpdate {
 
     /** Checa a versão e já trata o bloqueio (salva a mínima para o caso de ficar sem internet). */
     suspend fun checkWithGate(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
+        // cópia de teste "Hugo Novo": nunca oferece nem força atualização (não pode virar o app oficial)
+        if (BuildConfig.PREVIEW_BUILD) return@withContext null
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val local = BuildConfig.VERSION_CODE
         val json = fetchVersionJson()
@@ -131,6 +133,7 @@ object AppUpdate {
 
     /** Busca /channels/version no servidor (sempre em IO). */
     suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
+        if (BuildConfig.PREVIEW_BUILD) return@withContext null
         try {
             val url = "${HugoApi.baseUrl}/channels/version"
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -179,6 +182,8 @@ object AppUpdate {
         onStep: ((UpdateStep) -> Unit)? = null,
     ): String? = withContext(Dispatchers.IO) {
         suspend fun step(s: UpdateStep) { if (onStep != null) withContext(Dispatchers.Main) { onStep(s) } }
+        // cópia de teste: nunca baixa nem instala o APK oficial por cima
+        if (BuildConfig.PREVIEW_BUILD) return@withContext "Esta é a cópia de teste \"Hugo Novo\": atualizações automáticas desligadas."
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 !context.packageManager.canRequestPackageInstalls()

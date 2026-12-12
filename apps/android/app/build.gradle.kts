@@ -20,25 +20,34 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.hugo.player"
+        applicationId = "com.hugo.player.preview"
         minSdk = 24
         targetSdk = 35
         versionCode = 78
-        versionName = "0.5.73"
+        versionName = "0.5.73-novo"
         // Servidor da API; para testar contra outro: ./gradlew assembleDebug -PhugoApiUrl=http://10.0.2.2:8080
         val apiUrl = (project.findProperty("hugoApiUrl") as String?) ?: "https://api-hugo.streamflixvip.online"
         buildConfigField("String", "API_BASE_URL", "\"$apiUrl\"")
         // VPN WireGuard automática (só quando o provedor bloqueia por país). Build da Play: desligar (false)
         // e remover o GoBackend\$VpnService do manifesto, a menos que a declaração de VpnService seja aprovada no Console.
         buildConfigField("boolean", "VPN_ENABLED", "true")
+        // Cópia de teste "Hugo Novo" (visual novo): sem auto-update e sem atualização forçada
+        buildConfigField("boolean", "PREVIEW_BUILD", "true")
     }
 
     signingConfigs {
+        // cópia de teste: NUNCA a chave oficial. Keystore própria de preview (fora do repositório) ou a de debug.
         create("release") {
-            storeFile = file("../hugo-release.keystore")
-            storePassword = signingSecret("hugoStorePassword", "HUGO_STORE_PASSWORD")
-            keyAlias = "hugo"
-            keyPassword = signingSecret("hugoKeyPassword", "HUGO_KEY_PASSWORD")
+            val previewStore = System.getenv("HUGO_PREVIEW_KEYSTORE")
+            if (previewStore != null) {
+                storeFile = file(previewStore)
+                storePassword = System.getenv("HUGO_PREVIEW_PASSWORD")
+                keyAlias = "preview"
+                keyPassword = System.getenv("HUGO_PREVIEW_PASSWORD")
+            } else {
+                val dbg = file(System.getProperty("user.home") + "/.android/debug.keystore")
+                storeFile = dbg; storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"
+            }
         }
     }
     buildTypes {
