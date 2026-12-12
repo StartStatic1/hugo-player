@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.ui.focus.focusRequester
@@ -119,19 +120,22 @@ fun MovieDetailScreen(
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 700.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 40.dp else 18.dp, vertical = 20.dp)) {
+        val short = maxHeight < 480.dp
+        // pôster cabe na altura da tela (16:9 celular deitado, TV 720p/1080p)
+        val posterW = if (wide) ((maxHeight - 110.dp) * 0.62f).coerceIn(130.dp, 220.dp) else 120.dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 36.dp else 16.dp, vertical = if (short) 10.dp else 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                NovoButton(null, Icons.AutoMirrored.Filled.ArrowBack, onBack, height = 38.dp)
+                NovoButton(null, Icons.AutoMirrored.Filled.ArrowBack, onBack, height = 34.dp)
                 Spacer(Modifier.width(14.dp))
                 Text("Filmes", color = Novo.Muted, fontSize = 13.sp, fontWeight = Novo.Light)
                 Text("  ›  ", color = Novo.Dim, fontSize = 13.sp)
                 Text(title, color = Color.White, fontSize = 13.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 NovoClock(size = 18)
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(if (short) 8.dp else 14.dp))
             Row(Modifier.fillMaxWidth()) {
                 Box(
-                    Modifier.width(if (wide) 250.dp else 130.dp).aspectRatio(2f / 3f)
+                    Modifier.width(posterW).aspectRatio(2f / 3f)
                         .shadow(24.dp, RoundedCornerShape(18.dp), ambientColor = Novo.Pink, spotColor = Novo.Violet)
                         .clip(RoundedCornerShape(18.dp)).background(Novo.Glass)
                         .border(2.dp, Brush.linearGradient(listOf(Novo.Violet, Novo.Pink, Novo.Sky)), RoundedCornerShape(18.dp)),
@@ -140,12 +144,12 @@ fun MovieDetailScreen(
                     if (poster != null) SubcomposeAsyncImage(model = poster, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Text(title, color = Novo.Dim, fontSize = 12.sp, modifier = Modifier.padding(10.dp))
                 }
-                Spacer(Modifier.width(if (wide) 32.dp else 14.dp))
+                Spacer(Modifier.width(if (wide) 28.dp else 14.dp))
                 Column(Modifier.weight(1f)) {
                     NovoTag("FILME", Novo.Pink)
+                    Spacer(Modifier.height(6.dp))
+                    Text(title, color = Color.White, fontSize = if (wide && !short) 28.sp else 21.sp, fontWeight = Novo.Title, lineHeight = if (wide && !short) 32.sp else 25.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(8.dp))
-                    Text(title, color = Color.White, fontSize = if (wide) 40.sp else 24.sp, fontWeight = Novo.Title, lineHeight = if (wide) 44.sp else 28.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(12.dp))
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         (info?.year ?: year)?.let { NovoChip(it) }
@@ -154,40 +158,41 @@ fun MovieDetailScreen(
                         (info?.genres ?: movie.group.takeIf { it.isNotBlank() && it != "Outros" })?.split(", ")?.take(3)?.forEach { NovoChip(it, color = Novo.Text) }
                         tags.forEach { NovoTag(it, if (it == "DUB") Novo.Sky else Novo.Pink) }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
                     if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Novo.Pink, strokeWidth = 2.dp)
-                    else Text(info?.overview ?: "Sinopse não encontrada.", color = Novo.Text.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = Novo.Light, lineHeight = 21.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(18.dp))
+                    else Text(info?.overview ?: "Sinopse não encontrada.", color = Novo.Text.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = Novo.Light, lineHeight = 19.sp, maxLines = if (short) 2 else 3, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(12.dp))
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NovoPrimaryButton(if (resumeMs > 15_000) "Continuar (${resumeMs / 60_000} min)" else "Assistir", Icons.Default.PlayArrow, { play() }, Modifier.focusRequester(playFocus).widthIn(min = 170.dp), height = 52.dp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NovoPrimaryButton(if (resumeMs > 15_000) "Continuar (${resumeMs / 60_000} min)" else "Assistir", Icons.Default.PlayArrow, { play() }, Modifier.focusRequester(playFocus).widthIn(min = 170.dp), height = 42.dp)
                         NovoButton("Trailer", Icons.Outlined.Movie, {
                             val q = java.net.URLEncoder.encode("$title ${info?.year ?: year ?: ""} trailer", "UTF-8")
                             runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=$q")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                 .onFailure { Toast.makeText(context, "Nenhum app para abrir o trailer", Toast.LENGTH_SHORT).show() }
-                        }, height = 52.dp)
+                        }, height = 42.dp)
                         NovoButton(if (isFav) "Favorito" else "Favoritar", if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, {
                             isFav = WatchHistory.toggleFavorite(context, key)
                             if (isFav) WatchHistory.saveFavoriteMeta(context, key, movie.name, movie.url, movie.logo, movie.playlistId)
-                        }, height = 52.dp, active = isFav, glow = Novo.Pink)
+                        }, height = 42.dp, active = isFav, glow = Novo.Pink)
                         if (resumeMs > 15_000) NovoButton("Do início", Icons.Outlined.Replay, {
                             WatchHistory.removeProgress(context, progressKey); play()
-                        }, height = 52.dp)
+                        }, height = 42.dp)
                     }
-                    Spacer(Modifier.height(18.dp))
-                    // qualidade / áudio / legendas
-                    Row(Modifier.glass(RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    // qualidade / áudio / legendas (focável: o controle desce até aqui e a tela rola)
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.glass(RoundedCornerShape(14.dp)).focusable().padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         Column { Text("Qualidade", color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light); Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("4K", "FHD", "HD").forEach { q -> NovoTag(q, if (q == quality) Novo.Violet else Novo.Dim, filled = q == quality) } } }
                         Column { Text("Áudio", color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light); Text(if ("DUB" in tags) "Português" else if ("LEG" in tags) "Original" else "Do arquivo", color = Novo.Text, fontSize = 12.sp, fontWeight = Novo.Regular) }
                         Column { Text("Legendas", color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light); Text(if ("LEG" in tags) "Português" else "Opcional", color = Novo.Text, fontSize = 12.sp, fontWeight = Novo.Regular) }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         info?.releaseDate?.let { InfoPair("Lançamento", it) }
                         info?.country?.let { InfoPair("País", it) }
                         info?.director?.let { InfoPair("Direção", it) }
                         info?.cast?.let { InfoPair("Elenco", it) }
+                    }
                     }
                 }
             }
@@ -231,6 +236,6 @@ fun MovieDetailScreen(
 private fun InfoPair(label: String, value: String) {
     Column {
         Text(label, color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light)
-        Text(value, color = Novo.Text, fontSize = 12.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 280.dp))
+        Text(value, color = Novo.Text, fontSize = 12.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
     }
 }

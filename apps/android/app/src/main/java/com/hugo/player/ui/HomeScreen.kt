@@ -463,16 +463,20 @@ private fun NovoMainCard(title: String, subtitle: String, icon: ImageVector, glo
     GlassCard(onClick = onClick, modifier = modifier.height(if (wide) 200.dp else 150.dp), shape = RoundedCornerShape(22.dp), glow = glow, focusScale = 1.04f) { focused ->
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.size(140.dp).align(Alignment.TopEnd).offset(x = 40.dp, y = (-40).dp).clip(CircleShape).background(Brush.radialGradient(listOf(glow.copy(alpha = if (focused) 0.45f else 0.22f), Color.Transparent))))
-            Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Box(Modifier.size(if (wide) 56.dp else 44.dp).clip(RoundedCornerShape(16.dp)).background(glow.copy(alpha = 0.18f)).border(1.dp, glow.copy(alpha = 0.5f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                     Icon(icon, null, tint = if (focused) Color.White else glow, modifier = Modifier.size(if (wide) 30.dp else 24.dp))
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Column(Modifier.weight(1f)) {
-                        Text(title, color = Color.White, fontSize = if (wide) 19.sp else 16.sp, fontWeight = Novo.Title, letterSpacing = 0.5.sp, maxLines = 1, softWrap = false)
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+                    // título sempre inteiro ("TV AO VIVO"): a fonte acompanha a largura do card
+                    val fs = when { maxWidth < 110.dp -> 12.sp; maxWidth < 150.dp -> 14.sp; wide -> 19.sp; else -> 16.sp }
+                    Column {
+                        Text(title, color = Color.White, fontSize = fs, fontWeight = Novo.Title, letterSpacing = 0.3.sp, maxLines = 1, softWrap = false)
                         Text(subtitle, color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = if (focused) Color.White else Novo.Muted, modifier = Modifier.size(26.dp))
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = if (focused) Color.White else Novo.Muted, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -482,11 +486,11 @@ private fun NovoMainCard(title: String, subtitle: String, icon: ImageVector, glo
 @Composable
 private fun NovoSmallButton(title: String, caption: String?, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     GlassCard(onClick = onClick, modifier = modifier.height(62.dp), shape = RoundedCornerShape(16.dp), glow = Novo.Violet, focusScale = 1.04f) { focused ->
-        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (focused) Color.White else Novo.Violet, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(10.dp))
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (focused) Color.White else Novo.Violet, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = Color.White, fontSize = 12.sp, fontWeight = Novo.Regular, maxLines = 1, softWrap = false)
                 if (caption != null) Text(caption, color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
