@@ -300,9 +300,9 @@ fun SeriesDetailScreen(
 
     /**
      * Coluna esquerda do mockup: pôster, título, ano/nota/temporadas, gêneros,
-     * chips, Favoritar. Em paisagem [fillHeight] cabe na altura recebida sem
-     * rolagem: pôster limitado por [posterMaxH], título máx. 2 linhas com
-     * fonte pela escala [s] e Favoritar ancorado embaixo.
+     * chips, Favoritar logo abaixo dos metadados (não ancorado embaixo).
+     * Em paisagem [fillHeight] cabe na altura recebida sem rolagem: pôster
+     * limitado por [posterMaxH] e título máx. 2 linhas com fonte pela escala [s].
      */
     @Composable
     fun LeftColumn(
@@ -357,7 +357,7 @@ fun SeriesDetailScreen(
                         Text(it.replace(", ", " • "), color = Muted, fontSize = (14f * fs).sp, lineHeight = (17f * fs).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (fillHeight) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height((12f * s).coerceAtLeast(8f).dp))
                 GlassButton(
                     label = if (isFav) "Favorito" else "Favoritar",
                     icon = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -383,8 +383,8 @@ fun SeriesDetailScreen(
     /**
      * Painel SINOPSE de vidro (coluna direita do mockup; reusado nas larguras
      * menores). Em paisagem [fillHeight] o painel ocupa a altura toda sem
-     * rolagem: a sinopse ganha as linhas que sobram (ellipsis) e os botões
-     * Continuar/Adicionar ficam sempre visíveis embaixo.
+     * rolagem: a sinopse ganha as linhas que sobram (ellipsis) e o botão
+     * Continuar fica sempre visível embaixo (Favoritar mora na coluna esquerda).
      */
     @Composable
     fun SynopsisPanel(
@@ -482,17 +482,6 @@ fun SeriesDetailScreen(
                             left = if (episodeVisible()) firstEpisodeFocus else FocusRequester.Default
                         }
                     ),
-                )
-                Spacer(Modifier.height((12f * s).coerceAtLeast(7f).dp))
-                GlassButton(
-                    label = if (isFav) "Na minha lista" else "Adicionar à lista",
-                    icon = if (isFav) Icons.Default.Check else Icons.Default.Add,
-                    iconTint = Cyan,
-                    active = isFav,
-                    height = (50f * s).coerceIn(40f, 50f).dp,
-                    fontSize = (16f * fs).toInt().coerceAtLeast(13),
-                    onClick = { toggleFav() },
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -634,11 +623,6 @@ fun SeriesDetailScreen(
                 ) {
                     Text(code, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
-                if (frac != null && !isWatched) {
-                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
-                        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(Violet, Pink))))
-                    }
-                }
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
@@ -646,7 +630,7 @@ fun SeriesDetailScreen(
                 Text(title, color = Color.White, fontSize = if (compact) 16.sp else 20.sp, lineHeight = if (compact) 19.sp else 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val sub = listOfNotNull(
                     formatEpisodeDuration(m?.durationSecs),
-                    if (isWatched) "Assistido" else frac?.let { "${(it * 100).toInt()}% assistido" },
+                    if (isWatched) "Assistido" else null,
                 ).joinToString("  •  ")
                 if (sub.isNotBlank()) {
                     Text(sub, color = if (focused) Color.White.copy(alpha = 0.85f) else Dim, fontSize = if (compact) 12.sp else 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

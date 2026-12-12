@@ -592,6 +592,10 @@ private fun PosterPlaceholder(title: String) {
 
 /** Item de categoria da barra lateral: vidro escuro; selecionado acende o gradiente. */
 @Composable
+/** Nome de categoria p/ exibição: tira símbolo decorativo do começo ("✨ Telecine" -> "Telecine"). */
+fun cleanCategoryName(name: String): String =
+    name.trim().trimStart { !it.isLetterOrDigit() }.trim().ifBlank { name.trim() }
+
 fun CategoryRow(name: String, count: Int?, selected: Boolean, accent: Color, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
@@ -617,7 +621,7 @@ fun CategoryRow(name: String, count: Int?, selected: Boolean, accent: Color, onC
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                name,
+                cleanCategoryName(name),
                 color = if (selected || focused) Color.White else Color(0xFFD6DCEC),
                 fontSize = 15.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,

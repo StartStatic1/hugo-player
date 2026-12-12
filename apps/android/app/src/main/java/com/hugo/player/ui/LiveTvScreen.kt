@@ -117,6 +117,7 @@ import com.hugo.player.player.HugoPlayerFactory
 import com.hugo.player.player.StreamTypes
 import com.hugo.player.ui.components.ChannelLogo
 import com.hugo.player.ui.components.HugoColors
+import com.hugo.player.ui.components.cleanCategoryName
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -784,7 +785,7 @@ private fun LiveCategoryRow(icon: ImageVector, name: String, count: Int, selecte
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = if (selected || focused) Color.White else Color(0xFFC4B5FD), modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(10.dp))
-            Text(name, color = Color.White, fontSize = if (compact) 13.sp else 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(cleanCategoryName(name), color = Color.White, fontSize = if (compact) 13.sp else 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text("$count", color = if (selected || focused) Color.White else HugoColors.TextDim, fontSize = 12.sp, maxLines = 1)
         }
     }

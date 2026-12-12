@@ -822,7 +822,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                         verticalAlignment = Alignment.Top
                     ) {
                         if (canSeek) {
-                            ControlButton(Icons.Default.Replay10, "Voltar 10 segundos", label = "Voltar 10s", compact = compact) { seekBy(-10_000) }
+                            ControlButton(Icons.Default.Replay10, "Voltar 10 segundos", label = "-10s", compact = compact) { seekBy(-10_000) }
                         }
                         ControlButton(
                             if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -833,7 +833,7 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                             modifier = Modifier.focusRequester(playFocus)
                         ) { togglePlay() }
                         if (canSeek) {
-                            ControlButton(Icons.Default.Forward10, "Avançar 10 segundos", label = "Avançar 10s", compact = compact) { seekBy(10_000) }
+                            ControlButton(Icons.Default.Forward10, "Avançar 10 segundos", label = "+10s", compact = compact) { seekBy(10_000) }
                         }
                         ControlButton(Icons.Default.Refresh, "Recarregar", label = "Recarregar", compact = compact) { manualRetry() }
                         ControlButton(Icons.Default.AspectRatio, "Tela: ${resizeModes[resizeIndex].second}", label = "Tela", value = resizeModes[resizeIndex].second, compact = compact) {
