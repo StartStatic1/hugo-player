@@ -1,5 +1,7 @@
 package com.hugo.player.ui
 
+import androidx.compose.ui.graphics.Brush
+
 import com.hugo.player.data.AppSettings
 import com.hugo.player.data.LiveQuality
 import com.hugo.player.ui.components.lazyFocusRestore
@@ -62,6 +64,9 @@ import com.hugo.player.player.HugoPlayerFactory
 import com.hugo.player.ui.components.ChannelLogo
 import com.hugo.player.ui.components.FocusSurface
 import com.hugo.player.ui.components.HugoColors
+import com.hugo.player.ui.components.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.List
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -132,6 +137,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     var bannerTick by remember { mutableIntStateOf(0) }
     var showList by remember { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
+    var showTracks by remember { mutableStateOf(false) }
     var digits by remember { mutableStateOf("") }
     var epg by remember { mutableStateOf<EpgNowNext?>(null) }
     val listEpg = remember { mutableStateMapOf<String, EpgNowNext>() }
@@ -367,12 +373,13 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         digits.toIntOrNull()?.let { jumpToNumber(it) }
         digits = ""
     }
-    LaunchedEffect(showList, showSources, errorMsg) {
+    LaunchedEffect(showList, showSources, showTracks, errorMsg) {
         delay(60)
         runCatching {
             when {
                 showList -> { listState.scrollToItem((index - 4).coerceAtLeast(0)); delay(30); listFocus.requestFocus() }
                 showSources -> sourcesFocus.requestFocus()
+                showTracks -> Unit
                 errorMsg == null -> rootFocus.requestFocus()
             }
         }
@@ -464,7 +471,26 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             LiveError(msg, onRetry = { retryCount = 0; attempts = liveAttempts(playCh.url, format); if (attempt == 0) reconnect() else attempt = 0 }, onNext = { zap(+1) }, modifier = Modifier.align(Alignment.Center))
         }
 
-        if (showBanner && !showList && !showSources) {
+        if (showBanner && !showList && !showSources && errorMsg == null) {
+            NovoLiveOverlay(
+                number = offset + index + 1, c = playCh, title = if (hasQualities) LiveQuality.displayName(current.name) else current.name,
+                epg = epg, videoHeight = videoHeight, playing = playing, listTitle = src.title,
+                badges = buildList {
+                    if (bitrate > 0) add("%.1f Mbps".format(bitrate / 1_000_000f) to Novo.Green)
+                    if (videoHeight > 0) add("${videoHeight}p" to Color.White)
+                    sleepEndAt?.let { add("Desliga em ${sleepRemainingLabel(it - nowMs)}" to Novo.Gold) }
+                },
+                isPlaying = isPlaying, canSeek = exoPlayer.isCurrentMediaItemSeekable,
+                qualities = if (hasQualities) qualityLabels else emptyList(), qualityIdx = variantIdx,
+                onQuality = { chooseQuality(it); bannerNow() },
+                onPlayPause = { if (exoPlayer.isPlaying) exoPlayer.pause() else reconnect(); bannerNow() },
+                onBack10 = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000).coerceAtLeast(0)); bannerNow() },
+                onFwd10 = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000); bannerNow() },
+                onSources = { showSources = true },
+                onTracks = { showTracks = true },
+                onChannels = { showList = true },
+            )
+        } else if (showBanner && !showList && !showSources) {
             InfoBanner(
                 offset + index + 1, playCh, epg, videoHeight, playing, src.title, Modifier.align(Alignment.BottomCenter),
                 onChannels = { showList = true }, onSources = { showSources = true },
@@ -474,15 +500,14 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             )
         }
 
-        // selos no topo junto com a barra do canal: ao vivo, taxa, fluxo e resolução
-        if (showBanner && !showList && !showSources && errorMsg == null) {
-            Row(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TopBadge("● AO VIVO", Color(0xFFF472B6))
-                if (bitrate > 0) TopBadge("%.1f Mbps".format(bitrate / 1_000_000f), Color(0xFF4ADE80))
-                playing?.let { TopBadge("FLUXO $it", Color.White) }
-                if (videoHeight > 0) TopBadge("${videoHeight}p", Color.White)
-                sleepEndAt?.let { TopBadge("Desliga em ${sleepRemainingLabel(it - nowMs)}", Color(0xFFFACC15)) }
-            }
+        if (showTracks) {
+            val (audioOpts, textOpts) = remember(showTracks) { collectTrackOptions(exoPlayer.currentTracks) }
+            TrackPickerDialog(
+                audio = audioOpts, text = textOpts,
+                onPickAudio = { opt -> applyAudioTrack(exoPlayer, opt.groupIndex, opt.trackIndex); showTracks = false },
+                onPickText = { opt -> if (opt == null) applyTextTrack(exoPlayer, null, null) else applyTextTrack(exoPlayer, opt.groupIndex, opt.trackIndex); showTracks = false },
+                onDismiss = { showTracks = false },
+            )
         }
 
         if (digits.isNotEmpty()) {
@@ -495,32 +520,44 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
 
         if (showList) {
             Column(
-                Modifier.align(Alignment.CenterStart).fillMaxHeight().width(380.dp).background(HugoColors.Panel)
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 18.dp, horizontal = 18.dp).width(400.dp)
+                    .glass(RoundedCornerShape(22.dp), fill = Color(0xB00B1230))
                     .onPreviewKeyEvent { ev ->
-                        if (ev.type == KeyEventType.KeyDown && ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT) { showList = false; true } else false
+                        // painel à direita: ← fecha (→ também, como antes)
+                        if (ev.type == KeyEventType.KeyDown && (ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_LEFT || ev.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT)) { showList = false; true } else false
                     }
-                    .padding(vertical = 10.dp)
+                    .padding(vertical = 12.dp)
             ) {
-                Text(src.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Lista de Canais", color = Color.White, fontSize = 17.sp, fontWeight = Novo.Title, modifier = Modifier.weight(1f))
+                    Text("${channels.size}", color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, modifier = Modifier.glass(RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 2.dp))
+                }
+                Text(src.title, color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp))
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize().lazyFocusRestore(listState, listFocus) { index }, contentPadding = PaddingValues(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     itemsIndexed(channels, key = { _, c -> c.id }) { i, c ->
                         val isCurrent = i == index
                         val fav = remember(c.url) { WatchHistory.isFavorite(context, WatchHistory.contentKey(src.playlistId, c.url)) }
-                        FocusSurface(
+                        GlassCard(
                             onClick = { zapTo(i); showList = false },
-                            color = if (isCurrent) Color(0xFF2A2350) else HugoColors.Card,
-                            focusedColor = Color(0xFF3B2F70),
+                            selected = isCurrent,
+                            glow = Novo.Violet,
+                            glowBrush = Novo.Accent,
+                            shape = RoundedCornerShape(14.dp),
                             focusScale = 1.0f,
-                            modifier = (if (isCurrent) Modifier.focusRequester(listFocus) else Modifier).fillMaxWidth().height(52.dp),
-                        ) {
-                            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("${offset + i + 1}", color = HugoColors.TextMuted, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.width(42.dp))
+                            modifier = (if (isCurrent) Modifier.focusRequester(listFocus) else Modifier).fillMaxWidth().height(64.dp),
+                        ) { _ ->
+                            Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${offset + i + 1}", color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, textAlign = TextAlign.End, modifier = Modifier.width(36.dp))
                                 Spacer(Modifier.width(8.dp))
-                                ChannelLogo(c.logo, c.name, size = 36.dp)
+                                ChannelLogo(c.logo, c.name, size = 40.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(liveRowName(c, variantGroup), color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    (listEpg[c.url] ?: LiveEpg.cached(src.playlistId, c))?.now?.let { Text(it.title, color = HugoColors.TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    Text(liveRowName(c, variantGroup), color = Color.White, fontSize = 14.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    (listEpg[c.url] ?: LiveEpg.cached(src.playlistId, c))?.now?.let { p ->
+                                        Text("${formatHm(p.start)}  ${p.title}", color = Novo.Muted, fontSize = 11.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Spacer(Modifier.height(3.dp))
+                                        NovoProgress(p.progress(), Modifier.fillMaxWidth(0.8f), height = 2.dp)
+                                    }
                                 }
                                 if (fav) Icon(Icons.Default.Star, null, tint = Color(0xFFFACC15), modifier = Modifier.size(14.dp))
                             }
@@ -693,5 +730,100 @@ private fun LiveError(msg: String, onRetry: () -> Unit, onNext: () -> Unit, modi
             }
             OutlinedButton(onClick = onNext) { Icon(Icons.Default.SkipNext, null, tint = Color.White); Spacer(Modifier.width(6.dp)); Text("Próximo canal", color = Color.White) }
         }
+    }
+}
+
+/** Visual novo do player ao vivo: logo, selo AO VIVO + relógio, info do canal embaixo à esquerda e barra de controles fina. */
+@Composable
+private fun NovoLiveOverlay(
+    number: Int, c: ChannelEntity, title: String, epg: EpgNowNext?, videoHeight: Int, playing: String?, listTitle: String,
+    badges: List<Pair<String, Color>>, isPlaying: Boolean, canSeek: Boolean,
+    qualities: List<String>, qualityIdx: Int, onQuality: (Int) -> Unit,
+    onPlayPause: () -> Unit, onBack10: () -> Unit, onFwd10: () -> Unit, onSources: () -> Unit, onTracks: () -> Unit, onChannels: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(130.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color(0xCC03050F), Color.Transparent))))
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.55f).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE603050F)))))
+        Box(Modifier.align(Alignment.TopStart).padding(start = 32.dp, top = 24.dp)) { NovoLogo(markSize = 34.dp, textSize = 20) }
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 32.dp, top = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NovoTag("● AO VIVO", Novo.Live, filled = true)
+            badges.forEach { (t, col) -> NovoTag(t, col) }
+            Spacer(Modifier.width(6.dp))
+            NovoClock(size = 22)
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 32.dp, bottom = 104.dp).fillMaxWidth(0.62f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.glass(RoundedCornerShape(14.dp)).padding(4.dp)) { ChannelLogo(c.logo, c.name, size = 60.dp) }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("$number  ·  $listTitle", color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, color = Color.White, fontSize = 28.sp, fontWeight = Novo.Title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        qualityChips(c, videoHeight, playing).take(3).forEach { Spacer(Modifier.width(6.dp)); NovoTag(it, Novo.Sky) }
+                    }
+                }
+            }
+            val now = epg?.now
+            if (now != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(now.title, color = Novo.Text, fontSize = 16.sp, fontWeight = Novo.Regular, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(formatHm(now.start), color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light)
+                    Spacer(Modifier.width(10.dp))
+                    NovoProgress(now.progress(), Modifier.weight(1f), height = 4.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(formatHm(now.stop), color = Novo.Muted, fontSize = 12.sp, fontWeight = Novo.Light)
+                }
+                Text("agora " + formatHm(System.currentTimeMillis()), color = Novo.Dim, fontSize = 11.sp, fontWeight = Novo.Light, modifier = Modifier.padding(top = 2.dp))
+            }
+            epg?.next?.let { Text("Próximo: ${it.title}  ${formatHm(it.start)}", color = Novo.Muted, fontSize = 13.sp, fontWeight = Novo.Light, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
+            if (qualities.size > 1) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Text("Qualidade", color = Novo.Muted, fontSize = 11.sp, fontWeight = Novo.Light)
+                    qualities.forEachIndexed { i, l ->
+                        Text(
+                            l, color = Color.White, fontSize = 11.sp, fontWeight = if (i == qualityIdx) Novo.Title else Novo.Light,
+                            modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp))
+                                .then(if (i == qualityIdx) Modifier.background(Novo.Accent) else Modifier.border(1.dp, Novo.GlassBorder, RoundedCornerShape(6.dp)))
+                                .clickable { onQuality(i) }.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+        // barra de controles (toque); no controle remoto: OK lista · ▲▼ canal · → qualidade/tela · ⏯ pausa
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).glass(RoundedCornerShape(22.dp), fill = Color(0x2A0B1230)).padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            LiveCtl(if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (isPlaying) "Pausar" else "Play", highlight = true, onClick = onPlayPause)
+            LiveCtl(Icons.Outlined.Replay10, "Voltar 10s", enabled = canSeek, onClick = onBack10)
+            LiveCtl(Icons.Outlined.Forward10, "Avançar 10s", enabled = canSeek, onClick = onFwd10)
+            LiveCtl(Icons.Outlined.HighQuality, "Qualidade", onClick = onSources)
+            LiveCtl(Icons.Outlined.Audiotrack, "Áudio", onClick = onTracks)
+            LiveCtl(Icons.Outlined.ClosedCaption, "Legendas", onClick = onTracks)
+            LiveCtl(Icons.Outlined.AspectRatio, "Tela", onClick = onSources)
+            LiveCtl(Icons.AutoMirrored.Outlined.List, "Canais", onClick = onChannels)
+        }
+        Text(
+            "OK lista de canais  ·  ▲▼ trocar canal  ·  → qualidade e tela",
+            color = Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun LiveCtl(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, highlight: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(
+        Modifier.width(78.dp).clip(RoundedCornerShape(14.dp))
+            .then(if (highlight) Modifier.background(Brush.verticalGradient(listOf(Novo.Violet.copy(alpha = 0.55f), Novo.Pink.copy(alpha = 0.35f)))).border(1.dp, Novo.Violet, RoundedCornerShape(14.dp)) else Modifier)
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, label, tint = if (!enabled) Novo.Dim else Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = if (enabled) Novo.Muted else Novo.Dim, fontSize = 10.sp, fontWeight = Novo.Light, maxLines = 1)
     }
 }
