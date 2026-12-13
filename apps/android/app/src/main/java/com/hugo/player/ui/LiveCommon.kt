@@ -199,10 +199,16 @@ fun isLiveFormatFailure(errorCode: Int, httpStatus: Int?): Boolean = when (error
     else -> false
 }
 
+/** Título-placeholder que alguns provedores mandam no XMLTV quando não há programação. */
+fun isEpgPlaceholder(title: String): Boolean {
+    val n = title.lowercase()
+    return "no programmes" in n || "no programs" in n || "sem programação" in n
+}
+
 /** Programação para mostrar: só o que ainda não acabou, sem horários repetidos, em ordem. */
 fun epgDisplayList(guide: List<EpgProgram>, fallback: List<EpgProgram>, now: Long): List<EpgProgram> {
     fun clean(list: List<EpgProgram>) = list.asSequence()
-        .filter { it.stop > now && it.stop > it.start }
+        .filter { it.stop > now && it.stop > it.start && !isEpgPlaceholder(it.title) }
         .distinctBy { it.start }
         .sortedBy { it.start }
         .toList()

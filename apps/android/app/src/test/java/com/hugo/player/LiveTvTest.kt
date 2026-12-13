@@ -6,6 +6,7 @@ import androidx.media3.common.PlaybackException
 import com.hugo.player.data.epg.EpgProgram
 import com.hugo.player.ui.LiveAttempt
 import com.hugo.player.ui.epgDisplayList
+import com.hugo.player.ui.isEpgPlaceholder
 import com.hugo.player.ui.playingFormat
 import com.hugo.player.ui.previewLayout
 import com.hugo.player.ui.headerChipsThatFit
@@ -157,6 +158,15 @@ class LiveTvTest {
         val list = epgDisplayList(guide, emptyList(), now)
         assertEquals(listOf("A", "B"), list.map { it.title })
         assertEquals(list.size, list.map { it.start }.toSet().size)
+    }
+
+    @Test
+    fun epgPlaceholderFromProviderIsHidden() {
+        assertTrue(isEpgPlaceholder("-- [ no programmes ] --"))
+        assertTrue(isEpgPlaceholder("Sem programação"))
+        assertTrue(!isEpgPlaceholder("Pica-Pau"))
+        val guide = listOf(EpgProgram("-- [ no programmes ] --", 900, 1_500))
+        assertTrue(epgDisplayList(guide, emptyList(), 1_000).isEmpty())
     }
 
     @Test
