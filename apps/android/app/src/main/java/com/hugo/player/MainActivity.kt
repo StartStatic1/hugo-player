@@ -17,7 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import com.hugo.player.data.AppSettings
 import com.hugo.player.data.CrashLog
@@ -51,17 +55,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF07080F))) {
                 Surface(Modifier.fillMaxSize()) {
-                    // Abertura animada por cima enquanto o app carrega por baixo;
-                    // foco do controle fica na abertura (toque/OK pula).
+                    // Abertura animada por cima enquanto o app carrega por baixo.
+                    // A abertura NÃO toma o foco nem tranca o app: quem recebe o
+                    // foco inicial é a tela de baixo (home/playlists); as teclas
+                    // durante a abertura são consumidas aqui (OK/Voltar pula).
+                    // Antes: canFocus=false + foco na abertura = ao sair dela o
+                    // D-pad ficava sem pouso (home não descia pro Continuar).
                     var showSplash by remember { mutableStateOf(true) }
-                    Box(Modifier.fillMaxSize()) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .focusProperties { canFocus = !showSplash }
-                        ) {
-                            AppNavigation()
+                    Box(
+                        Modifier.fillMaxSize().onPreviewKeyEvent { ev ->
+                            if (!showSplash) return@onPreviewKeyEvent false
+                            if (ev.type == KeyEventType.KeyDown) {
+                                if (com.hugo.player.ui.splashSkipKey(ev.key.nativeKeyCode)) showSplash = false
+                            }
+                            true
                         }
+                    ) {
+                        AppNavigation()
                         AnimatedVisibility(
                             visible = showSplash,
                             exit = fadeOut(androidx.compose.animation.core.tween(280)),

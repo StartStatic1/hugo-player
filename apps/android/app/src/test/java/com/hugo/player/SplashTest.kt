@@ -5,6 +5,7 @@ import com.hugo.player.ui.splashEaseOutBack
 import com.hugo.player.ui.splashEaseOutBounce
 import com.hugo.player.ui.splashEaseOutCubic
 import com.hugo.player.ui.splashPhase
+import com.hugo.player.ui.splashSkipKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,6 +15,15 @@ class SplashTest {
     fun aberturaCurtaSemTravar() {
         // ~2-3s: nem piscada, nem espera longa
         assertTrue(SPLASH_DURATION_MS in 2000..3000)
+    }
+
+    @Test
+    fun teclasQuePulamAbertura() {
+        // OK/Voltar pula; setas nao (sao consumidas sem mover o foco da tela de baixo)
+        assertTrue(splashSkipKey(android.view.KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(splashSkipKey(android.view.KeyEvent.KEYCODE_BACK))
+        assertTrue(!splashSkipKey(android.view.KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue(!splashSkipKey(android.view.KeyEvent.KEYCODE_DPAD_RIGHT))
     }
 
     @Test

@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -107,7 +108,10 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
         license = runCatching { LicenseRepository.status(id.deviceId, id.deviceKey) }.getOrNull()
     }
     val favCount = remember(playlistId) { runCatching { WatchHistory.listFavorites(context).count { it.playlistId == playlistId } }.getOrDefault(0) }
-    val liveFocus = remember { FocusRequester() }
+    val tileFocus = remember { listOf(FocusRequester(), FocusRequester(), FocusRequester()) }
+    val pillFocus = remember { listOf(FocusRequester(), FocusRequester(), FocusRequester()) }
+    val continueFocus = remember { FocusRequester() }
+    val liveFocus = tileFocus[0]
     var menuFor by remember { mutableStateOf<WatchHistory.ProgressItem?>(null) }
     var opening by remember { mutableStateOf<String?>(null) }
 
@@ -400,17 +404,20 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                     MainTile(
                         "TV AO\nVIVO", countLabel(counts.first, "canal", "canais", "Canais ao vivo 24h"),
                         Icons.Rounded.LiveTv, Color(0xFFA78BFA),
-                        Modifier.weight(1f).height(tileH).focusRequester(liveFocus),
+                        Modifier.weight(1f).height(tileH).focusRequester(tileFocus[0])
+                            .focusProperties { down = pillFocus[0]; right = tileFocus[1] },
                     ) { tileClick("live") }
                     MainTile(
                         "FILMES", countLabel(counts.second, "filme", "filmes", "Filmes e lançamentos"),
                         Icons.Rounded.Movie, Color(0xFFF472B6),
-                        Modifier.weight(1f).height(tileH),
+                        Modifier.weight(1f).height(tileH).focusRequester(tileFocus[1])
+                            .focusProperties { down = pillFocus[1]; left = tileFocus[0]; right = tileFocus[2] },
                     ) { tileClick("movies") }
                     MainTile(
                         "SÉRIES", countLabel(counts.third, "série", "séries", "Séries completas"),
                         Icons.Rounded.Subscriptions, Color(0xFF22D3EE),
-                        Modifier.weight(1f).height(tileH),
+                        Modifier.weight(1f).height(tileH).focusRequester(tileFocus[2])
+                            .focusProperties { down = pillFocus[2]; left = tileFocus[1] },
                     ) { tileClick("series") }
                 }
                 if (fillHeight) {
@@ -422,15 +429,30 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(tileGap), modifier = Modifier.fillMaxWidth()) {
                     ShortcutPill(
                         "FAVORITOS", favCount.takeIf { it > 0 }?.toString(),
-                        Icons.Rounded.Star, Color(0xFFF472B6), Modifier.weight(1f).height(pillH.dp),
+                        Icons.Rounded.Star, Color(0xFFF472B6),
+                        Modifier.weight(1f).height(pillH.dp).focusRequester(pillFocus[0])
+                            .focusProperties {
+                                up = tileFocus[0]; right = pillFocus[1]
+                                down = if (continueItems.isNotEmpty()) continueFocus else FocusRequester.Default
+                            },
                     ) { onNavigate("favorites") }
                     ShortcutPill(
                         "BUSCAR", null,
-                        Icons.Rounded.Search, Color(0xFF22D3EE), Modifier.weight(1f).height(pillH.dp),
+                        Icons.Rounded.Search, Color(0xFF22D3EE),
+                        Modifier.weight(1f).height(pillH.dp).focusRequester(pillFocus[1])
+                            .focusProperties {
+                                up = tileFocus[1]; left = pillFocus[0]; right = pillFocus[2]
+                                down = if (continueItems.isNotEmpty()) continueFocus else FocusRequester.Default
+                            },
                     ) { tileClick("movies") }
                     ShortcutPill(
                         "AJUSTES", null,
-                        Icons.Rounded.Settings, Color(0xFFA78BFA), Modifier.weight(1f).height(pillH.dp),
+                        Icons.Rounded.Settings, Color(0xFFA78BFA),
+                        Modifier.weight(1f).height(pillH.dp).focusRequester(pillFocus[2])
+                            .focusProperties {
+                                up = tileFocus[2]; left = pillFocus[1]
+                                down = if (continueItems.isNotEmpty()) continueFocus else FocusRequester.Default
+                            },
                     ) { onNavigate("settings") }
                 }
             }
@@ -460,9 +482,11 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(vertical = 2.dp, horizontal = 2.dp),
             ) {
-                items(continueItems, key = { it.key }) { item ->
+                itemsIndexed(continueItems, key = { _, it -> it.key }) { ci, item ->
                     ContinueCard(
                         item, loading = opening == item.key,
+                        modifier = (if (ci == 0) Modifier.focusRequester(continueFocus) else Modifier)
+                            .focusProperties { up = pillFocus[ci.coerceAtMost(2)] },
                         cardWidth = if (compact) 216.dp else 256.dp,
                         cardHeight = if (compact) 56.dp else 82.dp,
                         onClick = { openContinue(item) }, onMenu = { menuFor = item },
@@ -565,14 +589,14 @@ private fun episodeCode(subtitle: String?): String? =
     subtitle?.let { Regex("""^(T\d+ · E\d+|Temporada \d+)""").find(it)?.value }
 
 @Composable
-private fun ContinueCard(item: WatchHistory.ProgressItem, loading: Boolean, cardWidth: Dp = 256.dp, cardHeight: Dp = 82.dp, onClick: () -> Unit, onMenu: () -> Unit) {
+private fun ContinueCard(item: WatchHistory.ProgressItem, loading: Boolean, cardWidth: Dp = 256.dp, cardHeight: Dp = 82.dp, modifier: Modifier = Modifier, onClick: () -> Unit, onMenu: () -> Unit) {
     var longPressed by remember { mutableStateOf(false) }
     val episode = WatchHistory.isEpisode(item)
     val leftMin = if (item.durationMs > 0) ((item.durationMs - item.positionMs) / 60_000).coerceAtLeast(1) else null
     FocusSurface(
         onClick = onClick,
         onLongClick = onMenu,
-        modifier = Modifier.width(cardWidth).height(cardHeight)
+        modifier = modifier.width(cardWidth).height(cardHeight)
             // controle: segurar OK ou ≡ (MENU) abre o menu (remover)
             .onPreviewKeyEvent { ev ->
                 val code = ev.key.nativeKeyCode

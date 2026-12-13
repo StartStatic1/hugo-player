@@ -256,6 +256,12 @@ fun SeriesDetailScreen(
     var lastEp by rememberSaveable(selectedSeason) { mutableIntStateOf(0) }
     val playFocus = remember { FocusRequester() }
     val favFocus = remember { FocusRequester() }
+    // foco explícito da coluna central (TV): a busca espacial sozinha não
+    // atravessava episódio -> temporada -> Dublado/Legendado (print Solo Leveling)
+    val versionFocus = remember { listOf(FocusRequester(), FocusRequester()) }
+    val seasonFocus = remember(bySeason.keys.toList()) { bySeason.keys.associateWith { FocusRequester() } }
+    val selectedSeasonFocus = selectedSeason?.let { seasonFocus[it] }
+    val activeVersionFocus = if (twin != null && activeName == twin!!.legName) versionFocus[1] else versionFocus[0]
     var synopsisOpen by rememberSaveable { mutableStateOf(false) }
     val seasonList = selectedSeason?.let { bySeason[it] }.orEmpty()
     val firstUnwatched = seasonList.firstOrNull { WatchHistory.contentKey(playlistId, it.url) !in watched } ?: seasonList.firstOrNull()
@@ -514,13 +520,19 @@ fun SeriesDetailScreen(
         val t = twin ?: return
         val fs = 0.85f + 0.15f * s.coerceAtMost(1f)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Dublado" to t.dubName, "Legendado" to t.legName).forEach { (label, name) ->
+            listOf("Dublado" to t.dubName, "Legendado" to t.legName).forEachIndexed { vi, (label, name) ->
                 val selected = activeName == name
                 val interaction = remember(name) { MutableInteractionSource() }
                 val focused by interaction.collectIsFocusedAsState()
                 val shape = RoundedCornerShape(50)
                 Row(
-                    Modifier.height((36f * s).coerceIn(30f, 36f).dp).clip(shape)
+                    Modifier.focusRequester(versionFocus[vi])
+                        .focusProperties {
+                            left = if (vi > 0) versionFocus[vi - 1] else FocusRequester.Default
+                            right = if (vi < 1) versionFocus[vi + 1] else FocusRequester.Default
+                            down = selectedSeasonFocus ?: FocusRequester.Default
+                        }
+                        .height((36f * s).coerceIn(30f, 36f).dp).clip(shape)
                         .then(if (selected || focused) Modifier.background(HugoGradient) else Modifier.background(Glass))
                         .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else GlassBorder, shape)
                         .clickable(interactionSource = interaction, indication = null) {
@@ -544,18 +556,40 @@ fun SeriesDetailScreen(
     fun Seasons(s: Float = 1f) {
         val fs = 0.85f + 0.15f * s.coerceAtMost(1f)
         val barShape = RoundedCornerShape(16.dp)
+        val seasonsState = rememberLazyListState()
+        val seasonKeys = bySeason.keys.toList()
+        // aba selecionada sempre composta/visível: sem isso o foco explícito
+        // vindo do episódio apontava para um item fora da tela e morria
+        LaunchedEffect(selectedSeason, seasonKeys) {
+            val idx = seasonKeys.indexOf(selectedSeason)
+            val visible = seasonsState.layoutInfo.visibleItemsInfo.any { it.index == idx }
+            if (idx >= 0 && !visible) runCatching { seasonsState.scrollToItem(idx) }
+        }
         LazyRow(
+            state = seasonsState,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = PaddingValues(5.dp),
             modifier = Modifier.clip(barShape).background(Glass).border(1.dp, GlassBorder, barShape),
         ) {
-            items(bySeason.keys.toList(), key = { it }) { season ->
+            itemsIndexed(seasonKeys, key = { _, it -> it }) { si, season ->
                 val selected = season == selectedSeason
                 val interaction = remember(season) { MutableInteractionSource() }
                 val focused by interaction.collectIsFocusedAsState()
                 val shape = RoundedCornerShape(12.dp)
                 Row(
-                    Modifier.height((44f * s).coerceIn(36f, 44f).dp).clip(shape)
+                    Modifier.then(seasonFocus[season]?.let { Modifier.focusRequester(it) } ?: Modifier)
+                        .focusProperties {
+                            // vizinha fora da tela: deixa a busca do LazyRow rolar até ela
+                            left = if (seasonsState.layoutInfo.visibleItemsInfo.any { it.index == si - 1 })
+                                seasonKeys.getOrNull(si - 1)?.let { seasonFocus[it] } ?: FocusRequester.Default
+                            else FocusRequester.Default
+                            right = if (seasonsState.layoutInfo.visibleItemsInfo.any { it.index == si + 1 })
+                                seasonKeys.getOrNull(si + 1)?.let { seasonFocus[it] } ?: FocusRequester.Default
+                            else FocusRequester.Default
+                            up = if (twin != null) activeVersionFocus else FocusRequester.Default
+                            down = if (episodeVisible()) firstEpisodeFocus else FocusRequester.Default
+                        }
+                        .height((44f * s).coerceIn(36f, 44f).dp).clip(shape)
                         .then(if (selected) Modifier.background(FocusGradient) else if (focused) Modifier.background(Violet.copy(alpha = 0.35f)) else Modifier.background(Color.Transparent))
                         .border(if (focused) 2.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
                         .clickable(interactionSource = interaction, indication = null) { selectedSeason = season }
@@ -596,10 +630,11 @@ fun SeriesDetailScreen(
                 .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else GlassBorder, shape)
                 .onFocusChanged { if (it.isFocused) lastEp = index }
                 .then(if (index == lastEp) Modifier.focusRequester(firstEpisodeFocus) else Modifier)
-                .then(
-                    if (sideFocus) Modifier.focusProperties { left = favFocus; right = playFocus }
-                    else Modifier
-                )
+                .focusProperties {
+                    if (sideFocus) { left = favFocus; right = playFocus }
+                    // ↑ do 1º episódio cai na aba da temporada selecionada
+                    if (index == 0) up = selectedSeasonFocus ?: FocusRequester.Default
+                }
                 .clickable(interactionSource = interaction, indication = null) { play(ep) }
                 .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = if (compact) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,

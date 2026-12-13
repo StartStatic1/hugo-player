@@ -2,7 +2,10 @@ package com.hugo.player.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,10 +33,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
@@ -45,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hugo.player.ui.components.HugoColors
+import kotlinx.coroutines.launch
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
@@ -251,14 +258,21 @@ private val TrackCyan = Color(0xFF22D3EE)
  * focada no D-pad = gradiente violeta→rosa + borda branca; demais = navy escuro.
  * O ✓ tem largura fixa para os rótulos alinharem com/sem seleção.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrackRow(label: String, selected: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    // linha focada sempre INTEIRA na tela: sem isso a selecionada (rosa) ficava
+    // cortada na borda da rolagem, sem texto visível (print TV 13/12)
+    val bringIntoView = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .heightIn(min = 42.dp)
+            .bringIntoViewRequester(bringIntoView)
+            .onFocusChanged { if (it.isFocused) scope.launch { runCatching { bringIntoView.bringIntoView() } } }
             .clip(RoundedCornerShape(10.dp))
             .then(
                 when {
@@ -268,7 +282,7 @@ private fun TrackRow(label: String, selected: Boolean = false, modifier: Modifie
                 }
             )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(22.dp), contentAlignment = Alignment.CenterStart) {
@@ -278,6 +292,7 @@ private fun TrackRow(label: String, selected: Boolean = false, modifier: Modifie
             text = label,
             color = Color.White,
             fontSize = 14.sp,
+            lineHeight = 17.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             fontWeight = if (focused || selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -338,13 +353,15 @@ fun TrackPickerDialog(
     // onde o D-pad pousa ao abrir: áudio selecionado > 1º áudio > legenda selecionada > Desligada
     val focusAudio = audio.firstOrNull { it.selected } ?: audio.firstOrNull().takeIf { audio.size > 1 }
     val focusText = if (focusAudio == null) text.firstOrNull { it.selected } else null
-    val focusOff = focusAudio == null && focusText == null && (text.isNotEmpty() || external.isNotEmpty())
+    val focusExternal = if (focusAudio == null && focusText == null) external.firstOrNull { it.selected } else null
+    val focusOff = focusAudio == null && focusText == null && focusExternal == null && (text.isNotEmpty() || external.isNotEmpty())
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(160)
-        if (!runCatching { initialFocus.requestFocus() }.isSuccess) {
-            kotlinx.coroutines.delay(240)
-            runCatching { initialFocus.requestFocus() }
+        // folha entra deslizando (AnimatedVisibility): tenta de novo até pousar,
+        // senão o card abre sem foco visível no controle
+        for (wait in listOf(160L, 340L, 600L)) {
+            kotlinx.coroutines.delay(wait)
+            if (runCatching { initialFocus.requestFocus() }.isSuccess) break
         }
     }
 
@@ -376,7 +393,7 @@ fun TrackPickerDialog(
                 val closeFocused by closeInteraction.collectIsFocusedAsState()
                 Box(
                     Modifier.size(34.dp)
-                        .then(if (focusAudio == null && focusText == null && !focusOff) Modifier.focusRequester(initialFocus) else Modifier)
+                        .then(if (focusAudio == null && focusText == null && focusExternal == null && !focusOff) Modifier.focusRequester(initialFocus) else Modifier)
                         .clip(CircleShape)
                         .then(
                             if (closeFocused) Modifier.background(TrackFocusGradient).border(2.dp, Color.White, CircleShape)
@@ -389,7 +406,7 @@ fun TrackPickerDialog(
             }
             Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
             Column(
-                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                     // ↓ saindo da lista cai direto no "Buscar legenda" (sempre alcançável no controle)
                     .focusGroup()
                     .focusProperties { if (onSearch != null) down = searchFocus }
@@ -428,7 +445,11 @@ fun TrackPickerDialog(
                         Spacer(Modifier.height(5.dp))
                     }
                     external.forEach { row ->
-                        TrackRow(row.label, selected = row.selected, onClick = row.onClick)
+                        TrackRow(
+                            row.label, selected = row.selected,
+                            modifier = if (row == focusExternal) Modifier.focusRequester(initialFocus) else Modifier,
+                            onClick = row.onClick,
+                        )
                         Spacer(Modifier.height(5.dp))
                     }
                 }
@@ -469,7 +490,6 @@ fun TrackPickerDialog(
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
             Spacer(Modifier.height(8.dp))
             Text("Fecha no ✕, no Voltar ou tocando fora.", color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

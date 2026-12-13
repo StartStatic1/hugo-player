@@ -70,6 +70,14 @@ import kotlin.math.sin
  */
 const val SPLASH_DURATION_MS = 2550
 
+/** Teclas que pulam a abertura (OK/Enter/Voltar); setas só são consumidas, sem mover o foco de baixo. */
+internal fun splashSkipKey(nativeKeyCode: Int): Boolean = nativeKeyCode in setOf(
+    android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+    android.view.KeyEvent.KEYCODE_ENTER,
+    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+    android.view.KeyEvent.KEYCODE_BACK,
+)
+
 /** Progresso 0..1 de uma fase da abertura, ja limitado. */
 internal fun splashPhase(tSec: Float, startSec: Float, endSec: Float): Float =
     ((tSec - startSec) / (endSec - startSec)).coerceIn(0f, 1f)
@@ -107,8 +115,7 @@ fun HugoSplash(onDone: () -> Unit) {
         progress.animateTo(1f, tween(SPLASH_DURATION_MS, easing = LinearEasing))
         finish()
     }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // sem foco próprio: o foco inicial fica na tela de baixo (ver MainActivity)
 
     val t = progress.value * (SPLASH_DURATION_MS / 1000f)
 
@@ -116,14 +123,6 @@ fun HugoSplash(onDone: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Color(0xFF07071A))
-            .focusRequester(focus)
-            .onKeyEvent { ev ->
-                if (ev.type == KeyEventType.KeyDown &&
-                    (ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter)
-                ) {
-                    finish(); true
-                } else false
-            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

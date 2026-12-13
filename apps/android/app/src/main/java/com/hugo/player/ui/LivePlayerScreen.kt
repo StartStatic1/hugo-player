@@ -717,6 +717,19 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = ev.key.nativeKeyCode
+                if (code == AndroidKeyEvent.KEYCODE_BACK) {
+                    when {
+                        popover == LpPopover.AUDIO || popover == LpPopover.SUBTITLES -> {
+                            popover = LpPopover.MENU; bannerNow()
+                            if (popoverFocused) popoverFocusTick++
+                            return@onPreviewKeyEvent true
+                        }
+                        popover != null -> { closePopover(if (popover == LpPopover.QUALITY) qualityFocus else menuFocus); return@onPreviewKeyEvent true }
+                        showList -> { closeList(); return@onPreviewKeyEvent true }
+                        showGuide -> { closeGuide(); return@onPreviewKeyEvent true }
+                        else -> return@onPreviewKeyEvent false
+                    }
+                }
                 // números funcionam até com a lista aberta
                 if (code in AndroidKeyEvent.KEYCODE_0..AndroidKeyEvent.KEYCODE_9) {
                     if (digits.length < 5) digits += (code - AndroidKeyEvent.KEYCODE_0).toString()
@@ -929,6 +942,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     .onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) false
                         else when (ev.key.nativeKeyCode) {
+                            // Voltar fecha o painel SEM escolher canal (não depende do BackHandler)
+                            AndroidKeyEvent.KEYCODE_BACK -> { closeList(); true }
                             // ↓ na faixa de categorias desce pros canais dela
                             AndroidKeyEvent.KEYCODE_DPAD_DOWN ->
                                 if (listZoneCategories) { pendingChannelFocus = true; true } else false
