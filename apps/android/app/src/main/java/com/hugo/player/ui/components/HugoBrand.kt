@@ -42,86 +42,16 @@ import androidx.compose.ui.unit.sp
 val HugoGradient = Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)))
 
 /**
- * Marca "H" dos mockups: H itálico em gradiente violeta→rosa→ciano com o
- * triângulo de play sobre a perna direita, dentro de quadrado de vidro
- * arredondado com borda em gradiente. Substitui o ícone de TV retrô.
+ * Marca do Hugo (icone premium 0.5.75+): mesmo simbolo do launcher,
+ * H metalico com coroa e play, em todas as telas.
  */
 @Composable
 fun HugoMark(size: Dp = 64.dp, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(size * 0.26f)
-    Box(
-        modifier
-            .size(size)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF241B52), Color(0xFF120E30), Color(0xFF0A1428))
-                )
-            )
-            .border(1.5.dp, HugoBrandGradient, shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        // brilho diagonal de vidro
-        Canvas(Modifier.fillMaxSize()) {
-            val r = this.size.maxDimension * 0.85f
-            val c = Offset(this.size.width * 1.05f, -this.size.height * 0.1f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(HugoColors.Accent.copy(alpha = 0.45f), Color.Transparent),
-                    center = c, radius = r,
-                ),
-                radius = r, center = c,
-            )
-            val r2 = this.size.maxDimension * 0.7f
-            val c2 = Offset(this.size.width * 1.1f, this.size.height * 1.1f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(HugoColors.Cyan.copy(alpha = 0.30f), Color.Transparent),
-                    center = c2, radius = r2,
-                ),
-                radius = r2, center = c2,
-            )
-        }
-        Text(
-            "H",
-            style = TextStyle(
-                brush = Brush.linearGradient(
-                    listOf(Color.White, Color(0xFFE9D5FF), Color(0xFFF9A8D4))
-                ),
-                fontSize = (size.value * 0.66f).sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontStyle = FontStyle.Italic,
-            ),
-            modifier = Modifier.graphicsLayer { translationX = -size.value * 0.06f },
-        )
-        // triângulo de play sobre a perna direita do H
-        Canvas(
-            Modifier
-                .size(size * 0.34f)
-                .align(Alignment.Center)
-                .graphicsLayer {
-                    translationX = size.value * 0.34f
-                    translationY = size.value * 0.10f
-                }
-        ) {
-            val w = this.size.width
-            val h = this.size.height
-            val path = Path().apply {
-                moveTo(w * 0.18f, h * 0.08f)
-                lineTo(w * 0.95f, h * 0.50f)
-                lineTo(w * 0.18f, h * 0.92f)
-                close()
-            }
-            drawPath(
-                path,
-                Brush.linearGradient(
-                    listOf(HugoColors.Pink, HugoColors.Cyan),
-                    start = Offset(0f, 0f),
-                    end = Offset(this.size.width, this.size.height),
-                ),
-            )
-        }
-    }
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.hugo.player.R.drawable.hugo_logo_mark),
+        contentDescription = "Hugo Player",
+        modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.22f)),
+    )
 }
 
 /**
