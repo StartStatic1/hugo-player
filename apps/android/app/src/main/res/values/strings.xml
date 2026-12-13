@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Hugo Player Teste</string>
+    <string name="app_name">Hugo Player</string>
     <string name="activation_title">Activate this device</string>
     <string name="activation_subtitle">Go to the Hugo Player portal and sign in with the credentials below to add your playlists.</string>
     <string name="label_device_id">Device ID</string>
