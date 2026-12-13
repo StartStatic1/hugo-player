@@ -38,6 +38,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -172,14 +173,16 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     var bannerTick by remember { mutableIntStateOf(0) }
     var showList by remember { mutableStateOf(false) }
     var listFocused by remember { mutableStateOf(false) }
-    /** categorias da lista (coluna esquerda do painel, separadas como na tela de canais) */
+    /** categorias da lista (faixa de chips no topo do painel, separadas como na tela de canais) */
     var panelCategories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
     /** categoria aberta no painel (pode ser outra que a do canal tocando) */
     var browsingFilter by remember { mutableStateOf(livePanelInitialFilter(src.filter, src.query, request.channel.group)) }
     var panelChannels by remember { mutableStateOf<List<ChannelEntity>>(emptyList()) }
     var panelLoading by remember { mutableStateOf(false) }
-    /** foco do D-pad está na coluna de categorias (senão, na de canais) */
+    /** foco do D-pad está na faixa de categorias (senão, na lista de canais) */
     var listZoneCategories by remember { mutableStateOf(false) }
+    /** canal focado no painel (↑ no primeiro sobe para a faixa de categorias) */
+    var focusedPanelChannel by remember { mutableIntStateOf(0) }
     var listFocusTick by remember { mutableIntStateOf(0) }
     var browseJob by remember { mutableStateOf<Job?>(null) }
     /** card aberto grudado na barra (null = nenhum); nunca painel lateral nem flutuante */
@@ -610,7 +613,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             runCatching { listState.scrollToItem(0) }
         }
     }
-    // OK numa categoria: foco vai para a coluna de canais dela
+    // ↓ na faixa de categorias: foco vai para os canais dela
     LaunchedEffect(listFocusTick) {
         if (listFocusTick == 0) return@LaunchedEffect
         delay(80)
@@ -847,9 +850,10 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         }
 
         if (showList) {
-            // painel de canais à direita, vidro de sempre: categorias à esquerda
-            // (separadas como na lista) e canais da categoria aberta à direita.
-            // Trocar de categoria aqui dentro não sai do player nem muda o layout.
+            // painel de canais à direita, vidro de sempre: faixa de categorias em cima
+            // (chips separados como na lista) e canais em largura total abaixo, com o
+            // programa de agora quando o EPG vem. Celular e TV com a mesma cara;
+            // trocar de categoria aqui dentro não sai do player nem muda o layout.
             val playingList = livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)
             val panelList = if (playingList) channels else panelChannels
             val panelGroup = LiveFilters.group(browsingFilter)
@@ -861,14 +865,17 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     .onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) false
                         else when (ev.key.nativeKeyCode) {
-                            // → nas categorias vai pros canais; nos canais, fecha (como sempre)
-                            AndroidKeyEvent.KEYCODE_DPAD_RIGHT ->
-                                if (listZoneCategories) { listFocusTick++; true } else { closeList(); true }
-                            // ← nos canais volta pras categorias
-                            AndroidKeyEvent.KEYCODE_DPAD_LEFT ->
-                                if (!listZoneCategories && panelCategories.isNotEmpty()) {
+                            // ↓ na faixa de categorias desce pros canais dela
+                            AndroidKeyEvent.KEYCODE_DPAD_DOWN ->
+                                if (listZoneCategories) { listFocusTick++; true } else false
+                            // ↑ no primeiro canal sobe pra faixa de categorias (←/→ troca de categoria)
+                            AndroidKeyEvent.KEYCODE_DPAD_UP ->
+                                if (!listZoneCategories && focusedPanelChannel == 0 && panelCategories.isNotEmpty()) {
                                     runCatching { catFocus.requestFocus() }; true
                                 } else false
+                            // → nos canais fecha o painel (como sempre); na faixa, navega entre os chips
+                            AndroidKeyEvent.KEYCODE_DPAD_RIGHT ->
+                                if (!listZoneCategories) { closeList(); true } else false
                             else -> false
                         }
                     }
@@ -893,39 +900,39 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxSize()) {
-                    if (panelCategories.isNotEmpty()) {
-                        // coluna de categorias: focar abre os canais dela ao lado (sem trocar o que toca)
-                        LazyColumn(
-                            state = catState,
-                            modifier = Modifier.width(if (panelWidthDp >= 480) 168.dp else 132.dp).fillMaxHeight()
-                                .onFocusChanged { if (it.hasFocus) listZoneCategories = true },
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            item(key = LiveFilters.ALL) {
-                                LpCategoryRow(
-                                    name = "Todos",
-                                    count = panelCategories.sumOf { it.count },
-                                    selected = browsingFilter == LiveFilters.ALL,
-                                    modifier = if (browsingFilter == LiveFilters.ALL) Modifier.focusRequester(catFocus) else Modifier,
-                                    onFocused = { focusCategory(LiveFilters.ALL) },
-                                    onClick = { browseJob?.cancel(); browseCategory(LiveFilters.ALL); listFocusTick++ },
-                                )
-                            }
-                            itemsIndexed(panelCategories, key = { i, c -> "g:$i:" + c.name }) { _, cat ->
-                                LpCategoryRow(
-                                    name = cat.name,
-                                    count = cat.count,
-                                    selected = browsingFilter == cat.name,
-                                    modifier = if (browsingFilter == cat.name) Modifier.focusRequester(catFocus) else Modifier,
-                                    onFocused = { focusCategory(cat.name) },
-                                    onClick = { browseJob?.cancel(); browseCategory(cat.name); listFocusTick++ },
-                                )
-                            }
+                if (panelCategories.isNotEmpty()) {
+                    // faixa de categorias: focar/tocar num chip abre os canais dela abaixo
+                    // (sem trocar o que toca); o chip focado rola junto no D-pad
+                    LazyRow(
+                        state = catState,
+                        modifier = Modifier.fillMaxWidth()
+                            .onFocusChanged { if (it.hasFocus) listZoneCategories = true },
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        item(key = LiveFilters.ALL) {
+                            LpCategoryChip(
+                                name = "Todos",
+                                count = panelCategories.sumOf { it.count },
+                                selected = browsingFilter == LiveFilters.ALL,
+                                modifier = if (browsingFilter == LiveFilters.ALL) Modifier.focusRequester(catFocus) else Modifier,
+                                onFocused = { focusCategory(LiveFilters.ALL) },
+                                onClick = { browseJob?.cancel(); browseCategory(LiveFilters.ALL) },
+                            )
                         }
-                        Spacer(Modifier.width(10.dp))
+                        itemsIndexed(panelCategories, key = { i, c -> "g:$i:" + c.name }) { _, cat ->
+                            LpCategoryChip(
+                                name = cat.name,
+                                count = cat.count,
+                                selected = browsingFilter == cat.name,
+                                modifier = if (browsingFilter == cat.name) Modifier.focusRequester(catFocus) else Modifier,
+                                onFocused = { focusCategory(cat.name) },
+                                onClick = { browseJob?.cancel(); browseCategory(cat.name) },
+                            )
+                        }
                     }
-                    Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { if (it.hasFocus) listZoneCategories = false }) {
+                    Spacer(Modifier.height(8.dp))
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().onFocusChanged { if (it.hasFocus) listZoneCategories = false }) {
                         when {
                             panelLoading && !playingList && panelList.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = LpPink, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -943,7 +950,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                                         onClick = { pickPanelChannel(i) },
                                         selected = isCurrent,
                                         shape = RoundedCornerShape(14.dp),
-                                        modifier = (if (isCurrent || (!playingList && i == 0)) Modifier.focusRequester(listFocus) else Modifier).fillMaxWidth().height(62.dp),
+                                        modifier = (if (isCurrent || (!playingList && i == 0)) Modifier.focusRequester(listFocus) else Modifier).fillMaxWidth().height(62.dp)
+                                            .onFocusChanged { if (it.isFocused) focusedPanelChannel = i },
                                     ) { focused ->
                                         Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                             ChannelLogo(c.logo, c.name, size = 42.dp)
@@ -980,13 +988,12 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                                 }
                             }
                         }
-                    }
                 }
             }
-            // abre com a categoria atual visível na coluna
+            // abre com a categoria atual visível na faixa (chip 0 = Todos)
             LaunchedEffect(showList) {
                 val i = panelCategories.indexOfFirst { it.name == browsingFilter }
-                if (i >= 0) runCatching { catState.scrollToItem((i - 2).coerceAtLeast(0)) }
+                if (i >= 0) runCatching { catState.scrollToItem(i.coerceAtLeast(0)) }
             }
             LaunchedEffect(listState, panelList) {
                 snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }.collect { idx ->
@@ -1121,9 +1128,9 @@ private fun LpLogo() {
 }
 
 /** Superfície de vidro focável: foco/selecionado = gradiente violeta→rosa + borda clara. */
-/** Linha da coluna de categorias do painel de canais (mesmo vidro do player). */
+/** Chip da faixa de categorias do painel de canais (mesmo vidro do player). */
 @Composable
-private fun LpCategoryRow(
+private fun LpCategoryChip(
     name: String,
     count: Int,
     selected: Boolean,
@@ -1134,12 +1141,12 @@ private fun LpCategoryRow(
     LpGlassFocus(
         onClick = onClick,
         selected = selected,
-        shape = RoundedCornerShape(13.dp),
-        modifier = modifier.fillMaxWidth().height(44.dp)
+        shape = RoundedCornerShape(999.dp),
+        modifier = modifier.height(38.dp)
             .onFocusChanged { if (it.isFocused) onFocused() },
     ) { focused ->
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 11.dp),
+            Modifier.fillMaxHeight().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1148,8 +1155,8 @@ private fun LpCategoryRow(
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(7.dp))
             Text(
                 "$count",
                 color = if (selected || focused) Color.White.copy(alpha = 0.9f) else HugoColors.TextDim,
