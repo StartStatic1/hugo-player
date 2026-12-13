@@ -1,7 +1,9 @@
 package com.hugo.player
 
 import com.hugo.player.data.ExternalSubs
+import com.hugo.player.ui.TrackInitialFocus
 import com.hugo.player.ui.TrackOption
+import com.hugo.player.ui.trackInitialFocus
 import com.hugo.player.ui.inferLanguage
 import com.hugo.player.ui.isForeignAudio
 import com.hugo.player.ui.portugueseTextTrack
@@ -63,6 +65,20 @@ class SubtitleUxTest {
         assertEquals("+1s", ExternalSubs.formatOffset(1_000))
         assertEquals("+0,25s", ExternalSubs.formatOffset(250))
         assertEquals("−1,5s", ExternalSubs.formatOffset(-1_500))
+    }
+
+    @Test fun initialFocusLandsOnDrawnItem() {
+        val pt = TrackOption(0, 0, "Português", "pt", selected = true)
+        val en = TrackOption(1, 0, "Inglês", "en")
+        val sub = TrackOption(2, 0, "Português", "pt", selected = true)
+        // bug TV: um áudio só (selecionado) e sem legenda no arquivo →
+        // foco inicial é o "Buscar legenda", nunca a linha de áudio não desenhada
+        assertEquals(TrackInitialFocus.SEARCH, trackInitialFocus(listOf(pt), emptyList(), false, false, true))
+        assertEquals(TrackInitialFocus.CLOSE, trackInitialFocus(listOf(pt), emptyList(), false, false, false))
+        assertEquals(TrackInitialFocus.AUDIO, trackInitialFocus(listOf(pt, en), emptyList(), false, false, true))
+        assertEquals(TrackInitialFocus.TEXT, trackInitialFocus(listOf(pt), listOf(sub), false, false, true))
+        assertEquals(TrackInitialFocus.EXTERNAL, trackInitialFocus(listOf(pt), emptyList(), true, true, true))
+        assertEquals(TrackInitialFocus.OFF, trackInitialFocus(listOf(pt), listOf(sub.copy(selected = false)), false, false, true))
     }
 
     @Test fun releaseHintNeverSendsListCredentials() {
