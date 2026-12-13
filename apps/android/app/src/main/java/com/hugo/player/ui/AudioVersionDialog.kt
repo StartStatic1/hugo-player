@@ -3,7 +3,6 @@ package com.hugo.player.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -93,7 +92,6 @@ private fun CenteredChoiceCard(
                                 if (closeFocused) Modifier.background(CardFocusGradient).border(2.dp, Color.White, CircleShape)
                                 else Modifier.background(Color(0x1AFFFFFF))
                             )
-                            .focusable(interactionSource = closeInteraction)
                             .clickable(interactionSource = closeInteraction, indication = null, onClick = onDismiss)
                             .semantics { contentDescription = "Fechar" },
                         contentAlignment = Alignment.Center,
@@ -124,7 +122,8 @@ private fun ChoiceRow(label: String, selected: Boolean = false, muted: Boolean =
                     else -> Modifier.background(Color(0xFF1E293B))
                 }
             )
-            .focusable(interactionSource = interaction)
+            // só clickable (já é focável): focusable() antes criava 2 alvos de foco
+            // e o OK do controle caía no de fora, sem clique — card travado na TV
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -153,7 +152,15 @@ fun AudioVersionDialog(title: String, onDubbed: () -> Unit, onSubtitled: () -> U
             ChoiceRow("Legendado", onClick = onSubtitled)
         }
     }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { first.requestFocus() } }
+    // foco inicial na 1ª opção; tenta de novo se o diálogo ainda estiver abrindo
+    // (sem foco dentro do card, o OK do controle não sai do lugar na TV)
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(80)
+        if (!runCatching { first.requestFocus() }.isSuccess) {
+            kotlinx.coroutines.delay(220)
+            runCatching { first.requestFocus() }
+        }
+    }
 }
 
 /**
@@ -189,5 +196,13 @@ fun VersionPickerDialog(
             if (extraLabel != null) ChoiceRow(extraLabel, muted = true, onClick = onExtra)
         }
     }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { first.requestFocus() } }
+    // foco inicial na 1ª opção; tenta de novo se o diálogo ainda estiver abrindo
+    // (sem foco dentro do card, o OK do controle não sai do lugar na TV)
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(80)
+        if (!runCatching { first.requestFocus() }.isSuccess) {
+            kotlinx.coroutines.delay(220)
+            runCatching { first.requestFocus() }
+        }
+    }
 }
