@@ -132,8 +132,9 @@ object HugoApi {
         apiErr == "timeout_fetching_playlist" || code == 504 -> "O servidor da lista demorou demais para responder."
         apiErr == "empty_playlist" -> "A lista está vazia ou não é uma M3U válida."
         apiErr == "playlist_too_large" -> "A lista é grande demais."
-        apiErr?.startsWith("upstream_4") == true -> "O provedor recusou o acesso à lista (${apiErr.removePrefix("upstream_")}). Verifique se ela está ativa."
-        apiErr?.startsWith("upstream_") == true -> "Não foi possível acessar o servidor da lista."
+        apiErr?.startsWith("upstream_") == true ->
+            providerHttpMessage(apiErr.removePrefix("upstream_").toIntOrNull() ?: code)
+                .replaceFirstChar { it.uppercase() } + "."
         apiErr == "missing_playlist" -> "Playlist não encontrada."
         else -> "Erro no servidor (HTTP $code${apiErr?.let { ": $it" } ?: ""})."
     }

@@ -71,6 +71,7 @@ import com.hugo.player.data.DeviceIdentity
 import com.hugo.player.data.PlaylistRepository
 import com.hugo.player.data.RecentPlaylists
 import com.hugo.player.data.RemotePlaylist
+import com.hugo.player.data.SyncDiagnostic
 import com.hugo.player.ui.components.GlassPanel
 import com.hugo.player.ui.components.HugoCompactDialog
 import com.hugo.player.ui.components.HugoDialogTitle
@@ -256,7 +257,17 @@ fun PlaylistScreen(
                     toast = "\"${pl.name}\" atualizada"
                 }
             } catch (e: Exception) {
-                loads[pl.id] = CardLoad(if (com.hugo.player.net.SecureNet.isDnsBlock(e)) com.hugo.player.net.SecureNet.BLOCKED_MSG else "Erro: ${e.message ?: "falha ao carregar"}", null, error = true)
+                val raw = e.message ?: "falha ao carregar"
+                val expiry = ListExpiry.get(context, pl.id)
+                val msg = when {
+                    com.hugo.player.net.SecureNet.isDnsBlock(e) -> com.hugo.player.net.SecureNet.BLOCKED_MSG
+                    // vencimento conhecido + recusa do provedor: diz logo que venceu,
+                    // em vez de deixar o usuário adivinhar pelo código HTTP
+                    expiry?.level == ListExpiry.Level.EXPIRED && raw.contains("provedor", ignoreCase = true) ->
+                        "Erro: ${expiry.label.lowercase()} e o provedor recusou o acesso. Renove a lista ou edite o link."
+                    else -> "Erro: $raw"
+                }
+                loads[pl.id] = CardLoad(msg, null, error = true)
                 if (openingId == pl.id) openingId = null
             } finally {
                 ActiveSyncs.remove(pl.id)
@@ -464,6 +475,7 @@ fun PlaylistScreen(
     renameTarget?.let { pl ->
         val needsPin = pl.isProtected && PlaylistRepository.pinFor(pl.id) == null
         var name by remember(pl.id) { mutableStateOf(pl.name) }
+        var listUrl by remember(pl.id) { mutableStateOf(pl.url.orEmpty()) }
         var epg by remember(pl.id) { mutableStateOf(pl.epgUrl.orEmpty()) }
         var pin by remember(pl.id) { mutableStateOf("") }
         var err by remember(pl.id) { mutableStateOf<String?>(null) }
@@ -476,6 +488,14 @@ fun PlaylistScreen(
             Spacer(Modifier.height(10.dp))
             Column(Modifier.weight(1f, fill = false).imePadding().verticalScroll(rememberScrollState())) {
                 HugoTextField(name, { name = it }, "Nome")
+                Spacer(Modifier.height(8.dp))
+                // link da lista editável: servidor trocado/vencido se corrige aqui,
+                // sem precisar excluir e adicionar de novo
+                HugoTextField(
+                    listUrl, { listUrl = it.trim() }, "Link da lista (M3U/Xtream)",
+                    keyboardType = KeyboardType.Uri,
+                    placeholder = if (needsPin) "Vazio mantém o link atual" else "http://servidor/get.php?...",
+                )
                 Spacer(Modifier.height(8.dp))
                 EpgLinkField(epg, { epg = it.trim() }, keepHint = needsPin)
                 if (needsPin) { Spacer(Modifier.height(8.dp)); HugoTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, "PIN", isPin = true) }
@@ -495,22 +515,53 @@ fun PlaylistScreen(
                     modifier = Modifier.weight(1f), minHeight = 40.dp, fontSize = 14.sp,
                     onClick = {
                         val n = name.trim()
+                        val newUrl = listUrl.trim()
                         if (n.isEmpty()) { err = "Digite um nome."; return@HugoPillButton }
+                        // protegida e bloqueada: link atual não aparece; vazio = manter.
+                        // Fora isso, apagar o link não salva lista quebrada sem querer.
+                        if (newUrl.isEmpty() && !needsPin) { err = "Cole o link da lista ou exclua a playlist."; return@HugoPillButton }
+                        if (newUrl.isNotEmpty() && (newUrl.length < 8 || newUrl.any { it.isWhitespace() })) {
+                            err = "Link da lista inválido."; return@HugoPillButton
+                        }
                         if (!PlaylistRepository.isValidEpgUrl(epg)) { err = EPG_URL_ERROR; return@HugoPillButton }
                         busy = true
                         scope.launch {
                             try {
-                                // protegida e bloqueada: o link atual não aparece; vazio = manter
                                 val keepEpg = needsPin && epg.isBlank()
-                                if (keepEpg) PlaylistRepository.rename(identity.deviceId, identity.deviceKey, pl.id, n, pin.takeIf { needsPin })
-                                else PlaylistRepository.update(identity.deviceId, identity.deviceKey, pl.id, n, epg, pin.takeIf { needsPin })
+                                val urlChanged = newUrl.isNotEmpty() && newUrl != pl.url
+                                PlaylistRepository.update(
+                                    identity.deviceId, identity.deviceKey, pl.id, n,
+                                    epgUrl = if (keepEpg) null else epg,
+                                    pin = pin.takeIf { needsPin },
+                                    url = if (urlChanged) newUrl else null,
+                                )
                                 playlists = playlists?.map {
-                                    if (it.id != pl.id) it else if (keepEpg) it.copy(name = n) else it.copy(name = n, epgUrl = epg.ifBlank { null })
+                                    if (it.id != pl.id) it else it.copy(
+                                        name = n,
+                                        url = if (urlChanged) newUrl else it.url,
+                                        epgUrl = if (keepEpg) it.epgUrl else epg.ifBlank { null },
+                                    )
                                 }
                                 RecentPlaylists.rename(context, pl.id, n)
-                                if (LiveTvCache.playlistId == pl.id) { LiveTvCache.playlistName = n; LiveTvCache.save(context) }
+                                if (urlChanged) {
+                                    // conteúdo/vencimento/erro eram do link antigo:
+                                    // limpa para o próximo Abrir carregar a lista nova
+                                    repo.deletePlaylist(pl.id)
+                                    PlaylistRepository.clearSync(context, pl.id)
+                                    ListExpiry.forget(context, pl.id)
+                                    SyncDiagnostic.clear(context, pl.id)
+                                    summaries.remove(pl.id)
+                                    loads.remove(pl.id)
+                                    if (LiveTvCache.playlistId == pl.id) { LiveTvCache.clear(); LiveTvCache.save(context) }
+                                    if (AppSettings.lastPlaylistId == pl.id) {
+                                        AppSettings.lastPlaylistName = n
+                                        AppSettings.lastPlaylistUrl = newUrl
+                                    }
+                                } else if (LiveTvCache.playlistId == pl.id) {
+                                    LiveTvCache.playlistName = n; LiveTvCache.save(context)
+                                }
                                 renameTarget = null
-                                toast = "Playlist atualizada"
+                                toast = if (urlChanged) "Link atualizado — toque em Abrir para carregar" else "Playlist atualizada"
                             } catch (e: Exception) { err = e.message; busy = false }
                         }
                     },
@@ -547,6 +598,7 @@ fun PlaylistScreen(
                                 PlaylistRepository.delete(identity.deviceId, identity.deviceKey, pl.id, pin.takeIf { needsPin })
                                 repo.deletePlaylist(pl.id)
                                 PlaylistRepository.clearSync(context, pl.id)
+                                SyncDiagnostic.clear(context, pl.id)
                                 RecentPlaylists.remove(context, pl.id)
                                 if (AppSettings.lastPlaylistId == pl.id) AppSettings.lastPlaylistId = null
                                 if (LiveTvCache.playlistId == pl.id) { LiveTvCache.clear(); LiveTvCache.save(context) }
@@ -741,9 +793,20 @@ private fun PlaylistCard(
                 Spacer(Modifier.width(7.dp))
                 Text(
                     load.status, color = if (load.error) Color(0xFFF87171) else HugoColors.TextMuted, fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    // erro em até 2 linhas: o código/motivo não pode ficar cortado atrás do botão
+                    maxLines = if (load.error) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
-                if (load.error) HugoPillButton(label = "Tentar", icon = Icons.Default.Refresh, primary = true, onClick = onOpen)
+                if (load.error) {
+                    // erro NÃO esconde Editar/Excluir: antes só sobrava o Tentar e o
+                    // usuário precisava sair e voltar ao app para conseguir apagar a lista
+                    Spacer(Modifier.width(8.dp))
+                    HugoPillButton(label = "Tentar", icon = Icons.Default.Refresh, primary = true, onClick = onOpen,
+                        minHeight = 42.dp, fontSize = 14.sp)
+                    Spacer(Modifier.width(8.dp))
+                    HugoIconButton(Icons.Default.Edit, "Editar playlist", onClick = onRename)
+                    Spacer(Modifier.width(8.dp))
+                    HugoIconButton(Icons.Default.Delete, "Excluir", onClick = onDelete, tint = Color(0xFFF87171))
+                }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -752,7 +815,7 @@ private fun PlaylistCard(
                     onClick = onOpen, modifier = openModifier.weight(1f).height(50.dp),
                 )
                 HugoIconButton(Icons.Default.Sync, "Recarregar conteúdo", onClick = onRefresh)
-                HugoIconButton(Icons.Default.Edit, "Editar nome e EPG", onClick = onRename)
+                HugoIconButton(Icons.Default.Edit, "Editar playlist", onClick = onRename)
                 HugoIconButton(Icons.Default.Delete, "Excluir", onClick = onDelete, tint = Color(0xFFF87171))
             }
         }

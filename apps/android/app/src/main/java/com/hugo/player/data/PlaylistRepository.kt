@@ -100,13 +100,29 @@ object PlaylistRepository {
         pin?.let { rememberPin(playlistId, it) }
     }
 
-    /** Nome e link do EPG (vazio = volta ao automático). */
-    suspend fun update(deviceId: String, deviceKey: String, playlistId: String, name: String, epgUrl: String, pin: String? = null) {
-        val body = JSONObject().put("name", name).put("epgUrl", epgUrl.trim())
+    /**
+     * Nome, link da lista e link do EPG.
+     * [url] null = manter o link atual; [epgUrl] null = manter o EPG atual
+     * (playlist protegida ainda bloqueada), "" = volta ao EPG automático.
+     * O backend já aceitava trocar a URL no PATCH; faltava o app expor isso.
+     */
+    suspend fun update(
+        deviceId: String,
+        deviceKey: String,
+        playlistId: String,
+        name: String,
+        epgUrl: String?,
+        pin: String? = null,
+        url: String? = null,
+    ) {
+        val body = JSONObject().put("name", name)
+        if (epgUrl != null) body.put("epgUrl", epgUrl.trim())
+        url?.trim()?.takeIf { it.isNotEmpty() }?.let { body.put("url", it) }
         HugoApi.patch("/playlists/${HugoApi.enc(playlistId)}", body.toString(), deviceId, deviceKey, pinHeader(playlistId, pin))
         pin?.let { rememberPin(playlistId, it) }
-        rememberEpgLink(playlistId, epgUrl, clearPersisted = true)
-        com.hugo.player.data.epg.LiveEpg.invalidate(playlistId)
+        url?.trim()?.takeIf { it.isNotEmpty() }?.let { urls[playlistId] = it }
+        if (epgUrl != null) rememberEpgLink(playlistId, epgUrl, clearPersisted = true)
+        if (epgUrl != null || !url.isNullOrBlank()) com.hugo.player.data.epg.LiveEpg.invalidate(playlistId)
     }
 
     suspend fun delete(deviceId: String, deviceKey: String, playlistId: String, pin: String? = null) {
