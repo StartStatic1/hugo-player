@@ -6,6 +6,23 @@ import kotlinx.coroutines.delay
 import java.util.zip.GZIPInputStream
 
 /**
+ * Explicação curta do HTTP do provedor para o card da playlist.
+ * 401/403 não provam sozinhos que venceu: também podem ser senha trocada,
+ * limite de conexões ou bloqueio da internet/IP. A data conhecida de
+ * vencimento, quando existe, é acrescentada pela tela de playlists.
+ */
+internal fun providerHttpMessage(code: Int): String = when (code) {
+    401 -> "provedor recusou o login (401) — lista vencida ou usuário/senha trocados"
+    403 -> "provedor bloqueou o acesso (403) — pode ser lista vencida, limite de conexões ou bloqueio desta internet"
+    404 -> "servidor da lista não encontrado (404) — confira o link em Editar"
+    410 -> "lista não existe mais no provedor (410) — pode ter vencido ou sido removida"
+    429 -> "provedor pediu para esperar (429) — limite de pedidos/conexões; tente em alguns minutos"
+    451 -> "provedor bloqueou o acesso nesta região/internet (451)"
+    in 500..599 -> "servidor do provedor falhou ($code) — tente de novo mais tarde"
+    else -> "provedor recusou a lista (HTTP $code) — confira se ela está ativa ou edite o link"
+}
+
+/**
  * Acesso direto do aparelho à player_api do provedor Xtream (lista, episódios).
  *
  * Antes tudo passava pelo nosso servidor (VPS), que vários provedores bloqueiam por IP
@@ -28,7 +45,7 @@ object XtreamDirect {
         Exception("o provedor pediu para esperar um pouco (limite de pedidos). Tente atualizar de novo em alguns minutos.")
 
     /** Erro HTTP do provedor no aparelho (só o código; nunca a URL). */
-    class HttpException(val code: Int) : Exception("provedor recusou no aparelho ($code)")
+    class HttpException(val code: Int) : Exception(providerHttpMessage(code))
 
     /** Base + credenciais extraídas do link get.php/player_api.php da playlist. */
     data class Creds(val base: String, val user: String, val pass: String) {

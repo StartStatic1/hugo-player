@@ -48,6 +48,12 @@ object ListExpiry {
     /** Mantido para o sync de M3U: igual a markNotXtream. */
     fun clear(c: Context, playlistId: String) = markNotXtream(c, playlistId)
 
+    /** Link trocado: o vencimento antigo não vale mais; volta a "não verificado". */
+    fun forget(c: Context, playlistId: String) {
+        prefs(c).edit().remove(playlistId).remove("checked_$playlistId").apply()
+        _version.value = _version.value + 1
+    }
+
     private fun store(c: Context, playlistId: String, v: Long) {
         prefs(c).edit().putLong(playlistId, v).putLong("checked_$playlistId", System.currentTimeMillis()).apply()
         _version.value = _version.value + 1

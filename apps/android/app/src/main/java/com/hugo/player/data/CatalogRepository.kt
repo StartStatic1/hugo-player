@@ -302,7 +302,7 @@ class CatalogRepository(context: Context) {
                     when {
                         apiErr == "timeout" || code == 504 -> "o servidor da lista demorou demais"
                         apiErr?.startsWith("upstream_") == true ->
-                            "o provedor recusou a lista (${apiErr.removePrefix("upstream_")})"
+                            providerHttpMessage(apiErr.removePrefix("upstream_").toIntOrNull() ?: code)
                         else -> "HTTP $code"
                     }
                 )
@@ -749,8 +749,8 @@ class CatalogRepository(context: Context) {
 
     class NotAListException : Exception("o provedor respondeu uma página em vez da lista")
 
-    /** HTTP de erro do provedor no aparelho (mesma mensagem de antes: relayWorthy continua olhando o "(403)") */
-    class ProviderHttpException(val code: Int) : Exception("provedor recusou no aparelho ($code)")
+    /** HTTP de erro do provedor no aparelho; a mensagem explica o código sem expor a URL. */
+    class ProviderHttpException(val code: Int) : Exception(providerHttpMessage(code))
 
     private fun looksLikeM3u(f: java.io.File): Boolean {
         val head = f.inputStream().use { val b = ByteArray(2048); val n = it.read(b); if (n <= 0) "" else String(b, 0, n, Charsets.UTF_8) }
@@ -761,6 +761,7 @@ class CatalogRepository(context: Context) {
     private fun relayWorthy(e: Throwable): Boolean =
         e is NotAListException || com.hugo.player.net.SecureNet.isDnsBlock(e) || e is java.io.IOException ||
             e.message == com.hugo.player.net.SecureNet.BLOCKED_MSG ||
+            (e is ProviderHttpException && (e.code == 403 || e.code == 451 || e.code in 500..599)) ||
             Regex("\\((403|451|5\\d\\d)\\)").containsMatchIn(e.message.orEmpty())
 
     data class Relay(val url: String, val key: String)
