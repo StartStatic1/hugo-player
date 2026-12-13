@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
@@ -405,11 +406,18 @@ fun TrackPickerDialog(
                 ) { Text("✕", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
             Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
+            // → de qualquer linha da lista vai pro botão "Buscar legenda" embaixo
+            // (no controle é natural apertar pro lado; busca espacial não achava)
+            val toSearch = if (onSearch != null) Modifier.focusProperties { right = searchFocus } else Modifier
             Column(
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                     // ↓ saindo da lista cai direto no "Buscar legenda" (sempre alcançável no controle)
                     .focusGroup()
-                    .focusProperties { if (onSearch != null) down = searchFocus }
+                    .focusProperties {
+                        // sair da lista pra baixo cai no "Buscar legenda" (down no grupo
+                        // não valia pros filhos; quem manda na saída é o exit)
+                        exit = { if (onSearch != null && it == FocusDirection.Down) searchFocus else FocusRequester.Default }
+                    }
             ) {
                 Text("ÁUDIO", color = TrackCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.height(6.dp))
@@ -417,7 +425,7 @@ fun TrackPickerDialog(
                     audio.forEach { opt ->
                         TrackRow(
                             opt.label, selected = opt.selected,
-                            modifier = if (opt == focusAudio) Modifier.focusRequester(initialFocus) else Modifier,
+                            modifier = toSearch.then(if (opt == focusAudio) Modifier.focusRequester(initialFocus) else Modifier),
                         ) { onPickAudio(opt) }
                         Spacer(Modifier.height(5.dp))
                     }
@@ -434,20 +442,20 @@ fun TrackPickerDialog(
                 if (text.isNotEmpty() || external.isNotEmpty()) {
                     TrackRow(
                         "Desligada", selected = textOff,
-                        modifier = if (focusOff) Modifier.focusRequester(initialFocus) else Modifier,
+                        modifier = toSearch.then(if (focusOff) Modifier.focusRequester(initialFocus) else Modifier),
                     ) { onPickText(null) }
                     Spacer(Modifier.height(5.dp))
                     text.forEach { opt ->
                         TrackRow(
                             opt.label, selected = opt.selected,
-                            modifier = if (opt == focusText) Modifier.focusRequester(initialFocus) else Modifier,
+                            modifier = toSearch.then(if (opt == focusText) Modifier.focusRequester(initialFocus) else Modifier),
                         ) { onPickText(opt) }
                         Spacer(Modifier.height(5.dp))
                     }
                     external.forEach { row ->
                         TrackRow(
                             row.label, selected = row.selected,
-                            modifier = if (row == focusExternal) Modifier.focusRequester(initialFocus) else Modifier,
+                            modifier = toSearch.then(if (row == focusExternal) Modifier.focusRequester(initialFocus) else Modifier),
                             onClick = row.onClick,
                         )
                         Spacer(Modifier.height(5.dp))
@@ -475,7 +483,7 @@ fun TrackPickerDialog(
                 Spacer(Modifier.height(8.dp))
                 TrackRow(
                     if (external.isEmpty()) "Buscar legenda na internet" else "Buscar outra legenda na internet",
-                    modifier = Modifier.focusRequester(searchFocus),
+                    modifier = Modifier.focusProperties { up = initialFocus; left = initialFocus }.focusRequester(searchFocus),
                     onClick = onSearch,
                 )
                 Box(Modifier.fillMaxWidth().height(28.dp).padding(top = 3.dp), contentAlignment = Alignment.CenterStart) {
