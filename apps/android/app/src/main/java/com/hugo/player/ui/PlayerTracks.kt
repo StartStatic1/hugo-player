@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
@@ -334,6 +335,7 @@ data class SubtitleSync(val label: String, val onShift: (Long) -> Unit, val onRe
  * O estado da busca ("Buscando…", "não achou") fica numa faixa de altura fixa dentro
  * da folha, sem empurrar as opções. Foco inicial: opção selecionada (ou o ✕).
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TrackPickerDialog(
     audio: List<TrackOption>,
