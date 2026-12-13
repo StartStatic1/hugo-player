@@ -324,6 +324,31 @@ private fun SyncButton(label: String, modifier: Modifier = Modifier, onClick: ()
 /** Legenda da internet (aparece embaixo das faixas do arquivo). */
 data class ExternalRow(val label: String, val selected: Boolean = false, val onClick: () -> Unit)
 
+/** Onde o D-pad pousa ao abrir o card. Só pode ser algo que realmente é desenhado. */
+enum class TrackInitialFocus { AUDIO, TEXT, EXTERNAL, OFF, SEARCH, CLOSE }
+
+/**
+ * Causa do bug TV 13/12: filme com UM áudio (selecionado) e sem legenda no arquivo.
+ * A linha de áudio só é desenhada com 2+ áudios, mas o foco inicial era reservado
+ * para ela mesmo assim — o FocusRequester ficava sem dono, o card abria sem foco
+ * nenhum e nenhuma seta chegava no "Buscar legenda na internet".
+ * Sem nenhuma linha na lista, o foco inicial é o próprio botão de buscar.
+ */
+fun trackInitialFocus(
+    audio: List<TrackOption>,
+    text: List<TrackOption>,
+    externalSelected: Boolean,
+    hasExternal: Boolean,
+    hasSearch: Boolean,
+): TrackInitialFocus = when {
+    audio.size > 1 -> TrackInitialFocus.AUDIO
+    text.any { it.selected } -> TrackInitialFocus.TEXT
+    externalSelected -> TrackInitialFocus.EXTERNAL
+    text.isNotEmpty() || hasExternal -> TrackInitialFocus.OFF
+    hasSearch -> TrackInitialFocus.SEARCH
+    else -> TrackInitialFocus.CLOSE
+}
+
 /** Ajuste de sincronia (só para a legenda da internet). */
 data class SubtitleSync(val label: String, val onShift: (Long) -> Unit, val onReset: () -> Unit)
 
@@ -353,12 +378,14 @@ fun TrackPickerDialog(
     sync: SubtitleSync? = null,
 ) {
     val initialFocus = remember { FocusRequester() }
-    // onde o D-pad pousa ao abrir: áudio selecionado > 1º áudio > legenda selecionada > Desligada
-    val focusAudio = audio.firstOrNull { it.selected } ?: audio.firstOrNull().takeIf { audio.size > 1 }
-    val focusText = if (focusAudio == null) text.firstOrNull { it.selected } else null
-    val focusExternal = if (focusAudio == null && focusText == null) external.firstOrNull { it.selected } else null
-    val focusOff = focusAudio == null && focusText == null && focusExternal == null && (text.isNotEmpty() || external.isNotEmpty())
+    val closeFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
+    // onde o D-pad pousa ao abrir — só em item desenhado (ver trackInitialFocus)
+    val initialKind = trackInitialFocus(audio, text, external.any { it.selected }, external.isNotEmpty(), onSearch != null)
+    val focusAudio = if (initialKind == TrackInitialFocus.AUDIO) audio.firstOrNull { it.selected } ?: audio.firstOrNull() else null
+    val focusText = if (initialKind == TrackInitialFocus.TEXT) text.firstOrNull { it.selected } else null
+    val focusExternal = if (initialKind == TrackInitialFocus.EXTERNAL) external.firstOrNull { it.selected } else null
+    val focusOff = initialKind == TrackInitialFocus.OFF
     LaunchedEffect(Unit) {
         // folha entra deslizando (AnimatedVisibility): tenta de novo até pousar,
         // senão o card abre sem foco visível no controle
@@ -396,7 +423,11 @@ fun TrackPickerDialog(
                 val closeFocused by closeInteraction.collectIsFocusedAsState()
                 Box(
                     Modifier.size(34.dp)
-                        .then(if (focusAudio == null && focusText == null && focusExternal == null && !focusOff) Modifier.focusRequester(initialFocus) else Modifier)
+                        // ✕ sempre endereçável; ↓/← dele cai direto no "Buscar legenda"
+                        // (a lista vazia no meio engolia a busca espacial do D-pad)
+                        .focusRequester(closeFocus)
+                        .then(if (initialKind == TrackInitialFocus.CLOSE) Modifier.focusRequester(initialFocus) else Modifier)
+                        .then(if (onSearch != null) Modifier.focusProperties { down = searchFocus; left = searchFocus } else Modifier)
                         .clip(CircleShape)
                         .then(
                             if (closeFocused) Modifier.background(TrackFocusGradient).border(2.dp, Color.White, CircleShape)
@@ -485,7 +516,15 @@ fun TrackPickerDialog(
                 Spacer(Modifier.height(8.dp))
                 TrackRow(
                     if (external.isEmpty()) "Buscar legenda na internet" else "Buscar outra legenda na internet",
-                    modifier = Modifier.focusProperties { up = initialFocus; left = initialFocus }.focusRequester(searchFocus),
+                    modifier = Modifier
+                        .focusProperties {
+                            // ↑/← volta pra lista; se o foco inicial é este botão
+                            // (lista vazia), volta pro ✕
+                            val back = if (initialKind == TrackInitialFocus.SEARCH) closeFocus else initialFocus
+                            up = back; left = back
+                        }
+                        .focusRequester(searchFocus)
+                        .then(if (initialKind == TrackInitialFocus.SEARCH) Modifier.focusRequester(initialFocus) else Modifier),
                     onClick = onSearch,
                 )
                 Box(Modifier.fillMaxWidth().height(28.dp).padding(top = 3.dp), contentAlignment = Alignment.CenterStart) {
