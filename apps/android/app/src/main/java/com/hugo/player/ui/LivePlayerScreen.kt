@@ -84,6 +84,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.hugo.player.data.AdultLock
 import com.hugo.player.data.CatalogRepository
+import com.hugo.player.data.DeviceIdentity
 import com.hugo.player.data.LiveRecents
 import com.hugo.player.data.WatchHistory
 import com.hugo.player.data.db.CategoryEntity
@@ -183,7 +184,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     var listZoneCategories by remember { mutableStateOf(false) }
     /** canal focado no painel (↑ no primeiro sobe para a faixa de categorias) */
     var focusedPanelChannel by remember { mutableIntStateOf(0) }
-    var listFocusTick by remember { mutableIntStateOf(0) }
+    /** ↓ na faixa de categorias esperando os canais da categoria chegarem para receber o foco */
+    var pendingChannelFocus by remember { mutableStateOf(false) }
     var browseJob by remember { mutableStateOf<Job?>(null) }
     /** card aberto grudado na barra (null = nenhum); nunca painel lateral nem flutuante */
     var popover by remember { mutableStateOf<LpPopover?>(null) }
@@ -272,6 +274,9 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         popover = null; popoverFocused = false; listFocused = false
         browsingFilter = livePanelInitialFilter(activeFilter, activeQuery, current.group)
         listZoneCategories = false
+        pendingChannelFocus = false
+        focusedPanelChannel =
+            if (livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)) index else 0
         showList = true
     }
 
@@ -283,6 +288,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
 
     /** Foco passou numa categoria: abre com atraso, para não recarregar a cada passo do D-pad. */
     fun focusCategory(filter: String) {
+        // foco voltou para a faixa: cancela um ↓ pendente (não puxa o foco para baixo sozinho)
+        pendingChannelFocus = false
         browseJob?.cancel()
         browseJob = scope.launch { delay(350); browseCategory(filter) }
     }
@@ -301,6 +308,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     /** Fecha a lista de canais; com foco do D-pad nela, o foco volta ao botão Canais. */
     fun closeList() {
         val wasFocused = listFocused
+        pendingChannelFocus = false
+        browseJob?.cancel()
         showList = false; listFocused = false
         bannerNow()
         if (wasFocused) buttonRefocus = channelsFocus
@@ -362,6 +371,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
      * qualidades passam a ser dela) e o canal escolhido toca — sem sair do player.
      */
     fun pickPanelChannel(i: Int) {
+        // lista anterior ainda visível enquanto a categoria nova carrega: não escolhe dela
+        if (panelLoading && !livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)) return
         if (livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)) {
             zapTo(i)
         } else {
@@ -602,22 +613,60 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             return@LaunchedEffect
         }
         panelLoading = true
-        panelChannels = emptyList()
+        // NÃO esvazia a lista enquanto carrega: tirar o item focado da composição fazia o
+        // foco do D-pad se perder na TV (painel aberto, setas mortas, só o Voltar saía).
+        // A lista anterior fica visível (apagada) até a nova chegar; escolher nela é barrado.
+        val filter = browsingFilter
         val list = runCatching {
-            repo.liveWindow(src.playlistId, LiveFilters.group(browsingFilter), null, 0, WINDOW)
+            repo.liveWindow(src.playlistId, LiveFilters.group(filter), null, 0, WINDOW)
         }.getOrDefault(emptyList())
         // só vale se o painel continua na mesma categoria
-        if (showList && !livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)) {
+        if (showList && browsingFilter == filter &&
+            !livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)) {
             panelChannels = list
             panelLoading = false
             runCatching { listState.scrollToItem(0) }
         }
     }
-    // ↓ na faixa de categorias: foco vai para os canais dela
-    LaunchedEffect(listFocusTick) {
-        if (listFocusTick == 0) return@LaunchedEffect
-        delay(80)
+    // ↓ na faixa de categorias: foco vai para os canais dela. Se a categoria ainda está
+    // carregando, o pedido fica pendente e completa quando os canais chegam (antes o
+    // requestFocus caía no vazio e o D-pad morria com o painel aberto).
+    LaunchedEffect(pendingChannelFocus, panelLoading, panelChannels, browsingFilter) {
+        if (!pendingChannelFocus || !showList) return@LaunchedEffect
+        val playing = livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)
+        if (panelLoading && !playing) return@LaunchedEffect
+        if (!playing && panelChannels.isEmpty()) { pendingChannelFocus = false; return@LaunchedEffect }
+        delay(60)
+        val target = if (playing) index else 0
+        runCatching { listState.scrollToItem((target - 1).coerceAtLeast(0)) }
+        delay(50)
         runCatching { listFocus.requestFocus() }
+        pendingChannelFocus = false
+    }
+    // Resgate: painel aberto sem foco nenhum dentro dele (item focado saiu da composição
+    // ou o pedido de foco chegou antes do item existir — TV lenta) = setas mortas.
+    // Traz o foco de volta para a faixa ou para os canais, com novas tentativas.
+    LaunchedEffect(showList, listFocused) {
+        // só na TV: no celular o toque resolve e o resgate brigaria com a rolagem do dedo
+        if (!showList || listFocused || !DeviceIdentity.isTv(context)) return@LaunchedEffect
+        repeat(12) {
+            delay(300)
+            if (!showList || listFocused) return@LaunchedEffect
+            val playing = livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)
+            if (listZoneCategories && panelCategories.isNotEmpty()) {
+                val chip = panelCategories.indexOfFirst { it.name == browsingFilter }
+                if (chip >= 0) runCatching { catState.scrollToItem(chip + 1) }
+                delay(50)
+                runCatching { catFocus.requestFocus() }
+            } else {
+                val target = if (playing) index else 0
+                runCatching { listState.scrollToItem((target - 1).coerceAtLeast(0)) }
+                delay(50)
+                if (runCatching { listFocus.requestFocus() }.isFailure && panelCategories.isNotEmpty()) {
+                    runCatching { catFocus.requestFocus() }
+                }
+            }
+        }
     }
     LaunchedEffect(digits) {
         if (digits.isEmpty()) return@LaunchedEffect
@@ -629,7 +678,14 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         delay(60)
         runCatching {
             when {
-                showList -> { listState.scrollToItem((index - 4).coerceAtLeast(0)); delay(30); listFocus.requestFocus() }
+                showList -> {
+                    // rola para o item que vai receber o foco: canal tocando na lista dele,
+                    // ou o 1º canal da categoria aberta (rolar pelo índice do canal tocando
+                    // numa lista de outra categoria tirava o alvo da tela e o foco se perdia)
+                    val playing = livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)
+                    listState.scrollToItem(if (playing) (index - 2).coerceAtLeast(0) else 0)
+                    delay(80); listFocus.requestFocus()
+                }
                 showGuide -> guideFocus.requestFocus()
                 errorMsg == null && popover == null && buttonRefocus == null -> rootFocus.requestFocus()
             }
@@ -857,8 +913,16 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             val playingList = livePanelIsPlayingList(browsingFilter, activeFilter, activeQuery, usingFixedList)
             val panelList = if (playingList) channels else panelChannels
             val panelGroup = LiveFilters.group(browsingFilter)
+            // celular deitado é baixo: painel mais alto e mais perto do topo para respirar
+            val compactPanel = LocalConfiguration.current.screenHeightDp < 480
+            // chip que recebe o foco ao subir dos canais (categoria fora da faixa cai no Todos)
+            val catFocusFilter =
+                if (browsingFilter == LiveFilters.ALL || panelCategories.any { it.name == browsingFilter }) browsingFilter
+                else LiveFilters.ALL
             Column(
-                Modifier.align(Alignment.TopEnd).fillMaxHeight(0.72f).padding(top = 64.dp, end = 16.dp).width(panelWidthDp.dp)
+                Modifier.align(Alignment.TopEnd)
+                    .fillMaxHeight(if (compactPanel) 0.86f else 0.72f)
+                    .padding(top = if (compactPanel) 44.dp else 64.dp, end = 16.dp).width(panelWidthDp.dp)
                     .clip(RoundedCornerShape(18.dp)).background(Color(0xE60B0B22)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp))
                     .consumeTaps()
                     .onFocusChanged { listFocused = it.hasFocus }
@@ -867,11 +931,18 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                         else when (ev.key.nativeKeyCode) {
                             // ↓ na faixa de categorias desce pros canais dela
                             AndroidKeyEvent.KEYCODE_DPAD_DOWN ->
-                                if (listZoneCategories) { listFocusTick++; true } else false
-                            // ↑ no primeiro canal sobe pra faixa de categorias (←/→ troca de categoria)
+                                if (listZoneCategories) { pendingChannelFocus = true; true } else false
+                            // ↑ no primeiro canal sobe pra faixa de categorias (←/→ troca de categoria);
+                            // rola a faixa até o chip antes, senão ele pode nem estar composto
                             AndroidKeyEvent.KEYCODE_DPAD_UP ->
                                 if (!listZoneCategories && focusedPanelChannel == 0 && panelCategories.isNotEmpty()) {
-                                    runCatching { catFocus.requestFocus() }; true
+                                    scope.launch {
+                                        val chip = panelCategories.indexOfFirst { it.name == browsingFilter }
+                                        if (chip >= 0) runCatching { catState.scrollToItem(chip + 1) }
+                                        delay(50)
+                                        runCatching { catFocus.requestFocus() }
+                                    }
+                                    true
                                 } else false
                             // → nos canais fecha o painel (como sempre); na faixa, navega entre os chips
                             AndroidKeyEvent.KEYCODE_DPAD_RIGHT ->
@@ -881,25 +952,6 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     }
                     .padding(12.dp)
             ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(LpGradient),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null, tint = Color.White, modifier = Modifier.size(21.dp))
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Lista de Canais", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(cleanCategoryName(liveFilterTitle(browsingFilter)), color = HugoColors.TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(
-                        if (panelLoading && !playingList) "…" else "${panelList.size} canais",
-                        color = Color(0xFFE2E8F0), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(Color(0x14FFFFFF)).border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(999.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
                 if (panelCategories.isNotEmpty()) {
                     // faixa de categorias: focar/tocar num chip abre os canais dela abaixo
                     // (sem trocar o que toca); o chip focado rola junto no D-pad
@@ -914,7 +966,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                                 name = "Todos",
                                 count = panelCategories.sumOf { it.count },
                                 selected = browsingFilter == LiveFilters.ALL,
-                                modifier = if (browsingFilter == LiveFilters.ALL) Modifier.focusRequester(catFocus) else Modifier,
+                                modifier = if (catFocusFilter == LiveFilters.ALL) Modifier.focusRequester(catFocus) else Modifier,
                                 onFocused = { focusCategory(LiveFilters.ALL) },
                                 onClick = { browseJob?.cancel(); browseCategory(LiveFilters.ALL) },
                             )
@@ -924,7 +976,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                                 name = cat.name,
                                 count = cat.count,
                                 selected = browsingFilter == cat.name,
-                                modifier = if (browsingFilter == cat.name) Modifier.focusRequester(catFocus) else Modifier,
+                                modifier = if (catFocusFilter == cat.name) Modifier.focusRequester(catFocus) else Modifier,
                                 onFocused = { focusCategory(cat.name) },
                                 onClick = { browseJob?.cancel(); browseCategory(cat.name) },
                             )
@@ -932,7 +984,11 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().onFocusChanged { if (it.hasFocus) listZoneCategories = false }) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .graphicsLayer { alpha = if (panelLoading && !playingList) 0.55f else 1f }
+                        .onFocusChanged { if (it.hasFocus) listZoneCategories = false }
+                ) {
                         when {
                             panelLoading && !playingList && panelList.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(color = LpPink, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -946,6 +1002,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                                     val isCurrent = playingList && i == index
                                     val fav = remember(c.url) { WatchHistory.isFavorite(context, WatchHistory.contentKey(src.playlistId, c.url)) }
                                     val nowProg = (listEpg[c.url] ?: LiveEpg.cached(src.playlistId, c))?.now
+                                        ?.takeIf { it.stop > it.start && !isEpgPlaceholder(it.title) }
                                     LpGlassFocus(
                                         onClick = { pickPanelChannel(i) },
                                         selected = isCurrent,
@@ -993,7 +1050,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
             // abre com a categoria atual visível na faixa (chip 0 = Todos)
             LaunchedEffect(showList) {
                 val i = panelCategories.indexOfFirst { it.name == browsingFilter }
-                if (i >= 0) runCatching { catState.scrollToItem(i.coerceAtLeast(0)) }
+                if (i >= 0) runCatching { catState.scrollToItem(i + 1) }
             }
             LaunchedEffect(listState, panelList) {
                 snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }.collect { idx ->
