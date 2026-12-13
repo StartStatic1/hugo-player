@@ -3,7 +3,8 @@ package com.hugo.player.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -264,7 +267,6 @@ private fun TrackRow(label: String, selected: Boolean = false, modifier: Modifie
                     else -> Modifier.background(Color(0xFF1E293B))
                 }
             )
-            .focusable(interactionSource = interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -297,7 +299,6 @@ private fun SyncButton(label: String, modifier: Modifier = Modifier, onClick: ()
                 if (focused) Modifier.background(TrackFocusGradient).border(2.dp, Color.White, RoundedCornerShape(10.dp))
                 else Modifier.background(Color(0xFF1E293B))
             )
-            .focusable(interactionSource = interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
@@ -338,7 +339,14 @@ fun TrackPickerDialog(
     val focusAudio = audio.firstOrNull { it.selected } ?: audio.firstOrNull().takeIf { audio.size > 1 }
     val focusText = if (focusAudio == null) text.firstOrNull { it.selected } else null
     val focusOff = focusAudio == null && focusText == null && (text.isNotEmpty() || external.isNotEmpty())
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(160); runCatching { initialFocus.requestFocus() } }
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(160)
+        if (!runCatching { initialFocus.requestFocus() }.isSuccess) {
+            kotlinx.coroutines.delay(240)
+            runCatching { initialFocus.requestFocus() }
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 500.dp // celular paisagem; TV mantém respiro maior
@@ -346,7 +354,7 @@ fun TrackPickerDialog(
         // área fora da folha: toque fecha e é consumido (não pausa o vídeo por baixo)
         Box(
             Modifier.fillMaxSize().background(Color(0x73000000))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } }
         )
         Column(
             Modifier
@@ -358,7 +366,8 @@ fun TrackPickerDialog(
                 .background(Color(0xFF0B0B22))
                 .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp))
                 // toque dentro da folha não fecha nem atravessa para o player
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+                // (pointerInput, não clickable: a folha não pode ser alvo de foco do D-pad)
+                .pointerInput(Unit) { detectTapGestures { } }
                 .padding(horizontal = if (compact) 14.dp else 18.dp, vertical = if (compact) 12.dp else 16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -373,7 +382,6 @@ fun TrackPickerDialog(
                             if (closeFocused) Modifier.background(TrackFocusGradient).border(2.dp, Color.White, CircleShape)
                             else Modifier.background(Color(0x1AFFFFFF))
                         )
-                        .focusable(interactionSource = closeInteraction)
                         .clickable(interactionSource = closeInteraction, indication = null, onClick = onDismiss)
                         .semantics { contentDescription = "Fechar" },
                     contentAlignment = Alignment.Center,
@@ -382,6 +390,9 @@ fun TrackPickerDialog(
             Spacer(Modifier.height(if (compact) 10.dp else 14.dp))
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                    // ↓ saindo da lista cai direto no "Buscar legenda" (sempre alcançável no controle)
+                    .focusGroup()
+                    .focusProperties { if (onSearch != null) down = searchFocus }
             ) {
                 Text("ÁUDIO", color = TrackCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.height(6.dp))
@@ -441,7 +452,11 @@ fun TrackPickerDialog(
             // mesmo com faixa no arquivo ou legenda ligada, dá para procurar outra
             if (onSearch != null) {
                 Spacer(Modifier.height(8.dp))
-                TrackRow(if (external.isEmpty()) "Buscar legenda na internet" else "Buscar outra legenda na internet", onClick = onSearch)
+                TrackRow(
+                    if (external.isEmpty()) "Buscar legenda na internet" else "Buscar outra legenda na internet",
+                    modifier = Modifier.focusRequester(searchFocus),
+                    onClick = onSearch,
+                )
                 Box(Modifier.fillMaxWidth().height(28.dp).padding(top = 3.dp), contentAlignment = Alignment.CenterStart) {
                     searchStatus?.let { status ->
                         Row(verticalAlignment = Alignment.CenterVertically) {

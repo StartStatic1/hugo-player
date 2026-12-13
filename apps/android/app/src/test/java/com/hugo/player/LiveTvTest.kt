@@ -9,7 +9,11 @@ import com.hugo.player.ui.epgDisplayList
 import com.hugo.player.ui.playingFormat
 import com.hugo.player.ui.previewLayout
 import com.hugo.player.ui.headerChipsThatFit
+import com.hugo.player.ui.LiveFilters
 import com.hugo.player.ui.liveDpadRight
+import com.hugo.player.ui.liveFilterTitle
+import com.hugo.player.ui.livePanelInitialFilter
+import com.hugo.player.ui.livePanelIsPlayingList
 import com.hugo.player.ui.LiveFormat
 import com.hugo.player.ui.LiveFormatMemory
 import com.hugo.player.ui.isLiveFormatFailure
@@ -23,6 +27,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveTvTest {
+    @Test
+    fun panelCategorySwitchInsidePlayer() {
+        // assistindo Telecine, painel aberto em Telecine = mesma lista (zap vale)
+        assertTrue(livePanelIsPlayingList("Telecine", "Telecine", "", fixedList = false))
+        // painel aberto em HBO = outra lista: escolher canal troca a lista ativa
+        assertTrue(!livePanelIsPlayingList("HBO", "Telecine", "", fixedList = false))
+        // favoritos/recentes e busca nunca são a lista da categoria aberta
+        assertTrue(!livePanelIsPlayingList("HBO", LiveFilters.FAV, "", fixedList = true))
+        assertTrue(!livePanelIsPlayingList("HBO", LiveFilters.ALL, "hbo", fixedList = false))
+        // Todos aberto com Todos tocando = mesma lista
+        assertTrue(livePanelIsPlayingList(LiveFilters.ALL, LiveFilters.ALL, "", fixedList = false))
+    }
+
+    @Test
+    fun panelOpensOnPlayingCategory() {
+        assertEquals("Telecine", livePanelInitialFilter("Telecine", "", "Telecine"))
+        // veio de Todos/Favoritos/busca: abre na categoria do canal tocando
+        assertEquals("HBO", livePanelInitialFilter(LiveFilters.ALL, "", "HBO"))
+        assertEquals("HBO", livePanelInitialFilter(LiveFilters.FAV, "", "HBO"))
+        assertEquals("HBO", livePanelInitialFilter(LiveFilters.ALL, "hbo", "HBO"))
+        assertEquals(LiveFilters.ALL, livePanelInitialFilter(LiveFilters.ALL, "", ""))
+    }
+
+    @Test
+    fun liveFilterTitles() {
+        assertEquals("Favoritos", liveFilterTitle(LiveFilters.FAV))
+        assertEquals("Recentes", liveFilterTitle(LiveFilters.REC))
+        assertEquals("Todos", liveFilterTitle(LiveFilters.ALL))
+        assertEquals("Telecine", liveFilterTitle("Telecine"))
+        assertEquals("Busca: hbo", liveFilterTitle(LiveFilters.ALL, "hbo"))
+    }
+
     @Test
     fun bestQualityTagShowsHighestNotFirst() {
         // tags vêm em ordem crescente "SD,HD,FHD": o selo mostra a maior, não SD
