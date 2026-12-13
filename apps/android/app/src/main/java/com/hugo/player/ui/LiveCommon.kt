@@ -56,6 +56,31 @@ object LiveFilters {
     const val REC = "__rec"
     const val ALL = "__all"
     fun group(filter: String): String? = if (filter == FAV || filter == REC || filter == ALL) null else filter
+    fun isCategory(filter: String): Boolean = group(filter) != null
+}
+
+/** Título da lista ao vivo para um filtro (mesmo texto da tela de canais). */
+fun liveFilterTitle(filter: String, query: String = ""): String = when (filter) {
+    LiveFilters.FAV -> "Favoritos"
+    LiveFilters.REC -> "Recentes"
+    LiveFilters.ALL -> "Todos"
+    else -> filter
+}.let { if (query.isNotBlank()) "Busca: $query" else it }
+
+/**
+ * Painel de canais do player: a categoria aberta no painel é a mesma lista que está
+ * tocando (zap/numeração valem)? Só quando não é favoritos/recentes, não há busca
+ * e a categoria aberta é o filtro ativo. Fora disso, escolher um canal troca a
+ * lista ativa para a categoria aberta, sem sair do player.
+ */
+fun livePanelIsPlayingList(browsingFilter: String, activeFilter: String, activeQuery: String, fixedList: Boolean): Boolean =
+    !fixedList && activeQuery.isBlank() && browsingFilter == activeFilter
+
+/** Categoria que o painel abre mostrando: a do filtro ativo, ou a do canal tocando (Todos/Favoritos/Recentes/busca). */
+fun livePanelInitialFilter(activeFilter: String, activeQuery: String, currentGroup: String): String = when {
+    activeQuery.isBlank() && LiveFilters.isCategory(activeFilter) -> activeFilter
+    currentGroup.isNotBlank() -> currentGroup
+    else -> LiveFilters.ALL
 }
 
 /** Prévia ao vivo só em aparelhos com memória suficiente (Fire TV Lite / 1 GB fica sem). */
