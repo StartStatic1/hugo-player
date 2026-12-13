@@ -3,7 +3,6 @@ package com.hugo.player.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -264,7 +263,6 @@ private fun TrackRow(label: String, selected: Boolean = false, modifier: Modifie
                     else -> Modifier.background(Color(0xFF1E293B))
                 }
             )
-            .focusable(interactionSource = interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -297,7 +295,6 @@ private fun SyncButton(label: String, modifier: Modifier = Modifier, onClick: ()
                 if (focused) Modifier.background(TrackFocusGradient).border(2.dp, Color.White, RoundedCornerShape(10.dp))
                 else Modifier.background(Color(0xFF1E293B))
             )
-            .focusable(interactionSource = interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
@@ -373,7 +370,6 @@ fun TrackPickerDialog(
                             if (closeFocused) Modifier.background(TrackFocusGradient).border(2.dp, Color.White, CircleShape)
                             else Modifier.background(Color(0x1AFFFFFF))
                         )
-                        .focusable(interactionSource = closeInteraction)
                         .clickable(interactionSource = closeInteraction, indication = null, onClick = onDismiss)
                         .semantics { contentDescription = "Fechar" },
                     contentAlignment = Alignment.Center,
