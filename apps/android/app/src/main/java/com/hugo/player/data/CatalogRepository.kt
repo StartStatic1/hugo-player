@@ -203,6 +203,7 @@ class CatalogRepository(context: Context) {
         val fresh = dao.hasChannels(cur)
         val target = if (fresh) playlistId + "\u0001g" + System.currentTimeMillis() else cur
         var wrote = true
+        SyncDiagnostic.begin(playlistId)
         try {
             wrote = syncInto(playlistId, target, playlistUrl, onProgress, onFraction, onFirstBatch)
             if (!wrote) {
@@ -218,15 +219,21 @@ class CatalogRepository(context: Context) {
         } catch (e: Throwable) {
             _syncing.update { it - playlistId }; bumpCatalog()
             if (target != cur) cleanupOld(playlistId, emptySet())
-            if (e is OutOfMemoryError) throw Exception("pouca memória no aparelho para organizar esta lista")
-            if (e is android.database.sqlite.SQLiteFullException) throw Exception("pouco espaço livre no aparelho para guardar esta lista")
-            throw e
+            val shown = when {
+                e is OutOfMemoryError -> Exception("pouca memória no aparelho para organizar esta lista")
+                e is android.database.sqlite.SQLiteFullException -> Exception("pouco espaço livre no aparelho para guardar esta lista")
+                else -> e
+            }
+            // diagnóstico persistente (sem link/credencial): Configurações > Diagnóstico
+            runCatching { SyncDiagnostic.recordError(appContext, playlistId, playlistUrl, shown) }
+            throw shown
         }
         // junção dublado/legendado e repetidos é sempre no aparelho, qualquer que seja a
         // origem (Xtream direto, M3U local ou servidor). No 304 a lista é a mesma: as
         // marcas já calculadas continuam valendo, sem recalcular.
         if (wrote) invalidateSeriesTwins(playlistId)
         onProgress("Juntando repetidos..."); ensureDedup(playlistId)
+        SyncDiagnostic.clear(appContext, playlistId)
         _syncing.update { it - playlistId }; bumpCatalog()
         onFraction(1f)
     }
@@ -250,12 +257,14 @@ class CatalogRepository(context: Context) {
             // bloqueio recente (403/451 no direto): não martela o provedor de novo;
             // vai direto ao servidor -> M3U local (VPN/relay) até o prazo vencer
             if (ProviderMemory.directBlocked(appContext, playlistId, playlistUrl)) {
+                SyncDiagnostic.note(playlistId, "Xtream direto (player_api)", "pulado: bloqueio 403/451 recente neste provedor")
                 android.util.Log.i("Hugo", "lista direta pulada: bloqueio recente neste provedor")
                 onProgress("Tentando pelo servidor...")
                 onFraction(null)
             } else {
                 val directTotal = syncXtreamDirect(playlistId, target, playlistUrl, onProgress, onFraction, onFirstBatch)
                 if (directTotal != null) {
+                    SyncDiagnostic.note(playlistId, "Xtream direto (player_api)", "ok · $directTotal itens")
                     ProviderMemory.clearDirectBlock(appContext, playlistId, playlistUrl)
                     saveAccountLocal(playlistId, playlistUrl)
                     onProgress("Pronto! $directTotal itens")
@@ -279,6 +288,7 @@ class CatalogRepository(context: Context) {
         try {
             val code = conn.responseCode
             if (code in 200..299) {
+                SyncDiagnostic.note(playlistId, "Servidor Hugo", "ok · HTTP $code")
                 onProgress("Lendo lista do servidor...")
                 onFraction(0.05f)
                 dao.deleteChannels(target); dao.deleteCategories(target)
@@ -292,6 +302,7 @@ class CatalogRepository(context: Context) {
 
             val err = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
             val apiErr = Regex("\"error\"\\s*:\\s*\"([^\"]+)\"").find(err)?.groupValues?.get(1)
+            SyncDiagnostic.note(playlistId, "Servidor Hugo", "HTTP $code${apiErr?.let { " · $it" } ?: ""}")
             val is403 = apiErr == "upstream_403" || code == 403 ||
                 (apiErr?.startsWith("upstream_") == true && apiErr.contains("403"))
 
@@ -312,6 +323,7 @@ class CatalogRepository(context: Context) {
                 e.message?.contains("Software caused", ignoreCase = true) == true ||
                 e is java.net.SocketTimeoutException ||
                 e is java.io.IOException && e.message?.contains("abort", ignoreCase = true) == true) {
+                SyncDiagnostic.note(playlistId, "Servidor Hugo", "conexão caiu no meio (${e.javaClass.simpleName}); tentando direto no aparelho")
                 // connection dropped mid-transfer — fall through to local
             } else throw e
         } finally {
@@ -413,6 +425,7 @@ class CatalogRepository(context: Context) {
                 android.util.Log.i("Hugo", "lista direta ${stage.type}: $stageTotal itens, ${groupCounts.size} categorias")
             }
         } catch (e: XtreamDirect.RateLimitedException) {
+            SyncDiagnostic.note(playlistId, "Xtream direto (player_api)", "HTTP 429 · limite de pedidos/conexões")
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -424,10 +437,15 @@ class CatalogRepository(context: Context) {
             if (code != null && ProviderMemory.isBlockCode(code)) {
                 ProviderMemory.markDirectBlocked(appContext, playlistId, playlistUrl)
             }
+            SyncDiagnostic.note(
+                playlistId, "Xtream direto (player_api)",
+                if (code != null) providerHttpMessage(code) else "${e.javaClass.simpleName}: ${e.message ?: "falha"}",
+            )
             android.util.Log.w("Hugo", "lista direta falhou (${e.javaClass.simpleName}${code?.let { " HTTP $it" } ?: ""}, $total itens lidos); caindo no servidor/M3U")
             return null
         }
         if (total == 0) {
+            SyncDiagnostic.note(playlistId, "Xtream direto (player_api)", "respondeu vazio")
             android.util.Log.w("Hugo", "lista direta vazia; caindo no servidor/M3U")
             return null
         }
@@ -881,17 +899,29 @@ class CatalogRepository(context: Context) {
             try {
                 try {
                     download(direct(), conditional = validators != null)
+                    SyncDiagnostic.note(sourceId, "M3U direto no aparelho", if (unchanged) "HTTP 304 · sem mudança" else "ok")
                 } catch (e: ProviderHttpException) {
+                    SyncDiagnostic.note(sourceId, "M3U direto no aparelho", providerHttpMessage(e.code))
                     // 403/451 = bloqueio por país/IP: com uma config WireGuard importada, liga a VPN e tenta 1x de novo
                     // sem config importada: baixa a do servidor sozinha (licença/teste ativo)
                     if (!vpn.isGeoBlock(e.code) || vpn.isUp || !vpn.autoEnabled || !vpn.prepareConfig()) throw e
                     android.util.Log.d("HugoVpn", "provedor respondeu ${e.code} no aparelho: tentando com VPN")
                     onProgress("O provedor recusou esta internet (${e.code}). Ligando VPN...")
-                    if (!vpn.ensureConnected()) throw e
+                    if (!vpn.ensureConnected()) {
+                        SyncDiagnostic.note(sourceId, "M3U com VPN", "VPN não conectou")
+                        throw e
+                    }
                     onProgress("VPN ${vpn.activeCountry.value} ligada. Baixando de novo...")
                     try {
                         download(direct(), conditional = validators != null)
+                        SyncDiagnostic.note(sourceId, "M3U com VPN", "ok")
                     } catch (retry: Exception) {
+                        val retryCode = (retry as? ProviderHttpException)?.code
+                        SyncDiagnostic.note(
+                            sourceId, "M3U com VPN",
+                            if (retryCode != null) providerHttpMessage(retryCode)
+                            else "${retry.javaClass.simpleName}: ${retry.message ?: "falha"}",
+                        )
                         android.util.Log.d("HugoVpn", "nova tentativa com VPN falhou: ${retry.javaClass.simpleName} ${retry.message}")
                         throw e
                     }
@@ -899,15 +929,32 @@ class CatalogRepository(context: Context) {
                     vpn.rememberRequired(sourceId, vpn.activeCountry.value)
                 }
             } catch (e: Exception) {
+                if (e !is ProviderHttpException) {
+                    SyncDiagnostic.note(sourceId, "M3U direto no aparelho", "${e.javaClass.simpleName}: ${e.message ?: "falha"}")
+                }
                 // bloqueou no aparelho (DNS, tempo, conexão, página de bloqueio): tenta a rota alternativa só da lista
                 if (!relayWorthy(e)) throw e
                 val relays = runCatching { listRelays() }.getOrDefault(emptyList())
-                if (relays.isEmpty()) throw e
+                if (relays.isEmpty()) {
+                    SyncDiagnostic.note(sourceId, "Rota alternativa", "nenhuma rota disponível")
+                    throw e
+                }
                 onProgress("O provedor bloqueou esta internet. Baixando a lista pela rota alternativa...")
                 var ok = false
                 for (r in relays) {
-                    try { download(relayRequest(r, playlistUrl)); ok = true; viaRelay = r; break }
-                    catch (re: Exception) { android.util.Log.w("Hugo", "rota alternativa falhou: ${re.javaClass.simpleName}") }
+                    try {
+                        download(relayRequest(r, playlistUrl)); ok = true; viaRelay = r
+                        SyncDiagnostic.note(sourceId, "Rota alternativa", "ok")
+                        break
+                    } catch (re: Exception) {
+                        val relayCode = (re as? ProviderHttpException)?.code
+                        SyncDiagnostic.note(
+                            sourceId, "Rota alternativa",
+                            if (relayCode != null) providerHttpMessage(relayCode)
+                            else "${re.javaClass.simpleName}: ${re.message ?: "falha"}",
+                        )
+                        android.util.Log.w("Hugo", "rota alternativa falhou: ${re.javaClass.simpleName}")
+                    }
                 }
                 if (!ok) throw if (e is NotAListException) Exception("o provedor bloqueou esta internet (respondeu uma página em vez da lista)") else e
             }

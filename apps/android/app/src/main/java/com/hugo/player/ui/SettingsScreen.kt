@@ -69,6 +69,7 @@ import com.hugo.player.data.DiskCache
 import com.hugo.player.data.CatalogRepository
 import com.hugo.player.data.ListExpiry
 import com.hugo.player.data.PlaylistRepository
+import com.hugo.player.data.SyncDiagnostic
 import com.hugo.player.data.HugoApi
 import com.hugo.player.data.WatchHistory
 import com.hugo.player.player.StreamTypes
@@ -95,7 +96,7 @@ private enum class SettingsCat(val label: String, val hint: String, val icon: Im
     SUBS("Legendas", "Aparência da legenda", Icons.Rounded.Subtitles),
     PARENTAL("Controle dos pais", "PIN para conteúdo adulto", Icons.Rounded.Lock),
     CACHE("Cache e histórico", "Lista salva no aparelho e histórico", Icons.Rounded.Storage),
-    DIAG("Diagnóstico", "Último fechamento inesperado", Icons.Rounded.BugReport),
+    DIAG("Diagnóstico", "Erros de lista e fechamentos", Icons.Rounded.BugReport),
     ABOUT("Site e suporte", "Ajuda e site oficial", Icons.Rounded.Public),
 }
 
@@ -127,6 +128,7 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
     var renewBusy by remember { mutableStateOf<String?>(null) }
     var renewError by remember { mutableStateOf<String?>(null) }
     var crash by remember { mutableStateOf(CrashLog.read(context)) }
+    var syncDiag by remember { mutableStateOf(SyncDiagnostic.read(context)) }
     var lockOn by remember { mutableStateOf(AdultLock.isEnabled(context)) }
     // fluxo do PIN: "off" (confirmar p/ desligar), "verify" (antes de trocar), "new", "confirm"
     var pinStep by remember { mutableStateOf<String?>(null) }
@@ -434,6 +436,24 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                     }
 
                     SettingsCat.DIAG -> Panel {
+                        val diag = syncDiag
+                        Text("Último erro ao carregar lista", color = Color.White, fontSize = 14.sp)
+                        Spacer(Modifier.height(6.dp))
+                        if (diag == null) {
+                            Text("Nenhum erro de lista registrado. Se uma lista falhar, a causa e as tentativas ficam aqui.", color = HugoColors.TextMuted, fontSize = 13.sp)
+                        } else {
+                            Text(
+                                diag,
+                                color = HugoColors.TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).border(1.dp, HugoColors.GlassBorder, RoundedCornerShape(12.dp)).padding(10.dp),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                HugoPillButton(label = "Copiar diagnóstico", onClick = { copy("Diagnóstico Hugo", diag) }, modifier = Modifier.height(44.dp))
+                                HugoPillButton(label = "Apagar", onClick = { SyncDiagnostic.clearAll(context); syncDiag = null; message = "Diagnóstico apagado" }, modifier = Modifier.height(44.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
                         val log = crash
                         if (log == null) {
                             Text("Nenhum fechamento inesperado registrado.", color = HugoColors.TextMuted, fontSize = 13.sp)

@@ -71,6 +71,7 @@ import com.hugo.player.data.DeviceIdentity
 import com.hugo.player.data.PlaylistRepository
 import com.hugo.player.data.RecentPlaylists
 import com.hugo.player.data.RemotePlaylist
+import com.hugo.player.data.SyncDiagnostic
 import com.hugo.player.ui.components.GlassPanel
 import com.hugo.player.ui.components.HugoCompactDialog
 import com.hugo.player.ui.components.HugoDialogTitle
@@ -548,6 +549,7 @@ fun PlaylistScreen(
                                     repo.deletePlaylist(pl.id)
                                     PlaylistRepository.clearSync(context, pl.id)
                                     ListExpiry.forget(context, pl.id)
+                                    SyncDiagnostic.clear(context, pl.id)
                                     summaries.remove(pl.id)
                                     loads.remove(pl.id)
                                     if (LiveTvCache.playlistId == pl.id) { LiveTvCache.clear(); LiveTvCache.save(context) }
@@ -596,6 +598,7 @@ fun PlaylistScreen(
                                 PlaylistRepository.delete(identity.deviceId, identity.deviceKey, pl.id, pin.takeIf { needsPin })
                                 repo.deletePlaylist(pl.id)
                                 PlaylistRepository.clearSync(context, pl.id)
+                                SyncDiagnostic.clear(context, pl.id)
                                 RecentPlaylists.remove(context, pl.id)
                                 if (AppSettings.lastPlaylistId == pl.id) AppSettings.lastPlaylistId = null
                                 if (LiveTvCache.playlistId == pl.id) { LiveTvCache.clear(); LiveTvCache.save(context) }
