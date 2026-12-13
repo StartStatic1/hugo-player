@@ -3,6 +3,7 @@ package com.hugo.player.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +68,7 @@ private fun CenteredChoiceCard(
             val compact = maxHeight < 500.dp // celular paisagem; TV mantém respiro maior
             Box(
                 Modifier.fillMaxSize().background(Color(0x73000000))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+                    .pointerInput(Unit) { detectTapGestures { onDismiss() } }
             )
             Column(
                 Modifier
@@ -76,7 +78,7 @@ private fun CenteredChoiceCard(
                     .clip(RoundedCornerShape(18.dp))
                     .background(Color(0xFF0B0B22))
                     .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(18.dp))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+                    .pointerInput(Unit) { detectTapGestures { } } // toque no card não fecha; sem virar alvo de foco
                     .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 16.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
