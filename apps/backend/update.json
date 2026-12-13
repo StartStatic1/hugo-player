@@ -1,8 +1,8 @@
 {
-  "versionCode": 79,
-  "versionName": "0.5.74",
-  "notes": "Hugo Player 0.5.74 \u2014 melhorias e corre\u00e7\u00f5es.",
-  "apkUrl": "https://github.com/StartStatic1/hugo-player/releases/download/v0.5.74/app-release.apk",
+  "versionCode": 80,
+  "versionName": "0.5.75",
+  "notes": "Hugo Player 0.5.75 \u2014 melhorias e corre\u00e7\u00f5es.",
+  "apkUrl": "https://github.com/StartStatic1/hugo-player/releases/download/v0.5.75/app-release.apk",
   "packageName": "com.hugo.player",
-  "sha256": "66296151ceff81318eb60f360b79fa8fe4fc4e0e7bcb6cb7cd69f991c3a2449f"
+  "sha256": "185772ad25afb22409887efcf4834f88b44496a2ed959daffad72e159824abb6"
 }
