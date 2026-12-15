@@ -58,6 +58,9 @@ fun ActivationScreen(
     val identity = remember { DeviceIdentity.get(context) }
     val scope = rememberCoroutineScope()
     var registered by remember { mutableStateOf<Boolean?>(null) }
+    // estado do teste vindo do servidor (manda no aviso e no botão) + marca local antiga
+    var licenseSnapshot by remember { mutableStateOf<LicenseGuard.Snapshot?>(null) }
+    var localTrialDenied by remember { mutableStateOf(DeviceIdentity.isTrialDenied(context)) }
     val primaryFocus = remember { FocusRequester() }
     // qual botão acabou de copiar ("id" / "key" / "both") — vira "Copiado!" por 2s
     var copied by remember { mutableStateOf<String?>(null) }
@@ -72,6 +75,7 @@ fun ActivationScreen(
     suspend fun register() {
         registered = null
         registered = DeviceIdentity.ensureRegistered(context)
+        localTrialDenied = DeviceIdentity.isTrialDenied(context)
     }
     var busyPlan by remember { mutableStateOf<String?>(null) }
     var verifying by remember { mutableStateOf(false) }
@@ -92,10 +96,11 @@ fun ActivationScreen(
             val body = HugoApi.get("/devices/status", identity.deviceId, identity.deviceKey, readTimeoutMs = 20_000)
             val snap = LicenseGuard.Snapshot.fromStatus(body, System.currentTimeMillis())
             LicenseGuard.save(context, snap)
+            licenseSnapshot = snap
+            localTrialDenied = DeviceIdentity.isTrialDenied(context)
             when {
                 snap.active && snap.plan != "trial" -> enter()
-                manual && snap.active -> notice = if (blockedTitle == null) "Teste grátis ativo: toque em Entrar com teste grátis." else "Pagamento ainda não confirmado. Se já pagou, aguarde um instante e verifique de novo."
-                manual -> notice = "Pagamento ainda não confirmado. Se já pagou, aguarde um instante e verifique de novo."
+                manual -> notice = LicenseGuard.manualCheckNotice(snap)
             }
         } catch (e: Exception) {
             if (manual) notice = "Não foi possível verificar agora. Confira a internet e tente de novo."
@@ -117,7 +122,9 @@ fun ActivationScreen(
     }
 
     LaunchedEffect(Unit) { register(); checkPaid(manual = false) }
-    LaunchedEffect(registered) { if (registered == true) runCatching { primaryFocus.requestFocus() } }
+    val showTrialButton = LicenseGuard.trialButtonVisible(licenseSnapshot, localTrialDenied, blockedTitle != null)
+    val trialDeniedNotice = LicenseGuard.trialDeniedNoticeVisible(licenseSnapshot, localTrialDenied)
+    LaunchedEffect(registered, showTrialButton) { if (registered == true) runCatching { primaryFocus.requestFocus() } }
 
     BoxWithConstraints(Modifier.fillMaxSize().hugoBackdrop()) {
         // paisagem de celular tem ~360dp de altura: tudo encolhe junto, nada rola
@@ -192,7 +199,7 @@ fun ActivationScreen(
                             Spacer(Modifier.width(8.dp))
                             Text("Registrando dispositivo...", color = HugoColors.TextMuted, fontSize = 12.sp, maxLines = 1)
                         }
-                        true -> if (DeviceIdentity.isTrialDenied(context)) {
+                        true -> if (trialDeniedNotice) {
                             Icon(Icons.Default.CloudOff, null, tint = Color(0xFFFBBF24), modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
@@ -228,17 +235,19 @@ fun ActivationScreen(
                 PlanRow("Vitalício", "R$ 119,90", highlight = false, compact = compact, busy = busyPlan == "lifetime") { buy("lifetime") }
                 Spacer(Modifier.height(if (compact) 5.dp else 10.dp))
                 Text(
-                    notice ?: "Toque num plano para pagar (Pix ou cartão). Também dá pelo site com o ID e a Key.",
-                    color = if (notice != null) Color(0xFFFBBF24) else HugoColors.TextDim,
+                    notice ?: if (trialDeniedNotice) "Teste grátis já usado neste aparelho. Para continuar, ative um plano."
+                    else "Toque num plano para pagar (Pix ou cartão). Também dá pelo site com o ID e a Key.",
+                    color = if (notice != null || trialDeniedNotice) Color(0xFFFBBF24) else HugoColors.TextDim,
                     fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(if (compact) 7.dp else 16.dp))
                 // sem Continuar e sem segunda tela: teste disponível entra daqui;
                 // bloqueado (teste recusado/vencido, licença vencida) só sai ativando
                 // um plano — o "já paguei" verifica e entra sozinho quando confirmar.
-                val trialDenied = blockedTitle != null || (registered == true && DeviceIdentity.isTrialDenied(context))
+                // Quem manda é o servidor: teste ativo mostra o botão mesmo com
+                // marca antiga de "já usou"; teste recusado mostra o aviso, sem botão.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!trialDenied) {
+                    if (showTrialButton) {
                         Button(
                             onClick = { if (registered == true) enter() },
                             enabled = registered == true,
@@ -261,8 +270,8 @@ fun ActivationScreen(
                     FocusSurface(
                         onClick = { scope.launch { checkPaid(manual = true) } },
                         modifier = Modifier.weight(1f).height(if (compact) 42.dp else 54.dp)
-                            .then(if (trialDenied) Modifier.focusRequester(primaryFocus) else Modifier),
-                        color = if (trialDenied) HugoColors.Accent else Color.White.copy(alpha = 0.08f),
+                            .then(if (!showTrialButton) Modifier.focusRequester(primaryFocus) else Modifier),
+                        color = if (!showTrialButton) HugoColors.Accent else Color.White.copy(alpha = 0.08f),
                         focusedColor = HugoColors.Accent.copy(alpha = 0.45f),
                         focusBorderColor = Color.White,
                         focusScale = 1.01f,

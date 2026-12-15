@@ -65,10 +65,38 @@ object LicenseGuard {
         Check.Unknown -> last?.takeIf { !it.active }
     }
 
+    /**
+     * Botão "Entrar com teste grátis" na tela de ativação.
+     * A resposta do servidor manda: teste ativo (inclusive liberado pelo admin)
+     * mostra o botão mesmo se ficou uma marca antiga de "já usou" no aparelho;
+     * licença inativa nunca mostra. Sem resposta ainda, vale a marca local e
+     * a tela bloqueada (teste vencido/recusado) não oferece teste de novo.
+     */
+    fun trialButtonVisible(snapshot: Snapshot?, localTrialDenied: Boolean, blocked: Boolean): Boolean =
+        if (snapshot != null) snapshot.active && snapshot.plan == "trial"
+        else !blocked && !localTrialDenied
+
+    /** Aviso "já usou o teste" — só quando o teste está mesmo recusado/inativo. */
+    fun trialDeniedNoticeVisible(snapshot: Snapshot?, localTrialDenied: Boolean): Boolean =
+        if (snapshot != null) !snapshot.active && snapshot.trialDenied else localTrialDenied
+
+    /** Aviso do "Já paguei · verificar" (null = plano pago ativo, entra direto). */
+    fun manualCheckNotice(snapshot: Snapshot): String? = when {
+        snapshot.active && snapshot.plan != "trial" -> null
+        snapshot.active -> "Teste grátis ativo: toque em Entrar com teste grátis."
+        snapshot.trialDenied -> "Teste grátis já usado neste aparelho. Para continuar, ative um plano."
+        snapshot.pending != null -> "Teste grátis aguardando liberação. Fale com o suporte ou ative um plano."
+        else -> "Pagamento ainda não confirmado. Se já pagou, aguarde um instante e verifique de novo."
+    }
+
     private const val PREFS = "hugo_license"
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun last(c: Context): Snapshot? = Snapshot.fromJson(prefs(c).getString("last", null))
-    fun save(c: Context, s: Snapshot) { prefs(c).edit().putString("last", s.toJson()).apply() }
+    fun save(c: Context, s: Snapshot) {
+        prefs(c).edit().putString("last", s.toJson()).apply()
+        // a marca local acompanha o servidor: teste/plano ativo apaga o "já usou" antigo
+        DeviceIdentity.setTrialDenied(c, !s.active && s.trialDenied)
+    }
 
     private val _recheck = MutableStateFlow(0)
     val recheck: StateFlow<Int> = _recheck

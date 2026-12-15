@@ -93,9 +93,11 @@ object DeviceIdentity {
     /** true quando o servidor respondeu que este aparelho já usou o teste grátis. */
     fun isTrialDenied(context: Context): Boolean = prefs(context).getBoolean("trialDenied", false)
 
-    fun clearTrialDenied(context: Context) {
-        prefs(context).edit().putBoolean("trialDenied", false).apply()
+    fun setTrialDenied(context: Context, denied: Boolean) {
+        prefs(context).edit().putBoolean("trialDenied", denied).apply()
     }
+
+    fun clearTrialDenied(context: Context) = setTrialDenied(context, false)
 
     /**
      * Registra o dispositivo no backend (idempotente). Retorna true se ok.
