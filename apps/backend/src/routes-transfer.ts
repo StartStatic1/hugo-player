@@ -2,6 +2,7 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import type { StoredPlaylist } from "./routes-playlists.js";
+import { crashInputSchema, defaultCrashStore, type CrashStore } from "./crashes.js";
 
 /**
  * Transferir playlists E licença de um aparelho antigo (ID + Key) para o novo (ID + Key).
@@ -44,6 +45,8 @@ export interface TransferDeps {
   verify: (id: string, key: string) => string | null;
   /** tentativas ERRADAS por IP a cada 15 min */
   failedAttemptsPer15Min?: number;
+  /** armazenamento de relatórios de erro dos aparelhos */
+  crashes?: CrashStore;
 }
 
 const schema = z.object({
@@ -129,5 +132,20 @@ export function createTransferRouter(deps: TransferDeps): Router {
     console.log(`transfer: ${moved} playlist(s), license=${license} ${from} -> ${to}`);
     res.json({ ok: true, moved, license, plan, from, to });
   });
+
+  const crashStore = deps.crashes ?? defaultCrashStore;
+  r.post("/crashes", async (req, res) => {
+    const rawId = String(req.header("x-device-id") ?? "").trim();
+    const rawKey = String(req.header("x-device-key") ?? "").trim();
+    if (!rawId || !rawKey) return res.status(401).json({ error: "unauthorized" });
+    const deviceId = deps.verify(rawId, rawKey);
+    if (!deviceId) return res.status(401).json({ error: "unauthorized" });
+    const parsed = crashInputSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "validation_error" });
+    const saved = await crashStore.add(deviceId, parsed.data);
+    if (!saved.ok) return res.status(429).json({ error: "too_many_reports" });
+    return res.status(201).json({ ok: true, id: saved.report.id });
+  });
+
   return r;
 }

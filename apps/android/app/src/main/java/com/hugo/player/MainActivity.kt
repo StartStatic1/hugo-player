@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         CrashLog.install(this, BuildConfig.VERSION_NAME)
+        CrashLog.uploadPendingAsync(this)
         AppSettings.init(this)
         com.hugo.player.ui.I18n.init()
         com.hugo.player.net.SecureDns.mode = AppSettings.secureDns

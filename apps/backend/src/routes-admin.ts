@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import { z } from "zod";
 import { PAID_PLANS, planExpiry, renewalBase, type PaidPlan } from "./plans.js";
 import { safeEqualSecret } from "./safe-equal.js";
+import { defaultCrashStore, type CrashStore } from "./crashes.js";
 
 type LicenseType = "trial" | "premium" | "expired";
 type LicensePlan = "trial" | PaidPlan;
@@ -47,6 +48,7 @@ export interface AdminDeps {
   getConfig: () => { minVersionCode: number; updatedAt?: string };
   setMinVersionCode: (min: number) => { minVersionCode: number; updatedAt?: string };
   resetDeviceKey: (deviceId: string) => string | null;
+  crashes?: CrashStore;
 }
 
 const planSchema = z.object({
@@ -228,6 +230,20 @@ export function createAdminRouter(deps: AdminDeps): Router {
     deps.deleteDevice(device.deviceId);
     await deps.persist();
     res.json({ ok: true, deleted: device.deviceId });
+  });
+
+  const crashStore = deps.crashes ?? defaultCrashStore;
+
+  r.get("/crashes", async (req, res) => {
+    const model = typeof req.query.model === "string" ? req.query.model : undefined;
+    const version = typeof req.query.version === "string" ? req.query.version : undefined;
+    const data = await crashStore.list({ model, version });
+    res.json(data);
+  });
+
+  r.delete("/crashes", async (_req, res) => {
+    const cleared = await crashStore.clear();
+    res.json({ ok: true, cleared });
   });
 
   return r;

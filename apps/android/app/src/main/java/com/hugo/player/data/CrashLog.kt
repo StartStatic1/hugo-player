@@ -10,6 +10,12 @@ import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /**
  * Guarda o último fechamento inesperado num arquivo local (Configurações > Diagnóstico e aviso na
@@ -22,7 +28,54 @@ import java.util.Locale
 object CrashLog {
     private const val FILE = "last_crash.txt"
     private const val PREFS = "hugo_crash"
+    private const val KEY_PENDING_ID = "pending_id"
+    private const val KEY_PENDING_REPORT = "pending_report"
+    private const val KEY_SENT_ID = "sent_id"
     private const val MAX_CHARS = 12_000
+    private val uploadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val urlRegex = Regex("""(?:https?|rtmps?|rtsp)://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
+    private val credRegex = Regex("""\b(username|user|password|pass|token|key|secret)=[^&\s"'<>]+""", RegexOption.IGNORE_CASE)
+
+    /** Remove qualquer URL ou credencial antes de enviar relatório ao servidor. */
+    internal fun sanitizeForUpload(text: String?, maxLen: Int): String {
+        if (text.isNullOrBlank()) return ""
+        val clean = credRegex.replace(urlRegex.replace(text, "[url-removida]"), "$1=[removido]").trim()
+        return if (clean.length > maxLen) clean.take(maxLen) + "…" else clean
+    }
+
+    internal fun isoUtc(ms: Long): String {
+        val f = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        f.timeZone = TimeZone.getTimeZone("UTC")
+        return f.format(Date(ms))
+    }
+
+    internal fun buildReportJson(
+        appVersion: String,
+        versionCode: Int,
+        androidVersion: String,
+        deviceManufacturer: String,
+        deviceModel: String,
+        lastStep: String,
+        reason: String,
+        exitDetail: String?,
+        summary: String,
+        occurredAtMs: Long,
+        thread: String,
+    ): String {
+        val o = JSONObject()
+        o.put("appVersion", sanitizeForUpload(appVersion, 40).ifEmpty { "?" })
+        if (versionCode > 0) o.put("versionCode", versionCode)
+        o.put("androidVersion", sanitizeForUpload(androidVersion, 40).ifEmpty { "?" })
+        sanitizeForUpload(deviceManufacturer, 80).takeIf { it.isNotEmpty() }?.let { o.put("deviceManufacturer", it) }
+        o.put("deviceModel", sanitizeForUpload(deviceModel, 100).ifEmpty { "Desconhecido" })
+        o.put("lastStep", sanitizeForUpload(lastStep, 160).ifEmpty { "-" })
+        o.put("reason", sanitizeForUpload(reason, 300).ifEmpty { "Erro desconhecido" })
+        sanitizeForUpload(exitDetail, 300).takeIf { it.isNotEmpty() }?.let { o.put("exitDetail", it) }
+        o.put("summary", sanitizeForUpload(summary, 2500))
+        o.put("occurredAt", isoUtc(occurredAtMs))
+        sanitizeForUpload(thread, 80).takeIf { it.isNotEmpty() }?.let { o.put("thread", it) }
+        return o.toString()
+    }
     @Volatile private var installed = false
     @Volatile private var lastStep: String = "-"
     @Volatile private var prefs: SharedPreferences? = null
@@ -141,8 +194,28 @@ object CrashLog {
                     p.edit().putBoolean("previewDisabled", true).commit()
                 }
                 if (reason != null && (!file.exists() || file.lastModified() < at)) {
-                    file.writeText(header(versionName, "-", System.currentTimeMillis()) + "$reason\n" + "Detalhe do sistema: ${exit.detail}\n" + "Último passo: $step\n")
-                    p.edit().putBoolean("seen", false).commit()
+                    val nowMs = System.currentTimeMillis()
+                    val fullText = header(versionName, "-", nowMs) + "$reason\n" + "Detalhe do sistema: ${exit.detail}\n" + "Último passo: $step\n"
+                    file.writeText(fullText)
+                    val reportId = "$at-${exit.reason ?: "none"}"
+                    val payload = buildReportJson(
+                        appVersion = versionName,
+                        versionCode = currentCode,
+                        androidVersion = Build.VERSION.RELEASE ?: "?",
+                        deviceManufacturer = Build.MANUFACTURER ?: "",
+                        deviceModel = Build.MODEL ?: "Desconhecido",
+                        lastStep = step,
+                        reason = reason,
+                        exitDetail = exit.detail,
+                        summary = fullText,
+                        occurredAtMs = nowMs,
+                        thread = "-",
+                    )
+                    p.edit()
+                        .putBoolean("seen", false)
+                        .putString(KEY_PENDING_ID, reportId)
+                        .putString(KEY_PENDING_REPORT, payload)
+                        .commit()
                 }
                 p.edit().putBoolean("foreground", false).commit()
             }
@@ -161,7 +234,32 @@ object CrashLog {
                     format(error, thread.name, versionName) + "\nÚltimo passo: $lastStep\n"
                 }
                 FileOutputStream(File(dir, FILE)).use { it.write(text.take(MAX_CHARS).toByteArray()) }
-                prefs?.edit()?.putBoolean("seen", false)?.putBoolean("foreground", false)?.commit()
+                val nowMs = System.currentTimeMillis()
+                val reportId = "$nowMs-${error.javaClass.simpleName}"
+                val reason = if (error is OutOfMemoryError) {
+                    "OutOfMemoryError (falta de memória)"
+                } else {
+                    "${error.javaClass.simpleName}: ${error.message ?: "sem mensagem"}"
+                }
+                val payload = buildReportJson(
+                    appVersion = versionName,
+                    versionCode = currentCode,
+                    androidVersion = Build.VERSION.RELEASE ?: "?",
+                    deviceManufacturer = Build.MANUFACTURER ?: "",
+                    deviceModel = Build.MODEL ?: "Desconhecido",
+                    lastStep = lastStep,
+                    reason = reason,
+                    exitDetail = null,
+                    summary = text.take(2500),
+                    occurredAtMs = nowMs,
+                    thread = thread.name,
+                )
+                prefs?.edit()
+                    ?.putBoolean("seen", false)
+                    ?.putBoolean("foreground", false)
+                    ?.putString(KEY_PENDING_ID, reportId)
+                    ?.putString(KEY_PENDING_REPORT, payload)
+                    ?.commit()
             }
             previous?.uncaughtException(thread, error)
         }
@@ -206,5 +304,28 @@ object CrashLog {
     fun clear(context: Context) {
         runCatching { File(context.filesDir, FILE).delete() }
         markSeen(context)
+    }
+
+    /**
+     * Envia em segundo plano (silencioso, melhor esforço) o último relatório pendente
+     * para o painel administrativo. Nunca reenvia o mesmo relatório e nunca incomoda o usuário.
+     */
+    fun uploadPendingAsync(context: Context) {
+        val app = context.applicationContext
+        val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val pendingId = p.getString(KEY_PENDING_ID, null)?.takeIf { it.isNotBlank() } ?: return
+        if (pendingId == p.getString(KEY_SENT_ID, null)) return
+        val payload = p.getString(KEY_PENDING_REPORT, null)?.takeIf { it.isNotBlank() } ?: return
+        uploadScope.launch {
+            runCatching {
+                val id = DeviceIdentity.get(app)
+                if (id.deviceId.isBlank() || id.deviceKey.isBlank()) return@runCatching
+                HugoApi.post("/devices/crashes", payload, id.deviceId, id.deviceKey, readTimeoutMs = 8_000)
+                p.edit()
+                    .putString(KEY_SENT_ID, pendingId)
+                    .remove(KEY_PENDING_REPORT)
+                    .apply()
+            }
+        }
     }
 }
