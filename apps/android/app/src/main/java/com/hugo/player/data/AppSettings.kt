@@ -60,6 +60,11 @@ object AppSettings {
         get() = (if (isReady) prefs.getString("secureDns", null) else null)?.takeIf { it in listOf("auto", "on", "off") } ?: "auto"
         set(v) { val m = if (v in listOf("auto", "on", "off")) v else "auto"; prefs.edit().putString("secureDns", m).apply(); com.hugo.player.net.SecureDns.mode = m; com.hugo.player.net.SecureDns.clearCache() }
 
+    /** Priorizar IPv4 nos streams (padrão ligado): IPv4 antes do IPv6 ao conectar. */
+    var preferIpv4: Boolean
+        get() = if (isReady) prefs.getBoolean("preferIpv4", true) else true
+        set(v) { prefs.edit().putBoolean("preferIpv4", v).apply(); com.hugo.player.net.SecureDns.preferIpv4 = v; com.hugo.player.net.SecureDns.clearCache() }
+
     /** Idioma do app: "pt" (padrão), "en" ou "es". */
     var language: String
         get() = (if (isReady) prefs.getString("appLanguage", null) else null)?.takeIf { it in listOf("pt", "en", "es") } ?: "pt"

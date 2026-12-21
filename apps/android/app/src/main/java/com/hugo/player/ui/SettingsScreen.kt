@@ -427,6 +427,15 @@ fun SettingsScreen(deviceId: String, deviceKey: String, onBack: () -> Unit) {
                                 Chip(if (on) "✓ " + tr(name) else tr(name), on) { if (!on) { AppSettings.secureDns = code; dnsMode = code } }
                             }
                         }
+                        Spacer(Modifier.height(10.dp))
+                        var preferV4 by remember { mutableStateOf(AppSettings.preferIpv4) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Priorizar IPv4", color = Color.White, fontSize = 14.sp)
+                                Text("Evita travadas quando o IPv6 da operadora está lento ou instável", color = HugoColors.TextMuted, fontSize = 12.sp)
+                            }
+                            Switch(checked = preferV4, onCheckedChange = { preferV4 = it; AppSettings.preferIpv4 = it }, colors = SwitchDefaults.colors(checkedTrackColor = HugoColors.Accent))
+                        }
                         if (VpnManager.isEnabled) {
                             Spacer(Modifier.height(10.dp))
                             VpnSettings(onMessage = { message = it })

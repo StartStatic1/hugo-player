@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
         AppSettings.init(this)
         com.hugo.player.ui.I18n.init()
         com.hugo.player.net.SecureDns.mode = AppSettings.secureDns
+        com.hugo.player.net.SecureDns.preferIpv4 = AppSettings.preferIpv4
         LiveTvCache.load(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF07080F))) {
