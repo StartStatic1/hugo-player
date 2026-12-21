@@ -12,6 +12,11 @@ on:
         description: "Notas da atualização (popup do app)"
         required: false
         default: "Melhorias e correções."
+      bump_version:
+        description: "Subir versão automaticamente (desmarque p/ build de versão já preparada)"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -41,18 +46,26 @@ jobs:
       - name: Bump version (auto)
         id: ver
         working-directory: apps/android
+        env:
+          BUMP_VERSION: ${{ github.event.inputs.bump_version }}
         run: |
           set -e
           GRADLE="app/build.gradle.kts"
           CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' "$GRADLE" | head -1)
           NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' "$GRADLE" | head -1)
-          NEW_CODE=$((CODE + 1))
-          # 0.5.0 -> 0.5.1 ou 0.6.0 se quiser; bump patch
-          IFS='.' read -r MA MI PA <<< "$NAME"
-          PA=${PA:-0}
-          NEW_NAME="${MA}.${MI}.$((PA + 1))"
-          sed -i -E "s/versionCode\s*=\s*[0-9]+/versionCode = ${NEW_CODE}/" "$GRADLE"
-          sed -i -E "s/versionName\s*=\s*\"[^\"]*\"/versionName = \"${NEW_NAME}\"/" "$GRADLE"
+          if [ "$BUMP_VERSION" = "false" ]; then
+            # Versão já preparada no código (ex.: 0.5.83 commitada com [skip ci]): builda como está.
+            NEW_CODE="$CODE"
+            NEW_NAME="$NAME"
+          else
+            NEW_CODE=$((CODE + 1))
+            # 0.5.0 -> 0.5.1 ou 0.6.0 se quiser; bump patch
+            IFS='.' read -r MA MI PA <<< "$NAME"
+            PA=${PA:-0}
+            NEW_NAME="${MA}.${MI}.$((PA + 1))"
+            sed -i -E "s/versionCode\s*=\s*[0-9]+/versionCode = ${NEW_CODE}/" "$GRADLE"
+            sed -i -E "s/versionName\s*=\s*\"[^\"]*\"/versionName = \"${NEW_NAME}\"/" "$GRADLE"
+          fi
           echo "code=${NEW_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${NEW_NAME}" >> "$GITHUB_OUTPUT"
           echo "Bumped ${CODE}/${NAME} -> ${NEW_CODE}/${NEW_NAME}"

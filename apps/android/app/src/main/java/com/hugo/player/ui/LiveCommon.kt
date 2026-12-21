@@ -85,6 +85,7 @@ fun livePanelInitialFilter(activeFilter: String, activeQuery: String, currentGro
 
 /** Prévia ao vivo só em aparelhos com memória suficiente (Fire TV Lite / 1 GB fica sem). */
 fun livePreviewAllowed(context: Context): Boolean {
+    if (com.hugo.player.data.CrashLog.previewDisabled(context)) return false
     val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
     if (am.isLowRamDevice) return false
     val mi = ActivityManager.MemoryInfo()

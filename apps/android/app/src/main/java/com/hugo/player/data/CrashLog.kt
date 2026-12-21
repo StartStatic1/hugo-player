@@ -81,14 +81,20 @@ object CrashLog {
         text != null && Regex("""código do sistema 1[56]\)""").containsMatchIn(text)
 
     /** Motivo real da última saída do processo (Android 11+). */
-    private fun lastExitReason(context: Context, since: Long): Int? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+    private data class ExitInfo(val reason: Int?, val detail: String)
+    private fun lastExitInfo(context: Context, since: Long): ExitInfo {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ExitInfo(null, "Android sem ApplicationExitInfo")
         return runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-            am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()
-                ?.takeIf { it.timestamp >= since - 5_000 }?.reason
-        }.getOrNull()
+            val e = am.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+                .firstOrNull { it.timestamp >= since - 5_000 }
+            if (e == null) ExitInfo(null, "sem registro de saída do Android")
+            else ExitInfo(e.reason, "exitReason=${e.reason} status=${e.status} rss=${e.rss / 1024}MB pss=${e.pss / 1024}MB" +
+                (e.description?.takeIf { it.isNotBlank() }?.let { " descricao=$it" } ?: ""))
+        }.getOrElse { ExitInfo(null, "falha ao ler saída do Android") }
     }
+    fun previewDisabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("previewDisabled", false)
 
     fun install(context: Context, versionName: String) {
         if (installed) return
@@ -112,9 +118,13 @@ object CrashLog {
                 val step = p.getString("step", "-") ?: "-"
                 val at = p.getLong("foregroundAt", 0L)
                 val file = File(dir, FILE)
-                val reason = unexpectedExitReason(p.getInt("versionCode", 0), currentCode, lastExitReason(app, at))
+                val exit = lastExitInfo(app, at)
+                val reason = unexpectedExitReason(p.getInt("versionCode", 0), currentCode, exit.reason)
+                if (reason != null && step.startsWith("TV ao vivo") && exit.reason in listOf(null, REASON_UNKNOWN, REASON_CRASH_NATIVE, REASON_LOW_MEMORY, REASON_SIGNALED)) {
+                    p.edit().putBoolean("previewDisabled", true).commit()
+                }
                 if (reason != null && (!file.exists() || file.lastModified() < at)) {
-                    file.writeText(header(versionName, "-", System.currentTimeMillis()) + "$reason\n" + "Último passo: $step\n")
+                    file.writeText(header(versionName, "-", System.currentTimeMillis()) + "$reason\n" + "Detalhe do sistema: ${exit.detail}\n" + "Último passo: $step\n")
                     p.edit().putBoolean("seen", false).commit()
                 }
                 p.edit().putBoolean("foreground", false).commit()
@@ -143,7 +153,7 @@ object CrashLog {
     /** Marca onde o usuário está (barato: só memória + apply). */
     fun step(text: String) {
         lastStep = text
-        runCatching { prefs?.edit()?.putString("step", text)?.apply() }
+        runCatching { prefs?.edit()?.putString("step", text)?.commit() }
     }
 
     /** Chamar em onResume (true) / onPause (false). */

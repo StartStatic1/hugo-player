@@ -1159,11 +1159,11 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val player = remember {
-        HugoPlayerFactory.create(context, playerUserAgent(context), lowLatencyPreview = true, decoderFallback = true).apply {
+        HugoPlayerFactory.create(context, playerUserAgent(context), lowLatencyPreview = true, decoderFallback = false).apply {
             volume = 0f
             repeatMode = Player.REPEAT_MODE_OFF
             // prévia leve: no HLS pega a variante menor
-            trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(1280, 720).build()
+            trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(854, 480).build()
         }
     }
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
@@ -1226,7 +1226,7 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
         // busca aberta (teclado na tela): previa parada, sem disputar com a digitacao
         if (!foreground || paused) { loading = false; return@LaunchedEffect }
         CrashLog.step("TV ao vivo: prévia tocando")
-        delay(if (attempt == 0) 700 else 200)
+        delay(if (attempt == 0) 1400 else 400)
         player.setMediaItem(HugoPlayerFactory.mediaItem(cur.url, forceHls = cur.forceHls))
         player.prepare()
         player.playWhenReady = true

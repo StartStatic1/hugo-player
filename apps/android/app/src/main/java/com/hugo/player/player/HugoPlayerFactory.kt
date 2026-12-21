@@ -31,7 +31,7 @@ object HugoPlayerFactory {
             .setConstantBitrateSeekingEnabled(true)
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
         val loadControl = if (lowLatencyPreview) {
-            DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 15_000, 1_000, 2_000).build()
+            DefaultLoadControl.Builder().setBufferDurationsMs(3_000, 8_000, 1_000, 1_500).build()
         } else {
             // buffers pensados para IPTV: começa rápido, segura oscilações
             DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 2_000, 4_000).build()
