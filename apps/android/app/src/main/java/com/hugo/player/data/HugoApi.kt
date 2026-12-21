@@ -70,7 +70,7 @@ object HugoApi {
         readTimeoutMs: Int,
         headers: Map<String, String> = emptyMap(),
     ): String = withContext(Dispatchers.IO) {
-        val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
+        val conn = com.hugo.player.net.HugoApiNet.open(URL(baseUrl + path), baseUrl)
         try {
             conn.requestMethod = method
             headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }

@@ -279,7 +279,7 @@ class CatalogRepository(context: Context) {
         // só o id da playlist + aparelho: o servidor usa o link guardado (sem usuário/senha na URL)
         val identity = DeviceIdentity.get(appContext)
         val endpoint = "${HugoApi.baseUrl}/channels?playlistId=${HugoApi.enc(playlistId)}&limit=80000"
-        val conn = URL(endpoint).openConnection() as java.net.HttpURLConnection
+        val conn = com.hugo.player.net.HugoApiNet.open(URL(endpoint), HugoApi.baseUrl)
         conn.setRequestProperty("x-device-id", identity.deviceId)
         conn.setRequestProperty("x-device-key", identity.deviceKey)
         conn.connectTimeout = 30000
@@ -787,7 +787,7 @@ class CatalogRepository(context: Context) {
     /** Rotas alternativas da lista (Cloudflare Worker), entregues pelo nosso servidor só para aparelhos autenticados. */
     private fun listRelays(): List<Relay> {
         val id = DeviceIdentity.get(appContext)
-        val c = URL("${HugoApi.baseUrl}/channels/relay").openConnection() as java.net.HttpURLConnection
+        val c = com.hugo.player.net.HugoApiNet.open(URL("${HugoApi.baseUrl}/channels/relay"), HugoApi.baseUrl)
         c.connectTimeout = 8000; c.readTimeout = 8000
         c.setRequestProperty("x-device-id", id.deviceId); c.setRequestProperty("x-device-key", id.deviceKey)
         try {

@@ -135,7 +135,7 @@ object ListExpiry {
     private suspend fun fromServer(c: Context, playlistId: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val identity = DeviceIdentity.get(c)
-            val conn = URL("${HugoApi.baseUrl}/channels/account?playlistId=${HugoApi.enc(playlistId)}").openConnection() as java.net.HttpURLConnection
+            val conn = com.hugo.player.net.HugoApiNet.open(URL("${HugoApi.baseUrl}/channels/account?playlistId=${HugoApi.enc(playlistId)}"), HugoApi.baseUrl)
             conn.setRequestProperty("x-device-id", identity.deviceId)
             conn.setRequestProperty("x-device-key", identity.deviceKey)
             conn.connectTimeout = 10_000; conn.readTimeout = 15_000

@@ -95,7 +95,7 @@ object SeriesEpisodes {
         val endpoint = "${HugoApi.baseUrl}/channels/series-episodes?playlistId=${java.net.URLEncoder.encode(playlistId, "UTF-8")}&seriesId=$seriesId"
         return try {
             val body = withContext(Dispatchers.IO) {
-                val conn = URL(endpoint).openConnection() as java.net.HttpURLConnection
+                val conn = com.hugo.player.net.HugoApiNet.open(URL(endpoint), HugoApi.baseUrl)
                 conn.setRequestProperty("x-device-id", identity.deviceId)
                 conn.setRequestProperty("x-device-key", identity.deviceKey)
                 conn.connectTimeout = 20000

@@ -113,7 +113,7 @@ object AppUpdate {
     }
 
     private fun fetchVersionJson(): JSONObject? = try {
-        val conn = (URL("${HugoApi.baseUrl}/channels/version").openConnection() as HttpURLConnection).apply {
+        val conn = (com.hugo.player.net.HugoApiNet.open(URL("${HugoApi.baseUrl}/channels/version"), HugoApi.baseUrl)).apply {
             connectTimeout = 8_000
             readTimeout = 8_000
             requestMethod = "GET"
@@ -133,7 +133,7 @@ object AppUpdate {
     suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
         try {
             val url = "${HugoApi.baseUrl}/channels/version"
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            val conn = (com.hugo.player.net.HugoApiNet.open(URL(url), HugoApi.baseUrl)).apply {
                 connectTimeout = 8_000
                 readTimeout = 8_000
                 requestMethod = "GET"
@@ -202,7 +202,7 @@ object AppUpdate {
             step(UpdateStep.Downloading(0, -1))
             val t0 = System.currentTimeMillis()
             val digest = java.security.MessageDigest.getInstance("SHA-256")
-            val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+            val conn = (com.hugo.player.net.HugoApiNet.open(URL(apkUrl), HugoApi.baseUrl)).apply {
                 connectTimeout = 15_000
                 readTimeout = 30_000
                 instanceFollowRedirects = true

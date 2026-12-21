@@ -46,13 +46,17 @@ object SecureDns : Dns {
                 (a is Inet4Address && a.isSiteLocalAddress)
         }
 
+    private fun ipv4First(list: List<InetAddress>) = list.sortedBy { if (it is Inet4Address) 0 else 1 }
+
     private fun isIpLiteral(host: String) = host.all { it.isDigit() || it == '.' } || host.contains(':')
 
     private fun doh(host: String): List<InetAddress>? {
         for (r in listOf(cloudflare, google)) {
             val got = runCatching { r.lookup(host) }.getOrNull()
-            if (!got.isNullOrEmpty() && !looksBlocked(got)) return got
+            if (!got.isNullOrEmpty() && !looksBlocked(got)) return ipv4First(got)
         }
+        // último recurso: DoH por IP literal (1.1.1.1 / 8.8.8.8), que não depende do DNS do aparelho
+        DohResolver.lookupIpv4(host).takeIf { it.isNotEmpty() }?.let { return it }
         return null
     }
 

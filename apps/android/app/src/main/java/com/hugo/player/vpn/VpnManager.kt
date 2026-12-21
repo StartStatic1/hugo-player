@@ -205,7 +205,7 @@ object VpnManager {
         val p = prefs()
         val id = runCatching { com.hugo.player.data.DeviceIdentity.get(appContext) }.getOrNull() ?: return
         val conn = runCatching {
-            URL("${com.hugo.player.data.HugoApi.baseUrl}/vpn/config/$country").openConnection() as HttpURLConnection
+            com.hugo.player.net.HugoApiNet.open(URL("${com.hugo.player.data.HugoApi.baseUrl}/vpn/config/$country"), com.hugo.player.data.HugoApi.baseUrl)
         }.getOrNull() ?: return
         try {
             conn.connectTimeout = 10_000
