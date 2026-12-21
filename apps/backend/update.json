@@ -1,8 +1,8 @@
 {
-  "versionCode": 89,
-  "versionName": "0.5.84",
-  "notes": "Hugo Player 0.5.84 \u2014 conex\u00e3o autom\u00e1tica com o servidor quando o DNS ou a internet do aparelho/operadora falha (DNS seguro 1.1.1.1 / 8.8.8.8 por IPv4 e dom\u00ednio reserva).",
-  "apkUrl": "https://github.com/StartStatic1/hugo-player/releases/download/v0.5.84/app-release.apk",
+  "versionCode": 90,
+  "versionName": "0.5.85",
+  "notes": "Hugo Player 0.5.85 \u2014 menos travadas na TV ao vivo: prioriza IPv4 (op\u00e7\u00e3o nas Configura\u00e7\u00f5es), usa o DNS seguro quando o v\u00eddeo d\u00e1 tempo esgotado e d\u00e1 mais folga de buffer em aparelhos de ~2 GB.",
+  "apkUrl": "https://github.com/StartStatic1/hugo-player/releases/download/v0.5.85/app-release.apk",
   "packageName": "com.hugo.player",
-  "sha256": "7c5a9f237c9c0c124c5c74c2bce9842c26577cc65a73cf03fc5f2be8b655d333"
+  "sha256": "4d29791a401e749dcbf18bad47e5281ffd4ee9335e149e3e3cd1bd90f622c6f5"
 }
