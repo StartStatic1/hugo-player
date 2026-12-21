@@ -38,7 +38,15 @@ class MemoryOptimizationTest {
         assertEquals(50_000, normal.maxMs)
         assertTrue(normal.targetBytes < 0)
 
-        val lowRam = HugoPlayerFactory.bufferProfile(lowLatencyPreview = false, lowMemoryLive = true)
+        // ~2 GB: perfil intermediário (mais folga para HD/Full HD)
+        val mid = HugoPlayerFactory.bufferProfile(lowLatencyPreview = false, lowMemoryLive = true, veryLowMemoryLive = false)
+        assertEquals(10_000, mid.minMs)
+        assertEquals(25_000, mid.maxMs)
+        assertEquals(34 * 1024 * 1024, mid.targetBytes)
+        assertFalse(mid.prioritizeTimeOverSize)
+
+        // muito pouca RAM: continua o buffer mínimo da 0.5.83
+        val lowRam = HugoPlayerFactory.bufferProfile(lowLatencyPreview = false, lowMemoryLive = true, veryLowMemoryLive = true)
         assertEquals(6_000, lowRam.minMs)
         assertEquals(15_000, lowRam.maxMs)
         assertEquals(1_500, lowRam.playbackMs)
@@ -49,6 +57,19 @@ class MemoryOptimizationTest {
         val preview = HugoPlayerFactory.bufferProfile(lowLatencyPreview = true, lowMemoryLive = true)
         assertEquals(3_000, preview.minMs)
         assertEquals(8_000, preview.maxMs)
+    }
+
+    @Test fun veryLowRamTierOnlyForWeakestDevices() {
+        // 1 GB / heap pequeno / marcado como low-RAM pelo Android
+        assertTrue(DeviceMemory.isVeryLowRam(false, 1_100_000_000L, 96))
+        assertTrue(DeviceMemory.isVeryLowRam(false, 1_500_000_000L, 256))
+        assertTrue(DeviceMemory.isVeryLowRam(true, 2_000_000_000L, 256))
+        assertTrue(DeviceMemory.isVeryLowRam(false, 2_000_000_000L, 128))
+        // ~2 GB (ex.: Philco/Changhong, totalMem ~1.8 GB, memoryClass 192): pouca RAM, mas não "muito pouca"
+        assertFalse(DeviceMemory.isVeryLowRam(false, 1_800_000_000L, 192))
+        assertTrue(DeviceMemory.isLowRam(false, 1_800_000_000L, 192))
+        assertFalse(DeviceMemory.isVeryLowRam(false, 2_100_000_000L, 256))
+        assertFalse(DeviceMemory.isVeryLowRam(false, 4_000_000_000L, 256))
     }
 
     @Test fun epgLimitsAdaptToLowRam() {

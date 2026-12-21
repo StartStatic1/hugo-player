@@ -25,12 +25,19 @@ object HugoPlayerFactory {
         val prioritizeTimeOverSize: Boolean,
     )
 
-    internal fun bufferProfile(lowLatencyPreview: Boolean, lowMemoryLive: Boolean): BufferProfile = when {
+    internal fun bufferProfile(lowLatencyPreview: Boolean, lowMemoryLive: Boolean, veryLowMemoryLive: Boolean = lowMemoryLive): BufferProfile = when {
         lowLatencyPreview -> BufferProfile(
             minMs = 3_000, maxMs = 8_000, playbackMs = 1_000, rebufferMs = 1_500,
             targetBytes = DefaultLoadControl.DEFAULT_TARGET_BUFFER_BYTES,
             prioritizeTimeOverSize = true,
         )
+        // ~2 GB (TV box/projetor): folga intermediária para canais HD/Full HD de bitrate alto
+        lowMemoryLive && !veryLowMemoryLive -> BufferProfile(
+            minMs = 10_000, maxMs = 25_000, playbackMs = 2_000, rebufferMs = 3_500,
+            targetBytes = 34 * 1024 * 1024,
+            prioritizeTimeOverSize = false,
+        )
+        // muito pouca RAM (<= ~1,5 GiB): buffer mínimo, igual à 0.5.83, para evitar falta de memória
         lowMemoryLive -> BufferProfile(
             minMs = 6_000, maxMs = 15_000, playbackMs = 1_500, rebufferMs = 3_000,
             targetBytes = 20 * 1024 * 1024,
@@ -53,6 +60,8 @@ object HugoPlayerFactory {
     ): ExoPlayer {
         // OkHttp com DNS seguro: canais/filmes de provedores bloqueados pela operadora tocam sem VPN
         val client = com.hugo.player.net.SecureNet.client.newBuilder()
+            // vídeo: tempo esgotado/erro de conexão com o servidor -> próximas tentativas desse host usam o DNS seguro
+            .addInterceptor(com.hugo.player.net.VideoConnectionFailureTracker)
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
             .followSslRedirects(true)
@@ -63,7 +72,8 @@ object HugoPlayerFactory {
         val extractors = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
-        val bp = bufferProfile(lowLatencyPreview, lowMemoryLive)
+        val veryLow = lowMemoryLive && com.hugo.player.data.DeviceMemory.isVeryLowRam(context)
+        val bp = bufferProfile(lowLatencyPreview, lowMemoryLive, veryLow)
         val loadControlBuilder = DefaultLoadControl.Builder()
             .setBufferDurationsMs(bp.minMs, bp.maxMs, bp.playbackMs, bp.rebufferMs)
         if (bp.targetBytes > 0) {
