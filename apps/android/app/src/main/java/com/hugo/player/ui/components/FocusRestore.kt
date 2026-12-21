@@ -18,9 +18,26 @@ fun Modifier.lazyFocusRestore(state: LazyListState, requester: FocusRequester, i
         enter = {
             val i = runCatching { index() }.getOrDefault(-1)
             val visible = i >= 0 && runCatching { state.layoutInfo.visibleItemsInfo.any { it.index == i } }.getOrDefault(false)
-            if (visible) requester else FocusRequester.Default
+            // "visível" no layoutInfo não garante que o Modifier.focusRequester já esteja ligado ao item
+            // (lista trocada/rolada antes da recomposição, item saindo da tela). Se o requester não estiver
+            // ligado, o Compose lança "FocusRequester is not initialized" dentro do dispatchKeyEvent e fecha o app.
+            if (visible && requester.isAttachedToNode()) requester else FocusRequester.Default
         }
     }
+
+/**
+ * true se algum Modifier.focusRequester(this) está ligado agora na composição.
+ * Lê a lista interna de nós do FocusRequester (getter público no bytecode; minify desligado).
+ * Se não der para ler, devolve true (mantém o comportamento anterior).
+ */
+internal fun FocusRequester.isAttachedToNode(): Boolean = runCatching {
+    val nodes = focusNodesGetter.invoke(this) ?: return@runCatching true
+    (nodes.javaClass.getMethod("isNotEmpty").invoke(nodes) as? Boolean) ?: true
+}.getOrDefault(true)
+
+private val focusNodesGetter: java.lang.reflect.Method by lazy {
+    FocusRequester::class.java.getMethod("getFocusRequesterNodes\$ui_release").apply { isAccessible = true }
+}
 
 /** Índice "lazy" da categoria na coluna da TV ao vivo: 0 Favoritos, 1 Recentes, 2 Todos, 3.. grupos. */
 fun liveCategoryLazyIndex(filter: String, fav: String, rec: String, all: String, categories: List<String>): Int = when (filter) {
