@@ -80,6 +80,24 @@ object CrashLog {
     internal fun isStaleUpdateNotice(text: String?): Boolean =
         text != null && Regex("""código do sistema 1[56]\)""").containsMatchIn(text)
 
+    internal const val MAX_EXIT_DESC_CHARS = 200
+
+    internal fun formatExitDetail(
+        reason: Int,
+        status: Int,
+        rssKb: Long,
+        pssKb: Long,
+        description: String?,
+    ): String {
+        val cleanDesc = description
+            ?.replace(Regex("[\r\n]+"), " ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { if (it.length > MAX_EXIT_DESC_CHARS) it.take(MAX_EXIT_DESC_CHARS) + "…" else it }
+        return "exitReason=$reason status=$status rss=${rssKb / 1024}MB pss=${pssKb / 1024}MB" +
+            (cleanDesc?.let { " descricao=$it" } ?: "")
+    }
+
     /** Motivo real da última saída do processo (Android 11+). */
     private data class ExitInfo(val reason: Int?, val detail: String)
     private fun lastExitInfo(context: Context, since: Long): ExitInfo {
@@ -89,8 +107,7 @@ object CrashLog {
             val e = am.getHistoricalProcessExitReasons(context.packageName, 0, 5)
                 .firstOrNull { it.timestamp >= since - 5_000 }
             if (e == null) ExitInfo(null, "sem registro de saída do Android")
-            else ExitInfo(e.reason, "exitReason=${e.reason} status=${e.status} rss=${e.rss / 1024}MB pss=${e.pss / 1024}MB" +
-                (e.description?.takeIf { it.isNotBlank() }?.let { " descricao=$it" } ?: ""))
+            else ExitInfo(e.reason, formatExitDetail(e.reason, e.status, e.rss, e.pss, e.description))
         }.getOrElse { ExitInfo(null, "falha ao ler saída do Android") }
     }
     fun previewDisabled(context: Context): Boolean =

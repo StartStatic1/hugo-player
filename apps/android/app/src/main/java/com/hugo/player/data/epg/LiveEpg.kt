@@ -1,13 +1,16 @@
 package com.hugo.player.data.epg
 
-import android.app.ActivityManager
 import android.content.Context
+import android.util.JsonReader
+import android.util.JsonToken
+import android.util.JsonWriter
 import android.util.Log
 import android.util.Xml
 import com.hugo.player.data.ApiException
 import com.hugo.player.data.AppSettings
 import com.hugo.player.data.CatalogRepository
 import com.hugo.player.data.DeviceIdentity
+import com.hugo.player.data.DeviceMemory
 import com.hugo.player.data.HugoApi
 import com.hugo.player.data.PlaylistRepository
 import com.hugo.player.data.ProviderMemory
@@ -321,7 +324,8 @@ object LiveEpg {
             withContext(Dispatchers.IO) { runCatching { epgFile(context, playlistId).delete() } }
         } else {
             val srcKnown = knownSrc ?: localDeviceSource(playlistId)
-            val fromDisk = withContext(Dispatchers.IO) { readDisk(context, playlistId, srcKnown) }
+            val lowRam = DeviceMemory.isLowRam(context)
+            val fromDisk = withContext(Dispatchers.IO) { readDisk(context, playlistId, srcKnown, lowRam) }
             if (fromDisk != null) {
                 deviceEpg.clear()
                 deviceEpg[playlistId] = fromDisk
@@ -333,7 +337,7 @@ object LiveEpg {
         val keys = CatalogRepository.get(context).liveEpgKeys(playlistId)
         val ids = keys.mapNotNullTo(HashSet()) { it.epgId?.lowercase() }
         val names = keys.mapTo(HashSet()) { epgNameKey(it.name) }
-        val lowRam = isLowRam(context)
+        val lowRam = DeviceMemory.isLowRam(context)
         val parsed = withContext(Dispatchers.IO) { download(context, src, ids, names, lowRam) }
         // XMLTV sem nenhum programa (fonte errada/vazia) não envenena o cache por 6h:
         // conta como falha e quem chama pode cair no backend
@@ -361,28 +365,49 @@ object LiveEpg {
         java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
+    /** Libera os caches de EPG em memória quando o Android sinaliza pressão de RAM (disco continua intacto). */
+    fun trimMemory() {
+        cache.clear()
+        deviceEpg.clear()
+    }
+
+    internal fun windowHours(lowRam: Boolean): Int = if (lowRam) 12 else 24
+    internal fun maxProgrammes(lowRam: Boolean): Int = if (lowRam) 20_000 else 150_000
+
     private fun writeDisk(context: Context, playlistId: String, src: String, epg: DeviceEpg) {
         val file = epgFile(context, playlistId)
         val tmp = java.io.File(file.parentFile, file.name + ".tmp")
         try {
             file.parentFile?.mkdirs()
-            val programmes = JSONObject()
-            for ((ch, list) in epg.programmes) {
-                val arr = JSONArray()
-                for (pr in list) {
-                    arr.put(JSONArray().put(pr.title).put(pr.start).put(pr.stop).put(pr.desc ?: JSONObject.NULL))
+            JsonWriter(
+                java.util.zip.GZIPOutputStream(tmp.outputStream().buffered(), 64 * 1024)
+                    .bufferedWriter(Charsets.UTF_8)
+            ).use { w ->
+                w.beginObject()
+                w.name("v").value(1)
+                w.name("loadedAt").value(epg.loadedAt)
+                w.name("src").value(sha256(src))
+                w.name("programmes").beginObject()
+                for ((ch, list) in epg.programmes) {
+                    w.name(ch).beginArray()
+                    for (pr in list) {
+                        w.beginArray()
+                        w.value(pr.title)
+                        w.value(pr.start)
+                        w.value(pr.stop)
+                        if (pr.desc != null) w.value(pr.desc) else w.nullValue()
+                        w.endArray()
+                    }
+                    w.endArray()
                 }
-                programmes.put(ch, arr)
-            }
-            val root = JSONObject()
-                .put("v", 1)
-                .put("loadedAt", epg.loadedAt)
-                .put("src", sha256(src))
-                .put("programmes", programmes)
-                .put("idsLower", JSONObject(epg.idsLower))
-                .put("byName", JSONObject(epg.byName))
-            java.util.zip.GZIPOutputStream(tmp.outputStream().buffered(), 64 * 1024).use { gz ->
-                gz.write(root.toString().toByteArray(Charsets.UTF_8))
+                w.endObject()
+                w.name("idsLower").beginObject()
+                for ((k, v) in epg.idsLower) w.name(k).value(v)
+                w.endObject()
+                w.name("byName").beginObject()
+                for ((k, v) in epg.byName) w.name(k).value(v)
+                w.endObject()
+                w.endObject()
             }
             if (!tmp.renameTo(file)) {
                 file.delete()
@@ -396,43 +421,109 @@ object LiveEpg {
         }
     }
 
-    private fun readDisk(context: Context, playlistId: String, srcKnown: String?): DeviceEpg? {
+    private fun readDisk(context: Context, playlistId: String, srcKnown: String?, lowRam: Boolean): DeviceEpg? {
         val file = epgFile(context, playlistId)
         if (!file.isFile) return null
+        val expectedSrc = srcKnown?.let { sha256(it) }
+        val now = System.currentTimeMillis()
+        val from = now - 2 * 3_600_000L
+        val to = now + windowHours(lowRam) * 3_600_000L
+        val limit = maxProgrammes(lowRam)
         return try {
-            val text = GZIPInputStream(file.inputStream().buffered(), 64 * 1024)
-                .bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val root = JSONObject(text)
-            if (root.optInt("v") != 1) return null
-            val loadedAt = root.optLong("loadedAt", 0L)
-            val age = System.currentTimeMillis() - loadedAt
+            var version = 0
+            var loadedAt = 0L
+            var srcHash: String? = null
+            var count = 0
+            val programmes = HashMap<String, List<EpgProgram>>()
+            val idsLower = HashMap<String, String>()
+            val byName = HashMap<String, String>()
+            JsonReader(
+                GZIPInputStream(file.inputStream().buffered(), 64 * 1024)
+                    .bufferedReader(Charsets.UTF_8)
+            ).use { r ->
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "v" -> {
+                            version = r.nextInt()
+                            if (version != 1) return null
+                        }
+                        "loadedAt" -> {
+                            loadedAt = r.nextLong()
+                            val age = now - loadedAt
+                            if (age < 0 || age >= DEVICE_TTL_MS) return null
+                        }
+                        "src" -> {
+                            srcHash = r.nextString()
+                            if (expectedSrc != null && srcHash != expectedSrc) {
+                                runCatching { file.delete() } // fonte mudou: não reusa
+                                return null
+                            }
+                        }
+                        "programmes" -> {
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                val ch = r.nextName()
+                                val list = ArrayList<EpgProgram>()
+                                r.beginArray()
+                                while (r.hasNext()) {
+                                    if (count >= limit) {
+                                        r.skipValue()
+                                        continue
+                                    }
+                                    r.beginArray()
+                                    val title = if (r.hasNext() && r.peek() != JsonToken.NULL) r.nextString() else { if (r.hasNext()) r.nextNull(); "Sem título" }
+                                    val start = if (r.hasNext()) r.nextLong() else 0L
+                                    val stop = if (r.hasNext()) r.nextLong() else 0L
+                                    val desc = if (r.hasNext()) {
+                                        if (r.peek() == JsonToken.NULL) { r.nextNull(); null }
+                                        else r.nextString().takeIf { it.isNotEmpty() && it != "null" }
+                                    } else null
+                                    while (r.hasNext()) r.skipValue()
+                                    r.endArray()
+                                    if (stop > start && stop > from && start < to) {
+                                        list.add(EpgProgram(title.ifEmpty { "Sem título" }, start, stop, desc))
+                                        count++
+                                    }
+                                }
+                                r.endArray()
+                                if (list.isNotEmpty()) programmes[ch] = list.sortedBy { it.start }
+                            }
+                            r.endObject()
+                        }
+                        "idsLower" -> {
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                val k = r.nextName()
+                                val v = if (r.peek() == JsonToken.NULL) { r.nextNull(); "" } else r.nextString()
+                                if (v.isNotEmpty()) idsLower[k] = v
+                            }
+                            r.endObject()
+                        }
+                        "byName" -> {
+                            r.beginObject()
+                            while (r.hasNext()) {
+                                val k = r.nextName()
+                                val v = if (r.peek() == JsonToken.NULL) { r.nextNull(); "" } else r.nextString()
+                                if (v.isNotEmpty()) byName[k] = v
+                            }
+                            r.endObject()
+                        }
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+            }
+            if (version != 1) return null
+            val age = now - loadedAt
             if (age < 0 || age >= DEVICE_TTL_MS) return null
-            if (srcKnown != null && root.optString("src") != sha256(srcKnown)) {
-                runCatching { file.delete() } // fonte mudou: não reusa
+            if (expectedSrc != null && srcHash != expectedSrc) {
+                runCatching { file.delete() }
                 return null
             }
-            val programmes = HashMap<String, List<EpgProgram>>()
-            val progObj = root.optJSONObject("programmes") ?: return null
-            for (ch in progObj.keys()) {
-                val arr = progObj.optJSONArray(ch) ?: continue
-                val list = ArrayList<EpgProgram>(arr.length())
-                for (i in 0 until arr.length()) {
-                    val a = arr.optJSONArray(i) ?: continue
-                    val start = a.optLong(1); val stop = a.optLong(2)
-                    if (stop <= start) continue
-                    list.add(EpgProgram(a.optString(0, "Sem título"), start, stop, a.optString(3).takeIf { it.isNotEmpty() && it != "null" }))
-                }
-                if (list.isNotEmpty()) programmes[ch] = list.sortedBy { it.start }
-            }
             if (programmes.isEmpty()) return null
-            fun strMap(o: JSONObject?): Map<String, String> {
-                if (o == null) return emptyMap()
-                val out = HashMap<String, String>()
-                for (k in o.keys()) o.optString(k).takeIf { it.isNotEmpty() }?.let { out[k] = it }
-                return out
-            }
-            Log.i(TAG, "EPG do disco: ${programmes.size} canais (sem rebaixar)")
-            DeviceEpg(loadedAt, programmes, strMap(root.optJSONObject("idsLower")), strMap(root.optJSONObject("byName")))
+            Log.i(TAG, "EPG do disco: ${programmes.size} canais / $count programas (lowRam=$lowRam)")
+            DeviceEpg(loadedAt, programmes, idsLower, byName)
         } catch (e: Throwable) {
             if (e is OutOfMemoryError) System.gc()
             Log.w(TAG, "EPG em disco ilegível, baixando de novo: ${e.javaClass.simpleName}")
@@ -477,10 +568,7 @@ object LiveEpg {
         else "${u.protocol}://${u.authority}$prefix/xmltv.php?username=${HugoApi.enc(user)}&password=${HugoApi.enc(pass)}"
     } catch (_: Exception) { null }
 
-    private fun isLowRam(context: Context): Boolean {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
-        return am.isLowRamDevice || am.memoryClass <= 128
-    }
+
 
     private fun download(context: Context, src: String, ids: Set<String>, names: Set<String>, lowRam: Boolean): DeviceEpg? {
         var resp: okhttp3.Response? = null
@@ -513,8 +601,8 @@ object LiveEpg {
     private fun parse(input: InputStream, ids: Set<String>, names: Set<String>, lowRam: Boolean): DeviceEpg {
         val now = System.currentTimeMillis()
         val from = now - 2 * 3_600_000L
-        val to = now + (if (lowRam) 12 else 24) * 3_600_000L
-        val maxProgrammes = if (lowRam) 40_000 else 150_000
+        val to = now + windowHours(lowRam) * 3_600_000L
+        val maxProgrammes = maxProgrammes(lowRam)
         val filter = ids.isNotEmpty() || names.isNotEmpty()
         val kept = HashSet<String>()
         val idsLower = HashMap<String, String>()

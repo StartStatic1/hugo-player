@@ -16,8 +16,41 @@ import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 
 /** Cria ExoPlayers configurados para IPTV (HLS, TS, MP4/MKV). */
 object HugoPlayerFactory {
+    internal data class BufferProfile(
+        val minMs: Int,
+        val maxMs: Int,
+        val playbackMs: Int,
+        val rebufferMs: Int,
+        val targetBytes: Int,
+        val prioritizeTimeOverSize: Boolean,
+    )
+
+    internal fun bufferProfile(lowLatencyPreview: Boolean, lowMemoryLive: Boolean): BufferProfile = when {
+        lowLatencyPreview -> BufferProfile(
+            minMs = 3_000, maxMs = 8_000, playbackMs = 1_000, rebufferMs = 1_500,
+            targetBytes = DefaultLoadControl.DEFAULT_TARGET_BUFFER_BYTES,
+            prioritizeTimeOverSize = true,
+        )
+        lowMemoryLive -> BufferProfile(
+            minMs = 6_000, maxMs = 15_000, playbackMs = 1_500, rebufferMs = 3_000,
+            targetBytes = 20 * 1024 * 1024,
+            prioritizeTimeOverSize = false,
+        )
+        else -> BufferProfile(
+            minMs = 15_000, maxMs = 50_000, playbackMs = 2_000, rebufferMs = 4_000,
+            targetBytes = DefaultLoadControl.DEFAULT_TARGET_BUFFER_BYTES,
+            prioritizeTimeOverSize = true,
+        )
+    }
+
     @OptIn(UnstableApi::class)
-    fun create(context: Context, userAgent: String, lowLatencyPreview: Boolean = false, decoderFallback: Boolean = false): ExoPlayer {
+    fun create(
+        context: Context,
+        userAgent: String,
+        lowLatencyPreview: Boolean = false,
+        decoderFallback: Boolean = false,
+        lowMemoryLive: Boolean = false,
+    ): ExoPlayer {
         // OkHttp com DNS seguro: canais/filmes de provedores bloqueados pela operadora tocam sem VPN
         val client = com.hugo.player.net.SecureNet.client.newBuilder()
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
@@ -30,12 +63,15 @@ object HugoPlayerFactory {
         val extractors = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
-        val loadControl = if (lowLatencyPreview) {
-            DefaultLoadControl.Builder().setBufferDurationsMs(3_000, 8_000, 1_000, 1_500).build()
-        } else {
-            // buffers pensados para IPTV: começa rápido, segura oscilações
-            DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 2_000, 4_000).build()
+        val bp = bufferProfile(lowLatencyPreview, lowMemoryLive)
+        val loadControlBuilder = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(bp.minMs, bp.maxMs, bp.playbackMs, bp.rebufferMs)
+        if (bp.targetBytes > 0) {
+            loadControlBuilder
+                .setTargetBufferBytes(bp.targetBytes)
+                .setPrioritizeTimeOverSizeThresholds(bp.prioritizeTimeOverSize)
         }
+        val loadControl = loadControlBuilder.build()
         val builder = ExoPlayer.Builder(context)
         // ao vivo: se o decodificador de hardware falhar (Fire TV tem poucos), tenta outro em vez de dar erro
         if (decoderFallback) builder.setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true))

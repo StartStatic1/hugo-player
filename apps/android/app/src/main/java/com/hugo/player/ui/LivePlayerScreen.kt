@@ -84,7 +84,9 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.hugo.player.data.AdultLock
 import com.hugo.player.data.CatalogRepository
+import com.hugo.player.data.CrashLog
 import com.hugo.player.data.DeviceIdentity
+import com.hugo.player.data.DeviceMemory
 import com.hugo.player.data.LiveRecents
 import com.hugo.player.data.WatchHistory
 import com.hugo.player.data.db.CategoryEntity
@@ -100,7 +102,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val WINDOW = 5000
+internal const val LIVE_WINDOW_NORMAL = 5000
+internal const val LIVE_WINDOW_LOW_RAM = 300
+internal fun liveWindowSize(lowRam: Boolean): Int = if (lowRam) LIVE_WINDOW_LOW_RAM else LIVE_WINDOW_NORMAL
 private const val MAX_LIVE_RETRIES = 6
 private const val BANNER_MS = 3_000L
 private const val STALL_BUFFERING_MS = 15_000L
@@ -224,7 +228,9 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     /** largura do painel de canais (categorias + canais); em tela estreita, o de sempre */
     val panelWidthDp = minOf(560, LocalConfiguration.current.screenWidthDp - 24).coerceAtLeast(344)
 
-    val exoPlayer = remember { HugoPlayerFactory.create(context, playerUserAgent(context), decoderFallback = true) }
+    val lowRam = remember { DeviceMemory.isLowRam(context) }
+    val windowSize = remember(lowRam) { liveWindowSize(lowRam) }
+    val exoPlayer = remember { HugoPlayerFactory.create(context, playerUserAgent(context), decoderFallback = true, lowMemoryLive = lowRam) }
     // timer de desligar: pausa e sai
     LaunchedEffect(sleepEndAt) {
         val end = sleepEndAt ?: return@LaunchedEffect
@@ -237,8 +243,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     suspend fun loadWindowAround(number: Int): Boolean {
         if (usingFixedList) return false
         val group = if (activeQuery.isNotBlank()) null else LiveFilters.group(activeFilter)
-        val start = (number - 1 - WINDOW / 2).coerceAtLeast(0)
-        val list = repo.liveWindow(src.playlistId, group, activeQuery, start, WINDOW)
+        val start = (number - 1 - windowSize / 2).coerceAtLeast(0)
+        val list = repo.liveWindow(src.playlistId, group, activeQuery, start, windowSize)
         val i = number - 1 - start
         if (i !in list.indices) return false
         channels = list; offset = start; index = i
@@ -433,6 +439,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
 
     // troca de canal -> EPG (qualquer qualidade com tvg-id; o principal do grupo já é o que tem) e recentes
     LaunchedEffect(current.url) {
+        CrashLog.step("Player ao vivo: canal ${offset + index + 1}")
         epg = LiveEpg.cached(src.playlistId, current)
         LiveRecents.add(context, src.playlistId, current.url)
         LiveSession.lastPlayedUrl = current.url
@@ -618,7 +625,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         // A lista anterior fica visível (apagada) até a nova chegar; escolher nela é barrado.
         val filter = browsingFilter
         val list = runCatching {
-            repo.liveWindow(src.playlistId, LiveFilters.group(filter), null, 0, WINDOW)
+            repo.liveWindow(src.playlistId, LiveFilters.group(filter), null, 0, windowSize)
         }.getOrDefault(emptyList())
         // só vale se o painel continua na mesma categoria
         if (showList && browsingFilter == filter &&
