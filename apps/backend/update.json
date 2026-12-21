@@ -1,8 +1,8 @@
 {
-  "versionCode": 88,
-  "versionName": "0.5.83",
-  "notes": "Hugo Player 0.5.83 \u2014 otimiza\u00e7\u00e3o autom\u00e1tica de mem\u00f3ria para TVs com pouca RAM e envio de relat\u00f3rios de erro.",
-  "apkUrl": "https://github.com/StartStatic1/hugo-player/releases/download/v0.5.83/app-release.apk",
+  "versionCode": 89,
+  "versionName": "0.5.84",
+  "notes": "Hugo Player 0.5.84 \u2014 conex\u00e3o autom\u00e1tica com o servidor quando o DNS ou a internet do aparelho/operadora falha (DNS seguro 1.1.1.1 / 8.8.8.8 por IPv4 e dom\u00ednio reserva).",
+  "apkUrl": "https://github.com/StartStatic1/hugo-player/releases/download/v0.5.84/app-release.apk",
   "packageName": "com.hugo.player",
-  "sha256": "e0a2f3e09f41a0f202ca5b832c734fc784b0c00bf7cffb8748932efa2513c889"
+  "sha256": "7c5a9f237c9c0c124c5c74c2bce9842c26577cc65a73cf03fc5f2be8b655d333"
 }
