@@ -96,8 +96,10 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
     var continueItems by remember { mutableStateOf(loadContinue()) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val syncing by repo.syncing.collectAsState()
+    val syncErrors by repo.lastSyncError.collectAsState()
     val catalogVersion by repo.catalogVersion.collectAsState()
     val isSyncing = playlistId in syncing
+    val syncError = syncErrors[playlistId]
     val syncedAt = remember(playlistId, catalogVersion) { PlaylistRepository.syncedAt(context, playlistId) }
     val expiryVersion by com.hugo.player.data.ListExpiry.version.collectAsState()
     val expiry = remember(playlistId, expiryVersion) { com.hugo.player.data.ListExpiry.get(context, playlistId) }
@@ -234,11 +236,17 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
             @Composable
             fun Rows(fill: Boolean, labelSp: Float, valueSp: Float, bigSp: Float) {
                 val rowMod = if (fill) Modifier.weight(1f) else Modifier
+                val hasError = !isSyncing && allEmpty && syncError != null
+                val statusColor = when {
+                    hasError -> Color(0xFFF87171)
+                    isSyncing || allEmpty -> Color(0xFFF59E0B)
+                    else -> Color(0xFF34D399)
+                }
                 PanelRow(
                     "Status:",
-                    when { isSyncing -> "Atualizando…"; allEmpty -> "Vazia"; else -> "Conectada" },
-                    if (isSyncing || allEmpty) Color(0xFFF59E0B) else Color(0xFF34D399),
-                    dot = if (isSyncing || allEmpty) Color(0xFFF59E0B) else Color(0xFF34D399),
+                    when { isSyncing -> "Atualizando…"; hasError -> "Erro ao carregar"; allEmpty -> "Vazia"; else -> "Conectada" },
+                    statusColor,
+                    dot = statusColor,
                     modifier = rowMod, fill = fill, labelSp = labelSp, valueSp = valueSp, bigSp = bigSp,
                 )
                 PanelRow("Canais:", if (counts.first < 0) "…" else nf.format(counts.first), big = true, modifier = rowMod, fill = fill, labelSp = labelSp, valueSp = valueSp, bigSp = bigSp)
@@ -271,6 +279,23 @@ fun HomeScreen(playlistId: String, playlistName: String, onNavigate: (String) ->
                 }
             } else {
                 Rows(fill = false, labelSp = 14f, valueSp = 15f, bigSp = 23f)
+            }
+            if (!isSyncing && allEmpty && syncError != null) {
+                Spacer(Modifier.height((6f * s).coerceAtLeast(4f).dp))
+                Text(
+                    syncError,
+                    color = Color(0xFFFCA5A5),
+                    fontSize = (12f * fs).sp,
+                    lineHeight = (15f * fs).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0x26EF4444))
+                        .border(1.dp, Color(0x55F87171), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                )
             }
             Spacer(Modifier.height((9f * s).coerceAtLeast(5f).dp))
             HugoPillButton(

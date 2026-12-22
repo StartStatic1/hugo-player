@@ -47,6 +47,18 @@ object XtreamDirect {
     /** Erro HTTP do provedor no aparelho (só o código; nunca a URL). */
     class HttpException(val code: Int) : Exception(providerHttpMessage(code))
 
+    /** Provedor respondeu uma página HTML em vez de JSON. */
+    class HtmlResponseException : Exception("o provedor respondeu uma página HTML em vez de JSON")
+
+    internal fun looksLikeHtml(head: String): Boolean {
+        val t = head.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+        return t.startsWith("<!doctype html", ignoreCase = true) ||
+            t.startsWith("<html", ignoreCase = true) ||
+            t.startsWith("<head", ignoreCase = true) ||
+            t.startsWith("<body", ignoreCase = true) ||
+            t.startsWith("<title", ignoreCase = true)
+    }
+
     /** Base + credenciais extraídas do link get.php/player_api.php da playlist. */
     data class Creds(val base: String, val user: String, val pass: String) {
         private fun seg(s: String): String = android.net.Uri.encode(s)
@@ -129,7 +141,8 @@ object XtreamDirect {
             ?: throw IllegalArgumentException("não é Xtream: $action")
         val client = com.hugo.player.net.SecureNet.client.newBuilder()
             .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(120, java.util.concurrent.TimeUnit.SECONDS).build()
+            .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(75, java.util.concurrent.TimeUnit.SECONDS).build()
         var attempt = 0
         while (true) {
             attempt++
@@ -157,7 +170,14 @@ object XtreamDirect {
                 if (resp.code !in 200..299) throw HttpException(resp.code)
                 val raw = resp.body?.byteStream() ?: throw HttpException(resp.code)
                 val gz = resp.header("Content-Encoding")?.contains("gzip", ignoreCase = true) == true
-                val input = if (gz) GZIPInputStream(raw, 64 * 1024) else raw
+                val input = java.io.BufferedInputStream(if (gz) GZIPInputStream(raw, 64 * 1024) else raw, 64 * 1024)
+                input.mark(512)
+                val peekBuf = ByteArray(512)
+                val peekN = input.read(peekBuf)
+                input.reset()
+                if (peekN > 0 && looksLikeHtml(String(peekBuf, 0, peekN, Charsets.UTF_8))) {
+                    throw HtmlResponseException()
+                }
                 val reader = JsonReader(input.bufferedReader(Charsets.UTF_8)).apply { isLenient = true }
                 try {
                     return parse(reader)

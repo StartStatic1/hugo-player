@@ -975,7 +975,7 @@ private fun PreviewPanel(
             ) {
                 if (previewAllowed && c != null) {
                     Box(Modifier.requiredSize(panelW, fullVideoH).focusProperties { canFocus = false }) {
-                        LivePreview(c.url, playerHolder, paused = paused, onVideoHeight = { videoHeight = it }, onPlaying = { playing = it })
+                        LivePreview(c.url, playerHolder, paused = paused, playlistId = c.playlistId, onVideoHeight = { videoHeight = it }, onPlaying = { playing = it })
                     }
                 } else if (c != null) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1E1040), Color(0xFF081426)))), contentAlignment = Alignment.Center) {
@@ -1155,9 +1155,12 @@ private fun Chip(text: String, muted: Boolean = false) {
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: Boolean = false, onVideoHeight: (Int) -> Unit, onPlaying: (String?) -> Unit) {
+private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: Boolean = false, playlistId: String? = null, onVideoHeight: (Int) -> Unit, onPlaying: (String?) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var vpnTriedUrl by remember { mutableStateOf<String?>(null) }
+    var vpnRetryTick by remember(url) { mutableIntStateOf(0) }
     val player = remember {
         HugoPlayerFactory.create(context, playerUserAgent(context), lowLatencyPreview = true, decoderFallback = false).apply {
             volume = 0f
@@ -1192,6 +1195,21 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
                 }
                 // qualquer erro: tenta a outra variante (.ts <-> .m3u8) antes de mostrar "indisponível"
                 if (attempt + 1 < attempts.size) { attempt++; return }
+                // 403/451 na prévia = bloqueio por país/IP: liga a VPN automática e tenta 1x de novo
+                val geo = com.hugo.player.vpn.VpnPlayback.geoBlockStatus(error)
+                if (geo != null && vpnTriedUrl != url && com.hugo.player.vpn.VpnPlayback.canTry()) {
+                    vpnTriedUrl = url
+                    scope.launch {
+                        val ok = com.hugo.player.vpn.VpnPlayback.connectFor(playlistId, geo)
+                        if (ok) {
+                            delay(350)
+                            if (attempt == 0) vpnRetryTick++ else attempt = 0
+                        } else {
+                            failed = true; loading = false
+                        }
+                    }
+                    return
+                }
                 failed = true; loading = false
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -1217,7 +1235,7 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
-    LaunchedEffect(cur, foreground, paused) {
+    LaunchedEffect(cur, foreground, paused, vpnRetryTick) {
         playingCb(null)
         player.stop()
         player.clearMediaItems()
@@ -1226,7 +1244,8 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
         // busca aberta (teclado na tela): previa parada, sem disputar com a digitacao
         if (!foreground || paused) { loading = false; return@LaunchedEffect }
         CrashLog.step("TV ao vivo: prévia tocando")
-        delay(if (attempt == 0) 1400 else 400)
+        com.hugo.player.vpn.VpnManager.ensureForSource(playlistId)
+        delay(if (attempt == 0 && vpnRetryTick == 0) 1400 else 400)
         player.setMediaItem(HugoPlayerFactory.mediaItem(cur.url, forceHls = cur.forceHls))
         player.prepare()
         player.playWhenReady = true

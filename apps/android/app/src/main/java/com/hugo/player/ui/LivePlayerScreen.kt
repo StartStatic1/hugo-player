@@ -490,6 +490,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                         vpnNotice = null
                         if (playCh.url != key) return@launch
                         if (ok) {
+                            delay(350)
+                            if (playCh.url != key) return@launch
                             retryCount = 0
                             if (attempt == 0) reconnect() else attempt = 0
                         } else { errorMsg = friendlyError(error); loading = false }

@@ -264,8 +264,11 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                         vpnNotice = null
                         if (current !== item) return@launch
                         if (ok) {
+                            delay(350)
+                            if (current !== item) return@launch
                             retryCount = 0
                             loading = true
+                            exoPlayer.setMediaItem(HugoPlayerFactory.mediaItem(item.url, forceHls))
                             exoPlayer.prepare()
                             exoPlayer.playWhenReady = true
                         } else showError(error)

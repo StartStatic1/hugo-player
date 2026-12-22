@@ -59,6 +59,9 @@ class CatalogRepository(context: Context) {
     /** Playlists sincronizando agora (a Home abre no 1º lote e precisa saber que filmes/séries ainda vêm). */
     private val _syncing = MutableStateFlow<Set<String>>(emptySet())
     val syncing: StateFlow<Set<String>> = _syncing.asStateFlow()
+    /** Último erro amigável (sem termos técnicos) por playlist, exibido na Home se a lista continuar vazia. */
+    private val _lastSyncError = MutableStateFlow<Map<String, String>>(emptyMap())
+    val lastSyncError: StateFlow<Map<String, String>> = _lastSyncError.asStateFlow()
     /** Sobe a cada etapa gravada e no fim: telas recarregam contagens sem depender de Atualizar. */
     private val _catalogVersion = MutableStateFlow(0)
     val catalogVersion: StateFlow<Int> = _catalogVersion.asStateFlow()
@@ -198,6 +201,7 @@ class CatalogRepository(context: Context) {
         com.hugo.player.vpn.VpnManager.init(appContext)
         onProgress("Conectando ao servidor...")
         onFraction(null)
+        _lastSyncError.update { it - playlistId }
         _syncing.update { it + playlistId }
         val cur = k(playlistId)
         val fresh = dao.hasChannels(cur)
@@ -226,7 +230,9 @@ class CatalogRepository(context: Context) {
             }
             // diagnóstico persistente (sem link/credencial): Configurações > Diagnóstico
             runCatching { SyncDiagnostic.recordError(appContext, playlistId, playlistUrl, shown) }
-            throw shown
+            val friendly = friendlyUserSyncError(shown)
+            _lastSyncError.update { it + (playlistId to friendly) }
+            throw Exception(friendly, shown)
         }
         // junção dublado/legendado e repetidos é sempre no aparelho, qualquer que seja a
         // origem (Xtream direto, M3U local ou servidor). No 304 a lista é a mesma: as
@@ -234,6 +240,7 @@ class CatalogRepository(context: Context) {
         if (wrote) invalidateSeriesTwins(playlistId)
         onProgress("Juntando repetidos..."); ensureDedup(playlistId)
         SyncDiagnostic.clear(appContext, playlistId)
+        _lastSyncError.update { it - playlistId }
         _syncing.update { it - playlistId }; bumpCatalog()
         onFraction(1f)
     }
@@ -270,7 +277,7 @@ class CatalogRepository(context: Context) {
                     onProgress("Pronto! $directTotal itens")
                     return true
                 }
-                onProgress("Não deu para ler a lista direto do aparelho. Tentando pelo servidor...")
+                onProgress("Tentando carregar pelo servidor...")
                 onFraction(null)
             }
         }
@@ -308,10 +315,10 @@ class CatalogRepository(context: Context) {
 
             // servidor não achou a playlist deste aparelho: baixa direto no aparelho (sem mandar o link ao servidor)
             val notOnServer = apiErr == "playlist_not_found" || apiErr == "invalid_credentials" || apiErr == "playlist_not_registered"
-            if (!is403 && !notOnServer && apiErr != "empty_playlist" && code !in listOf(502, 504)) {
+            if (!is403 && !notOnServer && apiErr != "empty_playlist" && apiErr != "upstream_html_block" && code !in listOf(502, 504)) {
                 throw Exception(
                     when {
-                        apiErr == "timeout" || code == 504 -> "o servidor da lista demorou demais"
+                        apiErr == "timeout" || code == 504 -> "A lista demorou muito para responder. Tente novamente em instantes."
                         apiErr?.startsWith("upstream_") == true ->
                             providerHttpMessage(apiErr.removePrefix("upstream_").toIntOrNull() ?: code)
                         else -> "HTTP $code"
@@ -330,7 +337,7 @@ class CatalogRepository(context: Context) {
             try { conn.disconnect() } catch (_: Exception) {}
         }
 
-        onProgress("O provedor bloqueou nosso servidor. Baixando a lista direto no aparelho — pode demorar mais...")
+        onProgress("Baixando a lista diretamente no aparelho...")
         val total = importM3uFullyLocal(target, playlistUrl, onProgress, onFraction)
         if (total == null) {
             onProgress("A lista não mudou desde a última atualização.")
@@ -427,6 +434,9 @@ class CatalogRepository(context: Context) {
         } catch (e: XtreamDirect.RateLimitedException) {
             SyncDiagnostic.note(playlistId, "Xtream direto (player_api)", "HTTP 429 · limite de pedidos/conexões")
             throw e
+        } catch (e: XtreamDirect.HtmlResponseException) {
+            SyncDiagnostic.note(playlistId, "Xtream direto (player_api)", "HTTP 200 · respondeu página HTML em vez de JSON")
+            return null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: android.database.sqlite.SQLiteFullException) {
@@ -765,7 +775,30 @@ class CatalogRepository(context: Context) {
         else ListExpiry.fromProvider(appContext, playlistId, playlistUrl)
     }
 
-    class NotAListException : Exception("o provedor respondeu uma página em vez da lista")
+    class NotAListException : Exception("Não foi possível carregar esta lista. Verifique se ela está ativa ou tente novamente.")
+
+    /** Mensagem simples e amigável para o usuário final (detalhes técnicos ficam só em Ajustes > Diagnóstico). */
+    private fun friendlyUserSyncError(e: Throwable): String {
+        val msg = e.message.orEmpty()
+        return when {
+            e is NotAListException || e is XtreamDirect.HtmlResponseException ->
+                "Não foi possível carregar esta lista. Verifique se ela está ativa ou tente novamente."
+            e is OutOfMemoryError || msg.contains("pouca memória", ignoreCase = true) ->
+                "Pouca memória no aparelho para carregar esta lista."
+            e is android.database.sqlite.SQLiteFullException || msg.contains("pouco espaço", ignoreCase = true) ->
+                "Pouco espaço livre no aparelho para guardar esta lista."
+            e is XtreamDirect.RateLimitedException ->
+                "Muitas tentativas seguidas. Aguarde um instante e tente novamente."
+            e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException ||
+                msg.contains("demorou", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) ->
+                "A lista demorou muito para responder. Tente novamente em instantes."
+            e is java.net.UnknownHostException || e is java.net.ConnectException ||
+                com.hugo.player.net.SecureNet.isDnsBlock(e) ->
+                "Não foi possível conectar à lista. Verifique sua internet e tente novamente."
+            else ->
+                "Não foi possível carregar esta lista. Verifique se ela está ativa ou tente novamente."
+        }
+    }
 
     /** HTTP de erro do provedor no aparelho; a mensagem explica o código sem expor a URL. */
     class ProviderHttpException(val code: Int) : Exception(providerHttpMessage(code))
@@ -826,8 +859,9 @@ class CatalogRepository(context: Context) {
             fun download(req: okhttp3.Request, conditional: Boolean = false) {
                 // DNS seguro (SecureNet): se a operadora bloquear o endereço, resolve pelo Cloudflare/Google
                 val call = com.hugo.player.net.SecureNet.client.newBuilder()
-                    .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(300, java.util.concurrent.TimeUnit.SECONDS).build()
+                    .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                    .callTimeout(90, java.util.concurrent.TimeUnit.SECONDS).build()
                     .newCall(req)
                 val resp = try { call.execute() } catch (e: Exception) {
                     if (com.hugo.player.net.SecureNet.isDnsBlock(e)) throw Exception(com.hugo.player.net.SecureNet.BLOCKED_MSG)
@@ -862,9 +896,15 @@ class CatalogRepository(context: Context) {
                     (if (gz) java.util.zip.GZIPInputStream(raw, 64 * 1024) else raw).use { input ->
                         tmp.outputStream().buffered().use { out ->
                             val buf = ByteArray(64 * 1024)
+                            var checkedHead = false
                             while (true) {
                                 val n = input.read(buf)
                                 if (n <= 0) break
+                                if (!checkedHead) {
+                                    checkedHead = true
+                                    val head = String(buf, 0, minOf(n, 2048), Charsets.UTF_8)
+                                    if (XtreamDirect.looksLikeHtml(head)) throw NotAListException()
+                                }
                                 written += n
                                 if (written > maxClientM3uBytes) throw Exception("lista muito grande para o aparelho")
                                 out.write(buf, 0, n)
@@ -906,7 +946,7 @@ class CatalogRepository(context: Context) {
                     // sem config importada: baixa a do servidor sozinha (licença/teste ativo)
                     if (!vpn.isGeoBlock(e.code) || vpn.isUp || !vpn.autoEnabled || !vpn.prepareConfig()) throw e
                     android.util.Log.d("HugoVpn", "provedor respondeu ${e.code} no aparelho: tentando com VPN")
-                    onProgress("O provedor recusou esta internet (${e.code}). Ligando VPN...")
+                    onProgress("Conectando rota segura para baixar a lista...")
                     if (!vpn.ensureConnected()) {
                         SyncDiagnostic.note(sourceId, "M3U com VPN", "VPN não conectou")
                         throw e
@@ -930,7 +970,7 @@ class CatalogRepository(context: Context) {
                 }
             } catch (e: Exception) {
                 if (e !is ProviderHttpException) {
-                    SyncDiagnostic.note(sourceId, "M3U direto no aparelho", "${e.javaClass.simpleName}: ${e.message ?: "falha"}")
+                    SyncDiagnostic.note(sourceId, "M3U direto no aparelho", if (e is NotAListException) "HTTP 200 · respondeu página HTML em vez de M3U" else "${e.javaClass.simpleName}: ${e.message ?: "falha"}")
                 }
                 // bloqueou no aparelho (DNS, tempo, conexão, página de bloqueio): tenta a rota alternativa só da lista
                 if (!relayWorthy(e)) throw e
@@ -939,7 +979,7 @@ class CatalogRepository(context: Context) {
                     SyncDiagnostic.note(sourceId, "Rota alternativa", "nenhuma rota disponível")
                     throw e
                 }
-                onProgress("O provedor bloqueou esta internet. Baixando a lista pela rota alternativa...")
+                onProgress("Tentando outra rota para baixar a lista...")
                 var ok = false
                 for (r in relays) {
                     try {
@@ -956,7 +996,7 @@ class CatalogRepository(context: Context) {
                         android.util.Log.w("Hugo", "rota alternativa falhou: ${re.javaClass.simpleName}")
                     }
                 }
-                if (!ok) throw if (e is NotAListException) Exception("o provedor bloqueou esta internet (respondeu uma página em vez da lista)") else e
+                if (!ok) throw e
             }
             if (unchanged) {
                 android.util.Log.i("Hugo", "M3U sem mudança (304): lista guardada mantida")
