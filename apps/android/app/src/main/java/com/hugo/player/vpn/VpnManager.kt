@@ -211,6 +211,7 @@ object VpnManager {
         val conn = runCatching {
             com.hugo.player.net.HugoApiNet.open(URL("${com.hugo.player.data.HugoApi.baseUrl}/vpn/config/$country"), com.hugo.player.data.HugoApi.baseUrl)
         }.getOrNull() ?: return RemoteResult.FAILED
+        var result = RemoteResult.FAILED
         try {
             conn.connectTimeout = 10_000
             conn.readTimeout = 15_000
@@ -222,7 +223,6 @@ object VpnManager {
             val known = p.getString("rhash:$country", null)
             val hadFile = remoteFile(country).isFile
             if (known != null && remoteFile(country).isFile) conn.setRequestProperty("If-None-Match", "\"$known\"")
-            var result = RemoteResult.FAILED
             when (val code = conn.responseCode) {
                 304 -> {
                     p.edit().putLong("rcheck:$country", System.currentTimeMillis()).apply()
