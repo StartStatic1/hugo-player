@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  PLAYER_API_TIMEOUT_MS,
+import {PLAYER_API_TIMEOUT_MS,
   GET_PHP_TIMEOUT_MS,
   isMetadataUrl,
   isNetworkFailure,
@@ -10,7 +9,7 @@ import {
   fetchMetadata,
   sanitizeProxyError,
   shouldRetryViaProxy,
-} from "../content/upstream-fetch.js";
+  looksLikeHtml, } from "../content/upstream-fetch.js";
 
 test("timeouts curtos: player_api 15s, get.php 45s (não 180s)", () => {
   assert.equal(PLAYER_API_TIMEOUT_MS, 15_000);
@@ -103,4 +102,34 @@ test("shouldRetryViaProxy: 403 e WAF, não 404/401", () => {
   assert.equal(shouldRetryViaProxy(404), false);
   assert.equal(shouldRetryViaProxy(401), false);
   assert.equal(shouldRetryViaProxy(200), false);
+});
+
+test("looksLikeHtml detecta páginas HTML (ex. Welcome to nginx) e não confunde M3U/JSON", () => {
+  assert.equal(looksLikeHtml("<!DOCTYPE html><html><title>Welcome to nginx!</title></html>"), true);
+  assert.equal(looksLikeHtml("\uFEFF  <html><body>Blocked</body></html>"), true);
+  assert.equal(looksLikeHtml("#EXTM3U\n#EXTINF:-1,Canal 1\nhttp://x/1.ts"), false);
+  assert.equal(looksLikeHtml('{"user_info":{"status":"Active"}}'), false);
+  assert.equal(looksLikeHtml(""), false);
+});
+
+test("fetchViaEgressProxy usa --http1.1 e -k e repete 1x quando nó rotativo dá erro SSL (curl 35)", async () => {
+  let calls = 0;
+  let sawHttp11 = false;
+  let sawInsecure = false;
+  const res = await fetchViaEgressProxy("https://panel.example.com/player_api.php?username=a&password=b", {
+    timeoutMs: 10_000,
+    proxyUrl: "http://user:pass@proxy.test:6969",
+    curl: async (args) => {
+      calls++;
+      sawHttp11 = args.includes("--http1.1");
+      sawInsecure = args.includes("-k");
+      if (calls === 1) throw new Error("Command failed: curl: (35) OpenSSL/3.0.13: error:0A00010B:SSL routines::wrong version number");
+      return { stdout: '{"ok":true}\n__HUGO_HTTP__:200' };
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(sawHttp11, true);
+  assert.equal(sawInsecure, true);
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), '{"ok":true}');
 });

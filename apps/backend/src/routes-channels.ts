@@ -4,7 +4,7 @@ import fs from "fs";
 import { classifyEntry, parseEpisode } from "./content/classify.js";
 import { parseM3UChannels } from "./content/m3u-channels.js";
 import { parseXtreamUrl, buildCatalogFromXtream, fetchSeriesInfo, apiUrl, parseXtreamAccount } from "./content/xtream.js";
-import { PLAYER_API_TIMEOUT_MS, GET_PHP_TIMEOUT_MS, fetchMetadata, isNetworkFailure, egressProxyConfigured } from "./content/upstream-fetch.js";
+import {PLAYER_API_TIMEOUT_MS, GET_PHP_TIMEOUT_MS, fetchMetadata, isNetworkFailure, egressProxyConfigured, looksLikeHtml } from "./content/upstream-fetch.js";
 import { blockKey, isBlocked, markBlocked } from "./content/blocked-hosts.js";
 import { rememberChannels } from "./content/known-channels.js";
 import { cacheKey, statCatalogCache, readCatalogCache, writeCatalogCache, CATALOG_FRESH_MS, CATALOG_FALLBACK_MS } from "./content/catalog-cache.js";
@@ -215,7 +215,7 @@ channelsRouter.post("/from-m3u", async (req, res) => {
     else if (req.body && typeof (req.body as any).m3u === "string") text = (req.body as any).m3u;
     else text = String(req.body || "");
     if (!text || !text.includes("#EXTINF")) {
-      return res.status(422).json({ error: "empty_playlist" });
+      return res.status(422).json({ error: looksLikeHtml(text) ? "upstream_html_block" : "empty_playlist" });
     }
     if (text.length > 100 * 1024 * 1024) {
       return res.status(413).json({ error: "playlist_too_large" });
@@ -263,7 +263,9 @@ async function buildCatalog(playlistUrl: string): Promise<Catalog> {
         const r = await fetchMetadata(url, { timeoutMs: PLAYER_API_TIMEOUT_MS, headers: { "User-Agent": ua, Accept: "*/*" } });
         if (r.status === 403) forbidden = true;
         if (!r.ok) throw new Error("upstream_" + r.status);
-        return r.json();
+        const text = await r.text();
+        if (looksLikeHtml(text)) throw new Error("upstream_html_block");
+        return JSON.parse(text);
       };
       const catalog = await buildCatalogFromXtream(xt, fetchJson);
       if (catalog.stats.live + catalog.stats.movies + catalog.stats.series > 0) {
@@ -334,7 +336,7 @@ async function fetchM3U(url: string, ua: string, on403: () => void, opts: { skip
     throw new UpstreamHttpError(502, { error: `upstream_${response.status}`, hint: response.status === 403 ? BLOCKED_HINT : undefined });
   }
   const text = await response.text();
-  if (!text || !text.includes("#EXTINF")) throw new UpstreamHttpError(422, { error: "empty_playlist" });
+  if (!text || !text.includes("#EXTINF")) throw new UpstreamHttpError(422, { error: looksLikeHtml(text) ? "upstream_html_block" : "empty_playlist" });
   return parseM3U(text);
 }
 

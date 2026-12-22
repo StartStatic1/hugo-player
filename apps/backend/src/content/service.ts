@@ -2,6 +2,7 @@
 import { buildCatalogFromM3U, type Catalog } from "./catalog.js";
 import { parseM3U } from "./m3u.js";
 import { fetchJson, fetchText, TtlCache, UpstreamError } from "./net.js";
+import { looksLikeHtml } from "./upstream-fetch.js";
 import { buildCatalogFromXtream, fetchSeriesInfo, parseXtreamUrl, type SeriesInfo, type XtreamCredentials } from "./xtream.js";
 
 const CATALOG_TTL_MS = Number(process.env.CATALOG_TTL_MIN ?? 15) * 60_000;
@@ -35,7 +36,7 @@ export async function loadCatalog(ref: PlaylistRef, opts: { force?: boolean; liv
         }
       }
       const text = await fetchText(ref.url);
-      if (!text || !text.includes("#EXTINF")) throw new UpstreamError(422, "empty_playlist");
+      if (!text || !text.includes("#EXTINF")) throw new UpstreamError(422, looksLikeHtml(text) ? "upstream_html_block" : "empty_playlist");
       return buildCatalogFromM3U(parseM3U(text));
     },
     opts.force

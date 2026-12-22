@@ -88,8 +88,21 @@ export function sanitizeProxyError(msg: string): string {
 
 export type CurlRunner = (args: string[], timeoutMs: number) => Promise<{ stdout: string; stderr?: string }>;
 
+export const EGRESS_CURL_MAX_BUFFER = 128 * 1024 * 1024;
+
 async function defaultCurl(args: string[], timeoutMs: number) {
-  return execFileAsync("curl", args, { timeout: timeoutMs + 2000, maxBuffer: 32 * 1024 * 1024 });
+  return execFileAsync("curl", args, { timeout: timeoutMs + 2000, maxBuffer: EGRESS_CURL_MAX_BUFFER });
+}
+
+/** Detecta resposta HTML (ex.: "Welcome to nginx!", página de erro/bloqueio) no lugar de JSON/M3U. */
+export function looksLikeHtml(text: string): boolean {
+  const t = String(text ?? "").replace(/^\uFEFF/, "").trimStart().slice(0, 512);
+  return /^(?:<!doctype\s+html\b|<html[\s>]|<head[\s>]|<body[\s>]|<title[\s>])/i.test(t);
+}
+
+function isRetryableProxyTlsOrConnError(e: any): boolean {
+  const msg = String(e?.message || "") + " " + String(e?.stderr || "");
+  return /curl:\s*\((?:35|52|56)\)|wrong version number|sslv3 alert|SSL routines|Empty reply from server|Recv failure/i.test(msg);
 }
 
 /** 403 = bloqueio de IP; 503/520-530 costumam ser WAF/Cloudflare barrando datacenter. */
@@ -114,6 +127,8 @@ export async function fetchViaEgressProxy(
   const args = [
     "-sS",
     "-L",
+    "-k",
+    "--http1.1",
     "--max-time",
     String(timeoutSec),
     "-A",
@@ -128,22 +143,29 @@ export async function fetchViaEgressProxy(
   args.push(url);
 
   const curl = opts.curl ?? defaultCurl;
-  try {
-    const { stdout } = await curl(args, opts.timeoutMs);
-    const marker = "\n__HUGO_HTTP__:";
-    const idx = stdout.lastIndexOf(marker);
-    let body = stdout;
-    let status = 0;
-    if (idx >= 0) {
-      body = stdout.slice(0, idx);
-      status = Number(stdout.slice(idx + marker.length).trim()) || 0;
+  let lastErr: any;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { stdout } = await curl(args, opts.timeoutMs);
+      const marker = "\n__HUGO_HTTP__:";
+      const idx = stdout.lastIndexOf(marker);
+      let body = stdout;
+      let status = 0;
+      if (idx >= 0) {
+        body = stdout.slice(0, idx);
+        status = Number(stdout.slice(idx + marker.length).trim()) || 0;
+      }
+      return new Response(body, { status: status || 502 });
+    } catch (e: any) {
+      lastErr = e;
+      // Proxy residencial rotativo: nó ruim com erro SSL (35) ou reset (52/56) tenta 1x em outro nó
+      if (attempt === 0 && isRetryableProxyTlsOrConnError(e)) continue;
+      break;
     }
-    return new Response(body, { status: status || 502 });
-  } catch (e: any) {
-    const err = new Error("egress_proxy_failed: " + sanitizeProxyError(e?.message || "error"));
-    (err as any).cause = { code: networkErrorCode(e) || "EGRESS_PROXY" };
-    throw err;
   }
+  const err = new Error("egress_proxy_failed: " + sanitizeProxyError(lastErr?.message || "error"));
+  (err as any).cause = { code: networkErrorCode(lastErr) || "EGRESS_PROXY" };
+  throw err;
 }
 
 export async function fetchMetadata(
