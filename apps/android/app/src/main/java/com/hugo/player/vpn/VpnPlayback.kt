@@ -32,7 +32,8 @@ object VpnPlayback {
 
     /** Vale tentar a VPN agora? (não abre diálogo nem rede) */
     fun canTry(now: Long = System.currentTimeMillis()): Boolean =
-        VpnManager.isEnabled && VpnManager.autoEnabled && !VpnManager.isUp && now - lastFailAt !in 0 until FAIL_BACKOFF_MS
+        VpnManager.isEnabled && VpnManager.autoEnabled &&
+            (VpnManager.isUp || now - lastFailAt !in 0 until FAIL_BACKOFF_MS)
 
     /**
      * Baixa/confere a config, pede a permissão (só na 1ª vez) e liga o túnel.
@@ -41,8 +42,19 @@ object VpnPlayback {
      */
     suspend fun connectFor(sourceId: String?, code: Int): Boolean {
         if (!canTry()) return false
+        // VPN já ligada e mesmo assim 403/451: confere se o servidor publicou config nova (ex.: outro provedor de VPN).
+        // Só reconecta se mudou; se não mudou, devolve false e o erro normal segue (sem loop).
+        if (VpnManager.isUp) {
+            val changed = runCatching { VpnManager.refreshRemoteIfChanged() }.getOrDefault(false)
+            if (changed) {
+                runCatching { com.hugo.player.net.SecureNet.client.connectionPool.evictAll() }
+                runCatching { com.hugo.player.net.SecureDns.clearCache() }
+                Log.d(TAG, "config da VPN atualizada pelo servidor: tentando o vídeo de novo")
+            }
+            return changed
+        }
         Log.d(TAG, "vídeo respondeu $code: tentando com VPN")
-        val ok = runCatching { VpnManager.prepareConfig() && VpnManager.ensureConnected() }.getOrDefault(false)
+        val ok = runCatching { VpnManager.prepareConfigForBlock() && VpnManager.ensureConnected() }.getOrDefault(false)
         if (!ok) {
             lastFailAt = System.currentTimeMillis()
             Log.d(TAG, "VPN não ligou para o vídeo: segue o erro normal")
@@ -50,6 +62,7 @@ object VpnPlayback {
         }
         // conexões abertas antes do túnel continuam fora dele: descarta para o player abrir novas pela VPN
         runCatching { com.hugo.player.net.SecureNet.client.connectionPool.evictAll() }
+        runCatching { com.hugo.player.net.SecureDns.clearCache() }
         sourceId?.let { VpnManager.rememberRequired(it, VpnManager.activeCountry.value) }
         Log.d(TAG, "VPN ${VpnManager.activeCountry.value} ligada para o vídeo: tentando de novo")
         return true

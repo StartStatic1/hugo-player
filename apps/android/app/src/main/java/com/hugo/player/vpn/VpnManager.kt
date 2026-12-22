@@ -49,7 +49,9 @@ object VpnManager {
     private const val CONSENT_TIMEOUT_MS = 60_000L
     private const val HANDSHAKE_WAIT_MS = 6_000L
     /** config do servidor já baixada: confere se mudou no máximo a cada 6 h (ETag → 304 barato) */
-    private const val REMOTE_RECHECK_MS = 6 * 3600_000L
+    private const val REMOTE_RECHECK_MS = 15 * 60_000L
+    /** 403/451 no vídeo: confere o servidor se a última conferida tem mais de 1 min */
+    private const val BLOCK_REFRESH_MIN_MS = 60_000L
     /** servidor sem config / falhou: não pergunta de novo por 10 min (evita bater no servidor a cada 403) */
     private const val REMOTE_MISS_BACKOFF_MS = 10 * 60_000L
 
@@ -201,12 +203,14 @@ object VpnManager {
     }
 
     /** GET /vpn/config/<CC> com o Device ID + Key do aparelho. O conteúdo (chave privada) nunca vai para o log. */
-    private fun fetchRemote(country: String) {
+    private enum class RemoteResult { UPDATED, UNCHANGED, FAILED }
+
+    private fun fetchRemote(country: String): RemoteResult {
         val p = prefs()
-        val id = runCatching { com.hugo.player.data.DeviceIdentity.get(appContext) }.getOrNull() ?: return
+        val id = runCatching { com.hugo.player.data.DeviceIdentity.get(appContext) }.getOrNull() ?: return RemoteResult.FAILED
         val conn = runCatching {
             com.hugo.player.net.HugoApiNet.open(URL("${com.hugo.player.data.HugoApi.baseUrl}/vpn/config/$country"), com.hugo.player.data.HugoApi.baseUrl)
-        }.getOrNull() ?: return
+        }.getOrNull() ?: return RemoteResult.FAILED
         try {
             conn.connectTimeout = 10_000
             conn.readTimeout = 15_000
@@ -216,11 +220,14 @@ object VpnManager {
             conn.setRequestProperty("x-device-id", id.deviceId)
             conn.setRequestProperty("x-device-key", id.deviceKey)
             val known = p.getString("rhash:$country", null)
+            val hadFile = remoteFile(country).isFile
             if (known != null && remoteFile(country).isFile) conn.setRequestProperty("If-None-Match", "\"$known\"")
+            var result = RemoteResult.FAILED
             when (val code = conn.responseCode) {
                 304 -> {
                     p.edit().putLong("rcheck:$country", System.currentTimeMillis()).apply()
                     Log.d(TAG, "config $country do servidor sem mudança")
+                    result = RemoteResult.UNCHANGED
                 }
                 200 -> {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -235,6 +242,7 @@ object VpnManager {
                     configs.remove(country)
                     p.edit().putString("rhash:$country", hash).putLong("rcheck:$country", System.currentTimeMillis()).remove("rmiss:$country").apply()
                     Log.d(TAG, "config $country baixada do servidor (hash ${hash.take(8)})")
+                    result = if (known != null && known == hash && hadFile) RemoteResult.UNCHANGED else RemoteResult.UPDATED
                 }
                 404, 401, 403 -> {
                     // servidor sem config para o país, aparelho sem licença ou Key inválida: não usa a cópia antiga
@@ -253,6 +261,38 @@ object VpnManager {
         } finally {
             conn.disconnect()
         }
+        return result
+    }
+
+    /**
+     * Vídeo deu 403/451 com a VPN já ligada: confere no servidor (If-None-Match) se saiu config nova.
+     * Se mudou e não há .conf importado à mão, derruba o túnel antigo e religa com a nova.
+     * true = reconectou com config nova (o player deve tentar de novo). 304/igual/falha = false (sem loop).
+     */
+    suspend fun refreshRemoteIfChanged(country: String? = null): Boolean {
+        if (!ready()) return false
+        val c = cc(country)
+        if (hasManualConfig(c)) return false
+        if (!isUp) return false
+        val res = withContext(Dispatchers.IO) { fetchRemote(c) }
+        if (res != RemoteResult.UPDATED) return false
+        Log.d(TAG, "config $c do servidor mudou com a VPN ligada: religando com a nova")
+        disconnect()
+        val ok = ensureConnected(c)
+        if (ok) {
+            runCatching { com.hugo.player.net.SecureNet.client.connectionPool.evictAll() }
+            runCatching { com.hugo.player.net.SecureDns.clearCache() }
+        }
+        return ok
+    }
+
+    /** Antes de ligar a VPN por causa de 403/451: confere config nova no servidor (no máximo 1x por minuto). */
+    suspend fun prepareConfigForBlock(country: String? = null): Boolean {
+        if (!ready()) return false
+        val c = cc(country)
+        val lastCheck = prefs().getLong("rcheck:$c", 0L)
+        val recent = System.currentTimeMillis() - lastCheck in 0 until BLOCK_REFRESH_MIN_MS
+        return prepareConfig(c, forceRefresh = !recent)
     }
 
     // ---------- fontes que precisam de país ----------
