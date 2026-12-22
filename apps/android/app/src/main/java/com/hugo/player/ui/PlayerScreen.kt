@@ -242,6 +242,11 @@ fun PlayerScreen(request: PlaybackRequest, onBack: () -> Unit) {
                     exoPlayer.prepare()
                     return
                 }
+                // canal fora do ar: o provedor respondeu uma página em vez do vídeo -> avisa direto, sem .m3u8, sem reconectar e sem VPN
+                if (com.hugo.player.player.HtmlCheckDataSource.isOfflineHtml(error)) {
+                    showError(error)
+                    return
+                }
                 val parsingError = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
                     error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
                 if (parsingError && !forceHls && StreamTypes.detect(current.url) != StreamTypes.Kind.HLS) {
@@ -1201,7 +1206,7 @@ internal fun isRetryable(e: PlaybackException): Boolean = when (e.errorCode) {
 internal fun httpStatus(e: PlaybackException): Int? =
     (e.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
 
-internal fun friendlyError(e: PlaybackException): String = if (com.hugo.player.net.SecureNet.isDnsBlock(e)) com.hugo.player.net.SecureNet.BLOCKED_MSG else when (e.errorCode) {
+internal fun friendlyError(e: PlaybackException): String = if (com.hugo.player.player.HtmlCheckDataSource.isOfflineHtml(e)) com.hugo.player.player.HtmlCheckDataSource.OFFLINE_MSG else if (com.hugo.player.net.SecureNet.isDnsBlock(e)) com.hugo.player.net.SecureNet.BLOCKED_MSG else when (e.errorCode) {
     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> when (val code = httpStatus(e)) {
         401, 403 -> "Acesso negado pelo servidor (HTTP $code). Verifique se sua lista está ativa."
         404 -> "Canal ou arquivo não encontrado no servidor (HTTP 404)."

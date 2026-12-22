@@ -477,6 +477,13 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                     exoPlayer.seekToDefaultPosition(); exoPlayer.prepare(); return
                 }
+                // canal fora do ar: o provedor respondeu uma página em vez do vídeo -> avisa direto, sem .m3u8, sem reconectar e sem VPN
+                if (com.hugo.player.player.HtmlCheckDataSource.isOfflineHtml(error)) {
+                    exoPlayer.stop()
+                    errorMsg = com.hugo.player.player.HtmlCheckDataSource.OFFLINE_MSG
+                    loading = false
+                    return
+                }
                 // qualquer erro: tenta a outra variante (.ts <-> .m3u8) antes de desistir
                 if (attempt + 1 < attempts.size) { attempt++; return }
                 // 403/451 em todas as variantes = bloqueio por país/IP: liga a VPN (automática) e tenta 1x de novo

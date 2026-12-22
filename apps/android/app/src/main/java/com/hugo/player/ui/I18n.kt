@@ -211,6 +211,7 @@ object I18n {
         "Formato ao vivo" to arrayOf("Live format", "Formato en vivo"),
         "Formato ao vivo e User-Agent" to arrayOf("Live format and User-Agent", "Formato en vivo y User-Agent"),
         "Formato de stream não reconhecido." to arrayOf("Stream format not recognized.", "Formato de stream no reconocido."),
+        "Este canal está fora do ar no provedor." to arrayOf("This channel is offline on the provider.", "Este canal está fuera de línea en el proveedor."),
         "Forçar HLS (.m3u8)" to arrayOf("Force HLS (.m3u8)", "Forzar HLS (.m3u8)"),
         "Forçar TS (.ts)" to arrayOf("Force TS (.ts)", "Forzar TS (.ts)"),
         "Fundo da legenda" to arrayOf("Subtitle background", "Fondo del subtítulo"),

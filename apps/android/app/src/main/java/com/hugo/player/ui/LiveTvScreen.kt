@@ -1171,6 +1171,7 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
     }
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     var failed by remember { mutableStateOf(false) }
+    var offlineHtml by remember(url) { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     // mesmas tentativas do player (.m3u8 <-> .ts, lembrando o formato que funcionou no servidor)
     val attempts = remember(url) { liveAttempts(url) }
@@ -1192,6 +1193,13 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                     player.seekToDefaultPosition(); player.prepare(); return
+                }
+                // canal fora do ar: o provedor respondeu uma página em vez do vídeo -> avisa direto, sem .m3u8, sem reconectar e sem VPN
+                if (com.hugo.player.player.HtmlCheckDataSource.isOfflineHtml(error)) {
+                    player.stop()
+                    offlineHtml = true
+                    failed = true; loading = false
+                    return
                 }
                 // qualquer erro: tenta a outra variante (.ts <-> .m3u8) antes de mostrar "indisponível"
                 if (attempt + 1 < attempts.size) { attempt++; return }
@@ -1240,6 +1248,7 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
         player.stop()
         player.clearMediaItems()
         failed = false
+        offlineHtml = false
         loading = true
         // busca aberta (teclado na tela): previa parada, sem disputar com a digitacao
         if (!foreground || paused) { loading = false; return@LaunchedEffect }
@@ -1271,8 +1280,8 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xB3000000)).padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                Text("Prévia indisponível", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text("Toque em Assistir para abrir o canal mesmo assim", color = HugoColors.TextMuted, fontSize = 11.sp)
+                Text(if (offlineHtml) com.hugo.player.player.HtmlCheckDataSource.OFFLINE_MSG else "Prévia indisponível", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (!offlineHtml) Text("Toque em Assistir para abrir o canal mesmo assim", color = HugoColors.TextMuted, fontSize = 11.sp)
             }
             loading -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
