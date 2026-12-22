@@ -1160,6 +1160,8 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var vpnTriedUrl by remember { mutableStateOf<String?>(null) }
+    /** tentativas já feitas depois de a VPN ligar para [vpnTriedUrl] (máx. 2: a 1ª + 1 extra) */
+    var vpnPostTries by remember { mutableIntStateOf(0) }
     var vpnRetryTick by remember(url) { mutableIntStateOf(0) }
     val player = remember {
         HugoPlayerFactory.create(context, playerUserAgent(context), lowLatencyPreview = true, decoderFallback = false).apply {
@@ -1211,6 +1213,22 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
                         val ok = com.hugo.player.vpn.VpnPlayback.connectFor(playlistId, geo)
                         if (ok) {
                             delay(350)
+                            vpnPostTries = 1
+                            if (attempt == 0) vpnRetryTick++ else attempt = 0
+                        } else {
+                            failed = true; loading = false
+                        }
+                    }
+                    return
+                }
+                // a tentativa logo depois de ligar a VPN falhou (rede, tempo esgotado, 403/451 de novo): mais 1 chance pela VPN
+                if (vpnTriedUrl == url && vpnPostTries in 1 until com.hugo.player.vpn.VpnPlayback.MAX_POST_VPN_TRIES &&
+                    com.hugo.player.vpn.VpnManager.isUp && !failed
+                ) {
+                    vpnPostTries++
+                    scope.launch {
+                        val ok = com.hugo.player.vpn.VpnPlayback.prepareExtraRetry()
+                        if (ok) {
                             if (attempt == 0) vpnRetryTick++ else attempt = 0
                         } else {
                             failed = true; loading = false

@@ -47,7 +47,10 @@ object VpnManager {
     private const val TUNNEL_NAME = "hugo"
     private const val CONNECT_TIMEOUT_MS = 20_000L
     private const val CONSENT_TIMEOUT_MS = 60_000L
-    private const val HANDSHAKE_WAIT_MS = 6_000L
+    private const val HANDSHAKE_WAIT_MS = 9_000L
+    private const val HANDSHAKE_POLL_MS = 150L
+    /** túnel já ligado antes: só confere se o handshake continua valendo (rápido) */
+    private const val HANDSHAKE_RECHECK_MS = 3_000L
     /** config do servidor já baixada: confere se mudou no máximo a cada 6 h (ETag → 304 barato) */
     private const val REMOTE_RECHECK_MS = 15 * 60_000L
     /** 403/451 no vídeo: confere o servidor se a última conferida tem mais de 1 min */
@@ -334,7 +337,11 @@ object VpnManager {
         val c = cc(country)
         return try {
             mutex.withLock {
-                if (isUp && _country.value == c) return@withLock true
+                if (isUp && _country.value == c) {
+                    // já ligado: se o handshake ainda não fechou (acabou de subir), espera firmar antes de liberar
+                    if (!hasHandshake()) waitHandshake(HANDSHAKE_RECHECK_MS)
+                    return@withLock true
+                }
                 if (!prepareConfig(c)) { Log.d(TAG, "sem config para $c (nem importada nem do servidor), VPN não liga"); return@withLock false }
                 val base = withContext(Dispatchers.IO) { loadConfig(c) }
                 if (base == null) { Log.d(TAG, "sem config para $c, VPN não liga"); return@withLock false }
@@ -357,9 +364,12 @@ object VpnManager {
                     return@withLock false
                 }
                 _status.value = Status.ON; _country.value = c
+                // só libera o player depois que o handshake do WireGuard fechou (normalmente < 1–2 s)
                 val hs = waitHandshake()
                 if (!hs) prefs().edit().putLong("rcheck:$c", 0L).apply()
                 Log.d(TAG, "VPN $c ligada" + if (hs) " (handshake ok)" else " (sem handshake ainda)")
+                // conexões/DNS de antes do túnel não servem mais: a próxima chamada sai pelo túnel novo
+                resetConnections()
                 true
             }
         } catch (e: Throwable) {
@@ -427,16 +437,28 @@ object VpnManager {
         return Config.Builder().setInterface(b.build()).addPeers(c.peers).build()
     }
 
-    private suspend fun waitHandshake(): Boolean {
-        val end = System.currentTimeMillis() + HANDSHAKE_WAIT_MS
-        while (System.currentTimeMillis() < end) {
-            val ok = runCatching {
-                val st = backend.getStatistics(tunnel)
-                st.peers().any { (st.peer(it)?.latestHandshakeEpochMillis() ?: 0L) > 0L }
-            }.getOrDefault(false)
-            if (ok) return true
-            delay(300)
+    /** Descarta conexões HTTP e DNS guardados de antes (ou de depois) do túnel. */
+    fun resetConnections() {
+        runCatching { com.hugo.player.net.SecureNet.client.connectionPool.evictAll() }
+        runCatching { com.hugo.player.net.SecureDns.clearCache() }
+    }
+
+    /** Handshake do WireGuard já fechou (ou já chegaram dados pelo túnel)? */
+    fun hasHandshake(): Boolean = runCatching {
+        val st = backend.getStatistics(tunnel)
+        st.peers().any { k ->
+            val p = st.peer(k)
+            p != null && (p.latestHandshakeEpochMillis() > 0L || p.rxBytes() > 0L)
         }
-        return false
+    }.getOrDefault(false)
+
+    /** Espera o handshake fechar (polling rápido), até [timeoutMs]. true = firmou. */
+    suspend fun waitHandshake(timeoutMs: Long = HANDSHAKE_WAIT_MS): Boolean {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            if (hasHandshake()) return true
+            if (System.currentTimeMillis() >= end) return false
+            delay(HANDSHAKE_POLL_MS)
+        }
     }
 }

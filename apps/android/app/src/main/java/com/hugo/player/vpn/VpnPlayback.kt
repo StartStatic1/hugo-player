@@ -15,6 +15,9 @@ object VpnPlayback {
     /** falhou (sem config, permissão negada, túnel não subiu): não tenta de novo por 2 min (evita pedir permissão a cada canal) */
     private const val FAIL_BACKOFF_MS = 2 * 60_000L
     @Volatile private var lastFailAt = 0L
+    /** tentativas do player logo depois de a VPN ligar por causa de um 403/451 (1ª + no máximo 1 extra) */
+    const val MAX_POST_VPN_TRIES = 2
+    private const val POST_VPN_RETRY_DELAY_MS = 1_200L
 
     /** Código HTTP de bloqueio (403/451) em qualquer nível da cadeia de causas, ou null. */
     @OptIn(UnstableApi::class)
@@ -54,6 +57,12 @@ object VpnPlayback {
             return changed
         }
         Log.d(TAG, "vídeo respondeu $code: tentando com VPN")
+        // bloqueio detectado e a permissão de VPN já foi dada antes: marca a fonte já, para a próxima
+        // abertura/troca de canal desta lista ligar a VPN ANTES de pedir o vídeo (mesmo se sair da tela no meio).
+        // Se a permissão ainda vai ser pedida, só marca depois de ligar (quem negar não fica preso tentando VPN).
+        if (sourceId != null && !VpnManager.needsConsent()) {
+            VpnManager.rememberRequired(sourceId, VpnManager.activeCountry.value ?: VpnManager.DEFAULT_COUNTRY)
+        }
         val ok = runCatching { VpnManager.prepareConfigForBlock() && VpnManager.ensureConnected() }.getOrDefault(false)
         if (!ok) {
             lastFailAt = System.currentTimeMillis()
@@ -66,5 +75,19 @@ object VpnPlayback {
         sourceId?.let { VpnManager.rememberRequired(it, VpnManager.activeCountry.value) }
         Log.d(TAG, "VPN ${VpnManager.activeCountry.value} ligada para o vídeo: tentando de novo")
         return true
+    }
+
+    /**
+     * A tentativa logo depois de ligar a VPN falhou (rede, tempo esgotado ou 403/451 de novo, ex.: rota do
+     * Android ainda mudando). Prepara mais UMA tentativa: espera o handshake firmar, limpa conexões/DNS
+     * antigos e aguarda um pouco. true = pode tentar de novo; false = VPN caiu, segue o erro normal.
+     */
+    suspend fun prepareExtraRetry(): Boolean {
+        if (!VpnManager.isUp) return false
+        val hs = runCatching { VpnManager.waitHandshake() }.getOrDefault(false)
+        VpnManager.resetConnections()
+        kotlinx.coroutines.delay(POST_VPN_RETRY_DELAY_MS)
+        Log.d(TAG, "tentativa logo após a VPN falhou: " + (if (hs) "handshake ok" else "sem handshake ainda") + ", tentando mais 1x")
+        return VpnManager.isUp
     }
 }

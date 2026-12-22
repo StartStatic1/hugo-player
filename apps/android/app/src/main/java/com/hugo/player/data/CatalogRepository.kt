@@ -952,6 +952,10 @@ class CatalogRepository(context: Context) {
                         throw e
                     }
                     onProgress("VPN ${vpn.activeCountry.value} ligada. Baixando de novo...")
+                    // conexões abertas antes do túnel continuam fora dele: descarta para baixar pela VPN
+                    vpn.resetConnections()
+                    // bloqueio confirmado e VPN ligada (permissão dada): marca a fonte já, para a próxima abertura ligar a VPN antes
+                    vpn.rememberRequired(sourceId, vpn.activeCountry.value)
                     try {
                         download(direct(), conditional = validators != null)
                         SyncDiagnostic.note(sourceId, "M3U com VPN", "ok")

@@ -165,6 +165,8 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     var retryCount by remember { mutableIntStateOf(0) }
     /** canal/qualidade que já tentou a VPN depois de um 403/451 (só 1x: evita laço) */
     var vpnTriedUrl by remember { mutableStateOf<String?>(null) }
+    /** tentativas já feitas depois de a VPN ligar para [vpnTriedUrl] (máx. 2: a 1ª + 1 extra) */
+    var vpnPostTries by remember { mutableIntStateOf(0) }
     var vpnNotice by remember { mutableStateOf<String?>(null) }
     val vpnStatus by com.hugo.player.vpn.VpnManager.status.collectAsState()
     var reconnectTick by remember { mutableIntStateOf(0) }
@@ -500,6 +502,27 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                         if (ok) {
                             delay(350)
                             if (playCh.url != key) return@launch
+                            retryCount = 0
+                            vpnPostTries = 1
+                            if (attempt == 0) reconnect() else attempt = 0
+                        } else { errorMsg = friendlyError(error); loading = false }
+                    }
+                    return
+                }
+                // a tentativa logo depois de ligar a VPN falhou (rede, tempo esgotado, 403/451 de novo): mais 1 chance pela VPN
+                if (vpnTriedUrl == key && vpnPostTries in 1 until com.hugo.player.vpn.VpnPlayback.MAX_POST_VPN_TRIES &&
+                    com.hugo.player.vpn.VpnManager.isUp &&
+                    (geo != null || isRetryable(error) || isLiveFormatFailure(error.errorCode, httpStatus(error)))
+                ) {
+                    vpnPostTries++
+                    errorMsg = null
+                    loading = true
+                    vpnNotice = tr("Buscando melhor rota…")
+                    scope.launch {
+                        val ok = com.hugo.player.vpn.VpnPlayback.prepareExtraRetry()
+                        vpnNotice = null
+                        if (playCh.url != key) return@launch
+                        if (ok) {
                             retryCount = 0
                             if (attempt == 0) reconnect() else attempt = 0
                         } else { errorMsg = friendlyError(error); loading = false }
