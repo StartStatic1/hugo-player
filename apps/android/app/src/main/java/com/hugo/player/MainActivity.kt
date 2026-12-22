@@ -41,6 +41,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         VpnManager.init(this)
+        // pré-baixa em segundo plano a config da VPN automática: já fica salva antes de abrir canal bloqueado
+        if (VpnManager.isEnabled && VpnManager.autoEnabled) lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { VpnManager.prepareConfig(VpnManager.DEFAULT_COUNTRY) }
+        }
         if (VpnManager.isEnabled) lifecycleScope.launch {
             VpnManager.consentRequest.collect { intent ->
                 if (intent != null) runCatching { vpnConsent.launch(intent) }

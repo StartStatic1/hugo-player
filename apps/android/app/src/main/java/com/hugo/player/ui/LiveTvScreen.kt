@@ -1280,7 +1280,11 @@ private fun LivePreview(url: String, holder: MutableState<ExoPlayer?>, paused: B
             ) {
                 CircularProgressIndicator(color = LtPink, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.height(8.dp))
-                Text("Carregando prévia…", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                val vpnStatus by com.hugo.player.vpn.VpnManager.status.collectAsState()
+                Text(
+                    if (vpnStatus == com.hugo.player.vpn.VpnManager.Status.CONNECTING) "Buscando melhor rota…" else "Carregando prévia…",
+                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                )
             }
         }
     }

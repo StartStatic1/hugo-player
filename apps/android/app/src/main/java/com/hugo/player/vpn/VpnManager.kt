@@ -369,6 +369,17 @@ object VpnManager {
         }
     }
 
+    /**
+     * Desliga a VPN se estiver ligada e descarta conexões abertas pelo túnel, para as próximas
+     * chamadas (ex.: API do Hugo na tela Playlists) saírem direto pela internet do aparelho.
+     */
+    suspend fun disconnectAndResetConnections() {
+        if (!ready() || !isUp) return
+        disconnect()
+        runCatching { com.hugo.player.net.SecureNet.client.connectionPool.evictAll() }
+        runCatching { com.hugo.player.net.SecureDns.clearCache() }
+    }
+
     suspend fun disconnect() {
         if (!ready()) return
         try {

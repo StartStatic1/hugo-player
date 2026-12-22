@@ -166,6 +166,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
     /** canal/qualidade que já tentou a VPN depois de um 403/451 (só 1x: evita laço) */
     var vpnTriedUrl by remember { mutableStateOf<String?>(null) }
     var vpnNotice by remember { mutableStateOf<String?>(null) }
+    val vpnStatus by com.hugo.player.vpn.VpnManager.status.collectAsState()
     var reconnectTick by remember { mutableIntStateOf(0) }
     var foreground by remember { mutableStateOf(true) }
     var videoHeight by remember { mutableIntStateOf(0) }
@@ -484,7 +485,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
                 if (geo != null && vpnTriedUrl != key && com.hugo.player.vpn.VpnPlayback.canTry()) {
                     vpnTriedUrl = key
                     errorMsg = null
-                    vpnNotice = tr("Ligando VPN…")
+                    vpnNotice = tr("Buscando melhor rota…")
                     scope.launch {
                         val ok = com.hugo.player.vpn.VpnPlayback.connectFor(src.playlistId, geo)
                         vpnNotice = null
@@ -809,7 +810,7 @@ fun LivePlayerScreen(request: LivePlayRequest, onBack: () -> Unit) {
         if ((loading || vpnNotice != null) && errorMsg == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = LpPink)
-                vpnNotice?.let {
+                (vpnNotice ?: "Buscando melhor rota…".takeIf { vpnStatus == com.hugo.player.vpn.VpnManager.Status.CONNECTING })?.let {
                     Spacer(Modifier.height(10.dp))
                     Text(it, color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color(0xE60B0B22), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
                 }

@@ -123,7 +123,8 @@ fun PlaylistScreen(
     val identity = remember { DeviceIdentity.get(context) }
     val repo = remember { CatalogRepository.get(context) }
 
-    var playlists by remember { mutableStateOf<List<RemotePlaylist>?>(null) }
+    // começa com a última lista salva neste aparelho: os cards aparecem na hora enquanto reload() busca a API
+    var playlists by remember { mutableStateOf<List<RemotePlaylist>?>(PlaylistRepository.cachedList(context, identity.deviceId)) }
     var listError by remember { mutableStateOf<String?>(null) }
     /** servidor recusou por versão antiga (426): as playlists existem, só não aparecem até atualizar */
     var updateBlocked by remember { mutableStateOf(false) }
@@ -148,6 +149,7 @@ fun PlaylistScreen(
             DeviceIdentity.ensureRegistered(context)
             val list = PlaylistRepository.list(identity.deviceId, identity.deviceKey)
             playlists = list
+            PlaylistRepository.saveListCache(context, identity.deviceId, list)
             updateBlocked = false
             if (DeviceIdentity.isTrialDenied(context)) DeviceIdentity.clearTrialDenied(context)
             // mostra o último resumo guardado já; recalcula cada lista separada (uma lista grande lenta
@@ -170,7 +172,7 @@ fun PlaylistScreen(
             listError = if (DeviceIdentity.isTrialDenied(context) && (e as? ApiException)?.status == 401)
                 "Este aparelho já usou o teste grátis. Para continuar, ative um plano no site hugo.streamflixvip.online com o Device ID e a Key deste aparelho (em Configurações)."
             else e.message ?: "Não foi possível carregar as playlists."
-            if (playlists == null) playlists = emptyList()
+            // erro de rede nunca vira "nenhuma playlist": mantém os cards do cache (ou null, sem o estado vazio)
         }
     }
 
@@ -187,7 +189,11 @@ fun PlaylistScreen(
     val screenAlive = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { screenAlive.set(false) } }
     var autoHandled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(Unit) {
+        // voltou do player com a VPN automática ligada: desliga antes de consultar a API do Hugo (evita timeout)
+        runCatching { com.hugo.player.vpn.VpnManager.disconnectAndResetConnections() }
+        reload()
+    }
     LaunchedEffect(playlists?.size) {
         if (!playlists.isNullOrEmpty()) runCatching { firstCardFocus.requestFocus() }
     }
@@ -402,7 +408,9 @@ fun PlaylistScreen(
             modifier = Modifier.weight(1f)
         ) {
             when {
+                list == null && listError != null -> Unit // só o aviso de erro + "Tentar de novo" acima
                 list == null -> items(3) { ShimmerBox(Modifier.fillMaxWidth().height(176.dp), RoundedCornerShape(18.dp)) }
+                list.isEmpty() && listError != null -> Unit
                 list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                     EmptyPlaylists(identity.deviceId, identity.deviceKey) { showAdd = true }
                 }
@@ -701,6 +709,12 @@ private fun EpgLinkField(value: String, onChange: (String) -> Unit, keepHint: Bo
 
 /** Marca a playlist como atual e abre a Home. */
 private fun enterPlaylist(context: android.content.Context, pl: RemotePlaylist, url: String, onOpen: (String, String) -> Unit) {
+    // VPN ligada por causa de outra lista e esta não precisa dela: desliga em segundo plano (não atrapalha listas normais)
+    if (com.hugo.player.vpn.VpnManager.isUp && com.hugo.player.vpn.VpnManager.requiredCountry(pl.id) == null) {
+        SyncScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.hugo.player.vpn.VpnManager.disconnectAndResetConnections() }
+        }
+    }
     LiveTvCache.playlistId = pl.id
     LiveTvCache.playlistName = pl.name
     LiveTvCache.playlistUrl = url

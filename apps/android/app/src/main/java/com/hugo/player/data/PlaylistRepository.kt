@@ -88,6 +88,39 @@ object PlaylistRepository {
         return (0 until arr.length()).map { parse(arr.getJSONObject(it)) }
     }
 
+    // ---------- última lista carregada com sucesso (cache local por Device ID) ----------
+    // Se a API do Hugo demorar/falhar (ex.: VPN ainda ligada ao voltar do player), a tela Playlists
+    // mostra estes cards em vez de "Nenhuma playlist ainda". Guardado só no armazenamento privado do app.
+
+    private fun listCachePrefs(context: Context) =
+        context.applicationContext.getSharedPreferences("hugo_playlist_list_cache", Context.MODE_PRIVATE)
+
+    fun saveListCache(context: Context, deviceId: String, list: List<RemotePlaylist>) {
+        runCatching {
+            val arr = org.json.JSONArray()
+            list.forEach { p ->
+                arr.put(JSONObject().apply {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("type", p.type)
+                    put("protected", p.isProtected)
+                    p.url?.let { put("url", it) }
+                    p.updatedAt?.let { put("updatedAt", it) }
+                    p.epgUrl?.let { put("epgUrl", it) }
+                    p.vpnCountry?.let { put("vpnCountry", it) }
+                })
+            }
+            listCachePrefs(context).edit().putString("list_" + deviceId, arr.toString()).apply()
+        }
+    }
+
+    /** Última lista salva para este Device ID; null = nunca carregou com sucesso neste aparelho. */
+    fun cachedList(context: Context, deviceId: String): List<RemotePlaylist>? = runCatching {
+        val raw = listCachePrefs(context).getString("list_" + deviceId, null) ?: return null
+        val arr = org.json.JSONArray(raw)
+        (0 until arr.length()).map { parse(arr.getJSONObject(it)) }
+    }.getOrNull()
+
     suspend fun add(deviceId: String, deviceKey: String, name: String, url: String, epgUrl: String? = null): RemotePlaylist {
         val body = JSONObject().put("name", name).put("type", "m3u").put("url", url)
         epgUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { body.put("epgUrl", it) }
